@@ -1,0 +1,36 @@
+
+name: KOMPASS ZIP entpacken
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  import:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: ZIP entpacken
+        run: |
+          mkdir -p /tmp/kompass
+          ZIP=$(find . -maxdepth 1 -name '*.zip' -print -quit)
+          test -n "$ZIP" || exit 1
+          unzip -q "$ZIP" -d /tmp/kompass
+
+          PROJECT=$(find /tmp/kompass -name project.yml -print -quit)
+          test -n "$PROJECT" || exit 1
+          ROOT=$(dirname "$PROJECT")
+
+          cp -a "$ROOT"/. .
+          rm -f "$ZIP"
+
+      - name: Dateien speichern
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          git commit -m "Import KOMPASS project" || exit 0
+          git push
