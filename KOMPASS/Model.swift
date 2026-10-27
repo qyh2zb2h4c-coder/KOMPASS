@@ -16,8 +16,16 @@ struct TaskItem: Identifiable, Codable {
     var firstStep: String?
     var ifCue: String?
     var steps: [CoachStep] = []
+    var repeatEveryDays: Int? = nil
+    var nextDueDate: Date? = nil
+    var lastCompletedDate: Date? = nil
+    var completedCycles: Int = 0
 
-    enum CodingKeys: String, CodingKey { case id, title, done, created, firstStep, ifCue, steps }
+    var isAvailable: Bool {
+        !done && (nextDueDate.map { $0 <= Date() } ?? true)
+    }
+
+    enum CodingKeys: String, CodingKey { case id, title, done, created, firstStep, ifCue, steps, repeatEveryDays, nextDueDate, lastCompletedDate, completedCycles }
     init(title: String) { self.title = title }
     init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
@@ -28,6 +36,10 @@ struct TaskItem: Identifiable, Codable {
         firstStep = try c.decodeIfPresent(String.self, forKey: .firstStep)
         ifCue = try c.decodeIfPresent(String.self, forKey: .ifCue)
         steps = try c.decodeIfPresent([CoachStep].self, forKey: .steps) ?? []
+        repeatEveryDays = try c.decodeIfPresent(Int.self, forKey: .repeatEveryDays)
+        nextDueDate = try c.decodeIfPresent(Date.self, forKey: .nextDueDate)
+        lastCompletedDate = try c.decodeIfPresent(Date.self, forKey: .lastCompletedDate)
+        completedCycles = try c.decodeIfPresent(Int.self, forKey: .completedCycles) ?? 0
         if steps.isEmpty, let old = firstStep, !old.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
             steps = [CoachStep(text: old)]
         }
@@ -65,6 +77,27 @@ struct SettingsData: Codable {
             tasks = value.tasks; journal = value.journal; settings = value.settings
         }
     }
+    func completeTask(id: UUID) {
+        guard let index = tasks.firstIndex(where: { $0.id == id }) else { return }
+        var task = tasks[index]
+        if let interval = task.repeatEveryDays, interval > 0 {
+            guard task.isAvailable else { return }
+            let now = Date()
+            task.lastCompletedDate = now
+            task.completedCycles += 1
+            // Wiederholung ab dem Tag der Erledigung. Kein Nachholen verpasster Durchgänge.
+            task.nextDueDate = Calendar.current.date(byAdding: .day, value: interval, to: Calendar.current.startOfDay(for: now))
+            task.steps = task.steps.map { step in
+                var reset = step
+                reset.done = false
+                return reset
+            }
+            tasks[index] = task
+        } else {
+            tasks[index].done.toggle()
+        }
+    }
+
     func exportBackup() throws -> Data {
         try JSONEncoder().encode(Snapshot(tasks: tasks, journal: journal, settings: settings))
     }

@@ -63,11 +63,11 @@ struct TodayView: View {
         energyDay = todayKey
     }
 
-    private var remaining: [TaskItem] { state.tasks.filter { !$0.done } }
+    private var remaining: [TaskItem] { state.tasks.filter { $0.isAvailable } }
     private var selectedIDs: [UUID] {
         savedFocusIDs.split(separator: ",")
             .compactMap { UUID(uuidString: String($0)) }
-            .filter { id in state.tasks.contains(where: { $0.id == id && !$0.done }) }
+            .filter { id in state.tasks.contains(where: { $0.id == id && $0.isAvailable }) }
     }
     private var focusTasks: [TaskItem] {
         if !usesManualFocus { return Array(remaining.prefix(focusLimit)) }
@@ -266,8 +266,7 @@ struct TodayView: View {
     }
 
     private func toggle(_ task: TaskItem) {
-        guard let index = state.tasks.firstIndex(where: { $0.id == task.id }) else { return }
-        state.tasks[index].done.toggle()
+        state.completeTask(id: task.id)
     }
 }
 
@@ -283,15 +282,25 @@ struct TasksView: View {
                 ForEach(state.tasks) { task in
                     HStack(spacing: 13) {
                         Button {
-                            if let index = state.tasks.firstIndex(where: { $0.id == task.id }) { state.tasks[index].done.toggle() }
+                            state.completeTask(id: task.id)
                         } label: {
-                            Image(systemName: task.done ? "checkmark.circle.fill" : "circle").font(.title3)
-                        }.buttonStyle(.plain).accessibilityLabel(task.done ? "Als offen markieren" : "Als erledigt markieren")
+                            Image(systemName: task.done ? "checkmark.circle.fill" : (task.isAvailable ? "circle" : "clock")).font(.title3)
+                        }.buttonStyle(.plain)
+                        .disabled(!task.isAvailable && !task.done)
+                        .accessibilityLabel(task.done ? "Als offen markieren" : (task.isAvailable ? "Als erledigt markieren" : "Routine noch nicht fällig"))
                         NavigationLink {
                             TaskCoachView(taskID: task.id)
                         } label: {
                             VStack(alignment: .leading, spacing: 3) {
                                 Text(task.title).strikethrough(task.done).foregroundStyle(task.done ? .secondary : .primary)
+                                if let days = task.repeatEveryDays, days > 0 {
+                                    Text(days == 1 ? "Täglich" : (days == 7 ? "Wöchentlich" : "Alle \(days) Tage"))
+                                        .font(.caption).foregroundStyle(.secondary)
+                                    if let due = task.nextDueDate, due > Date() {
+                                        Text("Wieder fällig: \(due.formatted(date: .abbreviated, time: .omitted))")
+                                            .font(.caption).foregroundStyle(.secondary)
+                                    }
+                                }
                                 if let step = task.firstStep, !step.isEmpty {
                                     Text("Erster Schritt: " + step).font(.caption).foregroundStyle(.secondary).lineLimit(2)
                                 }
@@ -311,10 +320,22 @@ struct AddTaskSheet: View {
     @EnvironmentObject private var state: AppState
     @Environment(\.dismiss) private var dismiss
     @State private var title = ""
+    @State private var repeatDays = 0
     var body: some View {
         NavigationStack {
             Form {
                 TextField("Was ist der nächste kleine Schritt?", text: $title)
+                Picker("Wiederholung", selection: $repeatDays) {
+                    Text("Einmalig").tag(0)
+                    Text("Täglich").tag(1)
+                    Text("Alle 2 Tage").tag(2)
+                    Text("Alle 3 Tage").tag(3)
+                    Text("Wöchentlich").tag(7)
+                    Text("Alle 2 Wochen").tag(14)
+                    Text("Alle 4 Wochen").tag(28)
+                }
+                Text("Wiederkehrende Aufgaben erscheinen nach Erledigung erst zum nächsten Termin. Verpasste Durchgänge werden nicht angesammelt.")
+                    .font(.footnote).foregroundStyle(.secondary)
                 Text("Tipp: Statt ‚Wohnung aufräumen‘ lieber ‚5 Minuten Geschirr einsammeln‘.")
                     .font(.footnote).foregroundStyle(.secondary)
             }
@@ -322,7 +343,12 @@ struct AddTaskSheet: View {
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("Abbrechen") { dismiss() } }
                 ToolbarItem(placement: .confirmationAction) {
-                    Button("Speichern") { state.tasks.insert(TaskItem(title: title.trimmingCharacters(in: .whitespacesAndNewlines)), at: 0); dismiss() }
+                    Button("Speichern") {
+                        var item = TaskItem(title: title.trimmingCharacters(in: .whitespacesAndNewlines))
+                        item.repeatEveryDays = repeatDays == 0 ? nil : repeatDays
+                        state.tasks.insert(item, at: 0)
+                        dismiss()
+                    }
                         .disabled(title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                 }
             }

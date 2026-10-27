@@ -177,8 +177,7 @@ struct TaskCoachView: View {
                         Button("Blockade-Hilfe öffnen") { showingHelp = true }
                             .buttonStyle(.bordered)
                         Button {
-                            guard let index = state.tasks.firstIndex(where: { $0.id == taskID }) else { return }
-                            state.tasks[index].done = true
+                            state.completeTask(id: taskID)
                             dismiss()
                         } label: { Label("Aufgabe abgeschlossen", systemImage: "checkmark.circle.fill") }
                             .buttonStyle(.bordered)
