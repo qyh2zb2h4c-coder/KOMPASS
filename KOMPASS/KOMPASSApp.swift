@@ -282,7 +282,8 @@ struct TasksView: View {
                     ContentUnavailableView("Alles frei", systemImage: "checkmark.circle", description: Text("Starte mit einer einzigen kleinen Aufgabe."))
                 }
                 ForEach(state.tasks) { task in
-                    HStack(spacing: 13) {
+                    VStack(alignment: .leading, spacing: 9) {
+                        HStack(spacing: 13) {
                         Button {
                             state.completeTask(id: task.id)
                         } label: {
@@ -312,15 +313,17 @@ struct TasksView: View {
                                 }
                             }.padding(.vertical, 6)
                         }
+                        }
                         Button {
                             editingTaskID = task.id
                             showingEditor = true
                         } label: {
-                            Image(systemName: "pencil.circle")
-                                .font(.title3)
+                            Label("Aufgabe / Routine bearbeiten", systemImage: "pencil")
+                                .font(.subheadline.weight(.semibold))
                         }
-                        .buttonStyle(.borderless)
-                        .accessibilityLabel("Aufgabe bearbeiten")
+                        .buttonStyle(.bordered)
+                        .controlSize(.small)
+                        .accessibilityLabel("Aufgabe oder Routine bearbeiten")
                     }
                 }.onDelete { offsets in state.tasks.remove(atOffsets: offsets) }
             } header: { Text("Deine Schritte") } footer: { Text("Tippe auf den Kreis zum Abhaken oder öffne den Aufgaben-Coach. Wische zum Löschen.") }
