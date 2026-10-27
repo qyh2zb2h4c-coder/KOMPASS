@@ -20,12 +20,13 @@ struct TaskItem: Identifiable, Codable {
     var nextDueDate: Date? = nil
     var lastCompletedDate: Date? = nil
     var completedCycles: Int = 0
+    var routinePaused: Bool = false
 
     var isAvailable: Bool {
-        !done && (nextDueDate.map { $0 <= Date() } ?? true)
+        !done && !routinePaused && (nextDueDate.map { $0 <= Date() } ?? true)
     }
 
-    enum CodingKeys: String, CodingKey { case id, title, done, created, firstStep, ifCue, steps, repeatEveryDays, nextDueDate, lastCompletedDate, completedCycles }
+    enum CodingKeys: String, CodingKey { case id, title, done, created, firstStep, ifCue, steps, repeatEveryDays, nextDueDate, lastCompletedDate, completedCycles, routinePaused }
     init(title: String) { self.title = title }
     init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
@@ -40,6 +41,7 @@ struct TaskItem: Identifiable, Codable {
         nextDueDate = try c.decodeIfPresent(Date.self, forKey: .nextDueDate)
         lastCompletedDate = try c.decodeIfPresent(Date.self, forKey: .lastCompletedDate)
         completedCycles = try c.decodeIfPresent(Int.self, forKey: .completedCycles) ?? 0
+        routinePaused = try c.decodeIfPresent(Bool.self, forKey: .routinePaused) ?? false
         if steps.isEmpty, let old = firstStep, !old.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
             steps = [CoachStep(text: old)]
         }

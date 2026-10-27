@@ -14,6 +14,9 @@ struct TaskCoachView: View {
     @State private var showingHelp = false
     @State private var didLoad = false
     @State private var newStep = ""
+    @State private var editingStepID: UUID?
+    @State private var editStepText = ""
+    @State private var showingStepEditor = false
     @State private var planMessage = ""
     @State private var planSaved = false
     @FocusState private var editingPlan: Bool
@@ -82,6 +85,13 @@ struct TaskCoachView: View {
                                     }.buttonStyle(.borderless)
                                     Text(step.text).strikethrough(step.done)
                                     Spacer()
+                                    Button {
+                                        editingStepID = step.id
+                                        editStepText = step.text
+                                        showingStepEditor = true
+                                    } label: { Image(systemName: "pencil") }
+                                    .buttonStyle(.borderless)
+                                    .accessibilityLabel("Schritt bearbeiten")
                                     Button(role: .destructive) {
                                         guard let ti = state.tasks.firstIndex(where: { $0.id == taskID }) else { return }
                                         state.tasks[ti].steps.removeAll { $0.id == step.id }
@@ -198,6 +208,30 @@ struct TaskCoachView: View {
             }
         }
         .sheet(isPresented: $showingHelp) { BlockadeHelpView() }
+        .alert("Schritt bearbeiten", isPresented: $showingStepEditor) {
+            TextField("Schritt", text: $editStepText)
+            Button("Abbrechen", role: .cancel) { }
+            Button("Speichern") { saveEditedStep() }
+        } message: {
+            Text("Der bestehende Fortschritt dieses Schritts bleibt erhalten.")
+        }
+    }
+
+    private func saveEditedStep() {
+        let text = editStepText.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !text.isEmpty,
+              let id = editingStepID,
+              let ti = state.tasks.firstIndex(where: { $0.id == taskID }),
+              let si = state.tasks[ti].steps.firstIndex(where: { $0.id == id }) else { return }
+        var updated = state.tasks[ti]
+        let oldText = updated.steps[si].text
+        updated.steps[si].text = text
+        if updated.firstStep == oldText {
+            updated.firstStep = text
+            firstStep = text
+        }
+        state.tasks[ti] = updated
+        planMessage = ""
     }
 
     private func loadPlan() {

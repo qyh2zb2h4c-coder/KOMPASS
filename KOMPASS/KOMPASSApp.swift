@@ -273,6 +273,8 @@ struct TodayView: View {
 struct TasksView: View {
     @EnvironmentObject private var state: AppState
     @State private var adding = false
+    @State private var editingTaskID: UUID?
+    @State private var showingEditor = false
     var body: some View {
         List {
             Section {
@@ -293,6 +295,10 @@ struct TasksView: View {
                         } label: {
                             VStack(alignment: .leading, spacing: 3) {
                                 Text(task.title).strikethrough(task.done).foregroundStyle(task.done ? .secondary : .primary)
+                                if task.routinePaused {
+                                    Label("Pausiert", systemImage: "pause.circle")
+                                        .font(.caption).foregroundStyle(.secondary)
+                                }
                                 if let days = task.repeatEveryDays, days > 0 {
                                     Text(days == 1 ? "Täglich" : (days == 7 ? "Wöchentlich" : "Alle \(days) Tage"))
                                         .font(.caption).foregroundStyle(.secondary)
@@ -306,6 +312,15 @@ struct TasksView: View {
                                 }
                             }.padding(.vertical, 6)
                         }
+                        Button {
+                            editingTaskID = task.id
+                            showingEditor = true
+                        } label: {
+                            Image(systemName: "pencil.circle")
+                                .font(.title3)
+                        }
+                        .buttonStyle(.borderless)
+                        .accessibilityLabel("Aufgabe bearbeiten")
                     }
                 }.onDelete { offsets in state.tasks.remove(atOffsets: offsets) }
             } header: { Text("Deine Schritte") } footer: { Text("Tippe auf den Kreis zum Abhaken oder öffne den Aufgaben-Coach. Wische zum Löschen.") }
@@ -313,6 +328,82 @@ struct TasksView: View {
         .navigationTitle("Aufgaben")
         .toolbar { Button { adding = true } label: { Image(systemName: "plus") } }
         .sheet(isPresented: $adding) { AddTaskSheet() }
+        .sheet(isPresented: $showingEditor) {
+            if let id = editingTaskID { EditTaskSheet(taskID: id) }
+        }
+    }
+}
+
+struct EditTaskSheet: View {
+    @EnvironmentObject private var state: AppState
+    @Environment(\.dismiss) private var dismiss
+    let taskID: UUID
+    @State private var title = ""
+    @State private var repeatDays = 0
+    @State private var paused = false
+    @State private var loaded = false
+    private let intervals = [0, 1, 2, 3, 7, 14, 28]
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                Section("Aufgabe") {
+                    TextField("Bezeichnung", text: $title)
+                }
+                Section("Wiederholung") {
+                    Picker("Rhythmus", selection: $repeatDays) {
+                        Text("Einmalig").tag(0)
+                        Text("Täglich").tag(1)
+                        Text("Alle 2 Tage").tag(2)
+                        Text("Alle 3 Tage").tag(3)
+                        Text("Wöchentlich").tag(7)
+                        Text("Alle 2 Wochen").tag(14)
+                        Text("Alle 4 Wochen").tag(28)
+                    }
+                    if repeatDays > 0 {
+                        Toggle("Routine pausieren", isOn: $paused)
+                        Text("Pausierte Routinen erscheinen nicht im Tagesfokus. Beim Fortsetzen bleibt eine bereits gespeicherte Fälligkeit erhalten.")
+                            .font(.footnote).foregroundStyle(.secondary)
+                    }
+                    Text("Beim Ändern des Rhythmus bleibt ein bereits geplanter nächster Termin erhalten. Der neue Abstand gilt nach dem nächsten Abschluss.")
+                        .font(.footnote).foregroundStyle(.secondary)
+                }
+            }
+            .navigationTitle("Aufgabe bearbeiten")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("Abbrechen") { dismiss() }
+                }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Speichern") { save() }
+                        .disabled(title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                }
+            }
+            .onAppear(perform: load)
+        }
+    }
+
+    private func load() {
+        guard !loaded, let item = state.tasks.first(where: { $0.id == taskID }) else { return }
+        loaded = true
+        title = item.title
+        repeatDays = item.repeatEveryDays ?? 0
+        paused = item.routinePaused
+    }
+
+    private func save() {
+        guard let index = state.tasks.firstIndex(where: { $0.id == taskID }) else { return }
+        var item = state.tasks[index]
+        item.title = title.trimmingCharacters(in: .whitespacesAndNewlines)
+        if repeatDays > 0 && item.repeatEveryDays == nil && item.done {
+            item.done = false
+        }
+        item.repeatEveryDays = repeatDays == 0 ? nil : repeatDays
+        item.routinePaused = repeatDays > 0 && paused
+        if repeatDays == 0 { item.nextDueDate = nil }
+        state.tasks[index] = item
+        dismiss()
     }
 }
 
