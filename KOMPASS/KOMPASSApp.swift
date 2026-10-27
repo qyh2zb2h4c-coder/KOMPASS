@@ -1,0 +1,284 @@
+import SwiftUI
+
+@main struct KOMPASSApp: App {
+    @StateObject private var state = AppState()
+    var body: some Scene {
+        WindowGroup {
+            RootView().environmentObject(state)
+                .tint(KTheme(name: state.settings.theme).primary)
+        }
+    }
+}
+
+struct RootView: View {
+    @EnvironmentObject private var state: AppState
+    var body: some View {
+        TabView {
+            NavigationStack { TodayView() }
+                .tabItem { Label("Heute", systemImage: "sun.max.fill") }
+            NavigationStack { TasksView() }
+                .tabItem { Label("Aufgaben", systemImage: "checklist") }
+            NavigationStack { WellbeingView() }
+                .tabItem { Label("Wohlbefinden", systemImage: "heart.text.square") }
+            NavigationStack { MedicationView() }
+                .tabItem { Label("Medikation", systemImage: "pills.fill") }
+            NavigationStack { PreferencesView() }
+                .tabItem { Label("Mehr", systemImage: "slider.horizontal.3") }
+        }
+    }
+}
+
+struct Panel<Content: View>: View {
+    @ViewBuilder let content: Content
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) { content }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(18)
+            .background(Color(uiColor: .secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 22))
+    }
+}
+
+struct TodayView: View {
+    @EnvironmentObject private var state: AppState
+    @State private var showAddTask = false
+    private var remaining: [TaskItem] { state.tasks.filter { !$0.done } }
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 18) {
+                VStack(alignment: .leading, spacing: 7) {
+                    Text(Date.now.formatted(date: .complete, time: .omitted).uppercased()).font(.caption).foregroundStyle(.secondary)
+                    Text("Gut, dass du da bist ☀️").font(.largeTitle.bold())
+                    Text("Du musst heute nicht alles schaffen. Ein Schritt reicht fürs Erste.").foregroundStyle(.secondary)
+                }.padding(.top, 8)
+                Panel {
+                    Label("Dein nächster Schritt", systemImage: "sparkles").font(.headline)
+                    if let next = remaining.first {
+                        Text(next.title).font(.title3.weight(.semibold))
+                        NavigationLink("Mit Aufgaben-Coach starten") { TaskCoachView(taskID: next.id) }
+                            .buttonStyle(.borderedProminent)
+                        Button("Erledigt ✓") { toggle(next) }.buttonStyle(.bordered)
+                    } else {
+                        Text("Gerade nichts offen. Du darfst durchatmen.")
+                        Button("Aufgabe hinzufügen") { showAddTask = true }.buttonStyle(.bordered)
+                    }
+                    Text("Offene Aufgaben: \(remaining.count)").font(.caption).foregroundStyle(.secondary)
+                }
+                Panel {
+                    Label("Medikation", systemImage: "pills").font(.headline)
+                    Text(state.takenToday ? "Für heute als eingenommen markiert." : "Heute noch nicht als eingenommen markiert.")
+                    if state.settings.stock <= state.settings.refillThreshold {
+                        Label("Vorrat niedrig: Folgerezept prüfen", systemImage: "exclamationmark.triangle")
+                            .font(.subheadline).foregroundStyle(.orange)
+                    }
+                    NavigationLink("Zur Medikamentenübersicht") { MedicationView() }
+                }
+                Panel {
+                    Label("Wenn gerade alles zu viel ist", systemImage: "heart.fill").font(.headline)
+                    Text("Lege beide Füße auf den Boden. Atme ruhig aus. Was wäre ein winziger machbarer Schritt?")
+                    NavigationLink("Gedanken sortieren") { WellbeingView() }
+                }
+                Panel {
+                    Label("Mini-Pause", systemImage: "cup.and.saucer").font(.headline)
+                    Text("Ein Glas Wasser, einmal strecken oder kurz zum Fenster gehen – alles zählt.")
+                }
+            }.padding()
+        }
+        .background(Color(uiColor: .systemGroupedBackground))
+        .navigationTitle("Heute")
+        .toolbar { Button { showAddTask = true } label: { Image(systemName: "plus") } }
+        .sheet(isPresented: $showAddTask) { AddTaskSheet() }
+    }
+    private func toggle(_ task: TaskItem) {
+        guard let index = state.tasks.firstIndex(where: { $0.id == task.id }) else { return }
+        state.tasks[index].done.toggle()
+    }
+}
+
+struct TasksView: View {
+    @EnvironmentObject private var state: AppState
+    @State private var adding = false
+    var body: some View {
+        List {
+            Section {
+                if state.tasks.isEmpty {
+                    ContentUnavailableView("Alles frei", systemImage: "checkmark.circle", description: Text("Starte mit einer einzigen kleinen Aufgabe."))
+                }
+                ForEach(state.tasks) { task in
+                    HStack(spacing: 13) {
+                        Button {
+                            if let index = state.tasks.firstIndex(where: { $0.id == task.id }) { state.tasks[index].done.toggle() }
+                        } label: {
+                            Image(systemName: task.done ? "checkmark.circle.fill" : "circle").font(.title3)
+                        }.buttonStyle(.plain).accessibilityLabel(task.done ? "Als offen markieren" : "Als erledigt markieren")
+                        NavigationLink {
+                            TaskCoachView(taskID: task.id)
+                        } label: {
+                            VStack(alignment: .leading, spacing: 3) {
+                                Text(task.title).strikethrough(task.done).foregroundStyle(task.done ? .secondary : .primary)
+                                if let step = task.firstStep, !step.isEmpty {
+                                    Text("Erster Schritt: " + step).font(.caption).foregroundStyle(.secondary).lineLimit(2)
+                                }
+                            }.padding(.vertical, 6)
+                        }
+                    }
+                }.onDelete { offsets in state.tasks.remove(atOffsets: offsets) }
+            } header: { Text("Deine Schritte") } footer: { Text("Tippe auf den Kreis zum Abhaken oder öffne den Aufgaben-Coach. Wische zum Löschen.") }
+        }
+        .navigationTitle("Aufgaben")
+        .toolbar { Button { adding = true } label: { Image(systemName: "plus") } }
+        .sheet(isPresented: $adding) { AddTaskSheet() }
+    }
+}
+
+struct AddTaskSheet: View {
+    @EnvironmentObject private var state: AppState
+    @Environment(\.dismiss) private var dismiss
+    @State private var title = ""
+    var body: some View {
+        NavigationStack {
+            Form {
+                TextField("Was ist der nächste kleine Schritt?", text: $title)
+                Text("Tipp: Statt ‚Wohnung aufräumen‘ lieber ‚5 Minuten Geschirr einsammeln‘.")
+                    .font(.footnote).foregroundStyle(.secondary)
+            }
+            .navigationTitle("Neue Aufgabe")
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) { Button("Abbrechen") { dismiss() } }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Speichern") { state.tasks.insert(TaskItem(title: title.trimmingCharacters(in: .whitespacesAndNewlines)), at: 0); dismiss() }
+                        .disabled(title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                }
+            }
+        }.presentationDetents([.medium])
+    }
+}
+
+struct WellbeingView: View {
+    @EnvironmentObject private var state: AppState
+    @State private var selectedMood = 3
+    @State private var title = ""
+    @State private var note = ""
+    @State private var showSaved = false
+    private let icons = ["😞", "😕", "😐", "🙂", "😊"]
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 17) {
+                Panel {
+                    Text("Wie geht es dir gerade?").font(.title3.bold())
+                    HStack(spacing: 4) {
+                        ForEach(1...5, id: \.self) { n in
+                            Button { selectedMood = n } label: {
+                                Text(icons[n - 1]).font(.largeTitle)
+                                    .frame(maxWidth: .infinity).padding(.vertical, 10)
+                                    .background(selectedMood == n ? Color.accentColor.opacity(0.17) : Color.clear, in: RoundedRectangle(cornerRadius: 12))
+                            }.buttonStyle(.plain).accessibilityLabel("Stimmung \(n) von 5")
+                        }
+                    }
+                    TextField("Überschrift (optional)", text: $title)
+                        .textFieldStyle(.roundedBorder)
+                    TextField("Was beschäftigt dich?", text: $note, axis: .vertical)
+                        .lineLimit(4...8).textFieldStyle(.roundedBorder)
+                    Button("Eintrag speichern") {
+                        state.journal.insert(JournalEntry(mood: selectedMood, title: title, body: note), at: 0)
+                        title = ""; note = ""; showSaved = true
+                    }.buttonStyle(.borderedProminent)
+                }
+                Panel {
+                    Label("Für schwierige Momente", systemImage: "leaf").font(.headline)
+                    Text("1. Benenne, was du gerade fühlst.\n2. Frag dich: Was brauche ich jetzt?\n3. Wähle eine kleine, freundliche Handlung.\n4. Du musst nicht alles sofort lösen.")
+                    Text("Diese Übungen sind keine Therapie und keine Krisenversorgung.").font(.caption).foregroundStyle(.secondary)
+                }
+                if !state.journal.isEmpty {
+                    Text("Dein Journal").font(.headline)
+                    ForEach(state.journal) { entry in
+                        Panel {
+                            HStack { Text(icons[max(0, min(4, entry.mood - 1))]); Text(entry.date, style: .date).font(.caption); Spacer() }
+                            if !entry.title.isEmpty { Text(entry.title).font(.headline) }
+                            if !entry.body.isEmpty { Text(entry.body) }
+                        }
+                    }
+                }
+            }.padding()
+        }.background(Color(uiColor: .systemGroupedBackground))
+            .navigationTitle("Wohlbefinden")
+            .alert("Gespeichert", isPresented: $showSaved) { Button("Okay", role: .cancel) {} }
+    }
+}
+
+struct MedicationView: View {
+    @EnvironmentObject private var state: AppState
+    @State private var notificationsDenied = false
+    var body: some View {
+        Form {
+            Section("Deine Medikation") {
+                TextField("Bezeichnung", text: $state.settings.dailyDoseLabel)
+                DatePicker("Tägliche Erinnerung", selection: reminderTime, displayedComponents: .hourAndMinute)
+                Toggle("Einnahme-Erinnerung aktivieren", isOn: Binding(
+                    get: { state.settings.reminderEnabled },
+                    set: { on in
+                        if on { Task { if !(await state.scheduleReminder()) { notificationsDenied = true } } }
+                        else { state.disableReminder() }
+                    }
+                ))
+                if state.settings.reminderEnabled {
+                    Button("Uhrzeit für Erinnerungen aktualisieren") { Task { if !(await state.scheduleReminder()) { notificationsDenied = true } } }
+                }
+            }
+            Section("Heute") {
+                Label(state.takenToday ? "Einnahme bestätigt" : "Noch keine Einnahme bestätigt", systemImage: state.takenToday ? "checkmark.circle.fill" : "clock")
+                if state.takenToday {
+                    Button("Markierung rückgängig machen") { state.undoTaken() }
+                } else {
+                    Button("Als eingenommen markieren") { state.markTaken() }.disabled(state.settings.stock == 0)
+                }
+                Text("KOMPASS kontrolliert nicht, ob ein Medikament tatsächlich eingenommen wurde.").font(.footnote).foregroundStyle(.secondary)
+            }
+            Section("Vorrat & Folgerezept") {
+                Stepper("Verfügbare Einheiten: \(state.settings.stock)", value: $state.settings.stock, in: 0...365)
+                Stepper("Warnung bei ≤ \(state.settings.refillThreshold)", value: $state.settings.refillThreshold, in: 1...60)
+                if state.settings.stock <= state.settings.refillThreshold {
+                    Label("Bitte rechtzeitig ein Folgerezept organisieren.", systemImage: "exclamationmark.triangle.fill").foregroundStyle(.orange)
+                }
+                Text("Der Vorrat sinkt nur, wenn du die Einnahme manuell bestätigst. Die Warnung erscheint beim Öffnen der App; es gibt derzeit keine eigenständige Nachschub-Pushnachricht.")
+                    .font(.footnote).foregroundStyle(.secondary)
+            }
+            Section { Text("Einnahme und Dosierung ausschließlich nach ärztlicher Anweisung. Keine automatischen Empfehlungen zur Dosierung.").font(.footnote) }
+        }.navigationTitle("Medikation")
+            .alert("Mitteilungen nicht verfügbar", isPresented: $notificationsDenied) { Button("Okay", role: .cancel) {} } message: { Text("Prüfe die Mitteilungsberechtigung in den iOS-Einstellungen.") }
+    }
+    private var reminderTime: Binding<Date> {
+        Binding(get: {
+            Calendar.current.date(from: DateComponents(year: 2026, month: 1, day: 1, hour: state.settings.reminderHour, minute: state.settings.reminderMinute)) ?? Date()
+        }, set: { date in
+            state.settings.reminderHour = Calendar.current.component(.hour, from: date)
+            state.settings.reminderMinute = Calendar.current.component(.minute, from: date)
+        })
+    }
+}
+
+struct PreferencesView: View {
+    @EnvironmentObject private var state: AppState
+    var body: some View {
+        Form {
+            Section("Darstellung") {
+                Picker("Farbwelt", selection: $state.settings.theme) {
+                    ForEach(["Mitternacht", "Salbei", "Sonnenaufgang"], id: \.self) { Text($0).tag($0) }
+                }
+                Text("Die Farbwelt verändert Akzentfarben und Schaltflächen. Der Hell-/Dunkelmodus richtet sich nach iOS.")
+                    .font(.footnote).foregroundStyle(.secondary)
+            }
+            Section("Deine Daten") {
+                Text("Alle Einträge liegen lokal auf diesem Gerät. Keine Cloud-Anmeldung, kein Tracking, kein KI-Chat.")
+                ShareLink("Journal als Text exportieren", item: exportText)
+                Text("Achtung: Exportierte Textdateien enthalten sensible Angaben. Bewahre sie geschützt auf.").font(.footnote).foregroundStyle(.secondary)
+            }
+            Section("Über KOMPASS") {
+                LabeledContent("Version", value: "1.0")
+                Text("Ein freundlicher Tagesbegleiter, keine medizinische Diagnose- oder Therapie-App.")
+            }
+        }.navigationTitle("Einstellungen")
+    }
+    private var exportText: String {
+        state.journal.map { "\($0.date.formatted(date: .numeric, time: .shortened)) · Stimmung \($0.mood)/5\n\($0.title)\n\($0.body)" }.joined(separator: "\n\n---\n\n")
+    }
+}
