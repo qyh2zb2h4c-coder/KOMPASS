@@ -275,6 +275,10 @@ struct TasksView: View {
     @State private var adding = false
     @State private var editingTaskID: UUID?
     @State private var showingEditor = false
+    @State private var schedulingRoutineID: UUID?
+    @State private var showingSchedule = false
+    @State private var skipCandidateID: UUID?
+    @State private var showingSkipConfirmation = false
     var body: some View {
         List {
             Section {
@@ -324,6 +328,28 @@ struct TasksView: View {
                         .buttonStyle(.bordered)
                         .controlSize(.small)
                         .accessibilityLabel("Aufgabe oder Routine bearbeiten")
+                        if task.repeatEveryDays != nil {
+                            HStack(spacing: 10) {
+                                Button {
+                                    schedulingRoutineID = task.id
+                                    showingSchedule = true
+                                } label: {
+                                    Label("Verschieben", systemImage: "calendar.badge.clock")
+                                }
+                                .buttonStyle(.bordered)
+                                Button {
+                                    skipCandidateID = task.id
+                                    showingSkipConfirmation = true
+                                } label: {
+                                    Label("Überspringen", systemImage: "forward.end")
+                                }
+                                .buttonStyle(.bordered)
+                                .disabled(!task.isAvailable)
+                            }
+                            .font(.caption)
+                            .controlSize(.small)
+                            .disabled(task.routinePaused)
+                        }
                     }
                 }.onDelete { offsets in state.tasks.remove(atOffsets: offsets) }
             } header: { Text("Deine Schritte") } footer: { Text("Tippe auf den Kreis zum Abhaken oder öffne den Aufgaben-Coach. Wische zum Löschen.") }
@@ -334,6 +360,62 @@ struct TasksView: View {
         .sheet(isPresented: $showingEditor) {
             if let id = editingTaskID { EditTaskSheet(taskID: id) }
         }
+        .sheet(isPresented: $showingSchedule) {
+            if let id = schedulingRoutineID {
+                PostponeRoutineSheet(taskID: id)
+            }
+        }
+        .confirmationDialog("Diesen Routinedurchgang überspringen?", isPresented: $showingSkipConfirmation) {
+            Button("Durchgang überspringen") {
+                if let id = skipCandidateID { _ = state.skipRoutine(id: id) }
+                skipCandidateID = nil
+            }
+            Button("Abbrechen", role: .cancel) { skipCandidateID = nil }
+        } message: {
+            Text("Es wird nichts als erledigt gezählt. Der nächste Durchgang wird ab heute geplant; vorhandene Teilschritt-Häkchen werden zurückgesetzt.")
+        }
+    }
+}
+
+struct PostponeRoutineSheet: View {
+    @EnvironmentObject private var state: AppState
+    @Environment(\.dismiss) private var dismiss
+    let taskID: UUID
+    @State private var selectedDate = Calendar.current.date(byAdding: .day, value: 1, to: Date()) ?? Date()
+    @State private var errorMessage = ""
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                Section("Neuer Termin") {
+                    DatePicker("Fällig am", selection: $selectedDate,
+                               in: (Calendar.current.date(byAdding: .day, value: 1, to: Calendar.current.startOfDay(for: Date())) ?? Date())...,
+                               displayedComponents: .date)
+                    Text("Die Routine bleibt offen, wird aber erst am gewählten Tag wieder angezeigt. Bisherige Teilschritte bleiben unverändert.")
+                        .font(.footnote).foregroundStyle(.secondary)
+                }
+                if !errorMessage.isEmpty {
+                    Text(errorMessage).foregroundStyle(.red)
+                }
+            }
+            .navigationTitle("Routine verschieben")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("Abbrechen") { dismiss() }
+                }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Speichern") {
+                        if state.postponeRoutine(id: taskID, to: selectedDate) {
+                            dismiss()
+                        } else {
+                            errorMessage = "Die Routine konnte nicht verschoben werden. Bitte prüfe, ob sie aktiv ist und das Datum in der Zukunft liegt."
+                        }
+                    }
+                }
+            }
+        }
+        .presentationDetents([.medium])
     }
 }
 

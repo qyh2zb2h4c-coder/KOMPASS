@@ -100,6 +100,35 @@ struct SettingsData: Codable {
         }
     }
 
+    // Verschieben verändert keine Erledigungsstatistik und lässt Teilschritte bestehen.
+    @discardableResult
+    func postponeRoutine(id: UUID, to date: Date) -> Bool {
+        guard let index = tasks.firstIndex(where: { $0.id == id }),
+              let days = tasks[index].repeatEveryDays, days > 0,
+              !tasks[index].routinePaused,
+              Calendar.current.startOfDay(for: date) > Calendar.current.startOfDay(for: Date()) else { return false }
+        tasks[index].nextDueDate = Calendar.current.startOfDay(for: date)
+        return true
+    }
+
+    // Überspringen zählt nicht als erledigt und erzeugt keine verpassten Durchgänge.
+    @discardableResult
+    func skipRoutine(id: UUID) -> Bool {
+        guard let index = tasks.firstIndex(where: { $0.id == id }),
+              let days = tasks[index].repeatEveryDays, days > 0,
+              tasks[index].isAvailable else { return false }
+        var task = tasks[index]
+        let today = Calendar.current.startOfDay(for: Date())
+        task.nextDueDate = Calendar.current.date(byAdding: .day, value: days, to: today)
+        task.steps = task.steps.map { step in
+            var copy = step
+            copy.done = false
+            return copy
+        }
+        tasks[index] = task
+        return true
+    }
+
     func exportBackup() throws -> Data {
         try JSONEncoder().encode(Snapshot(tasks: tasks, journal: journal, settings: settings))
     }
