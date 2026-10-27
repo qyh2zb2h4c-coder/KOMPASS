@@ -15,44 +15,57 @@ jobs:
       - name: Repository laden
         uses: actions/checkout@v4
 
-      - name: ZIP entpacken
+      - name: KOMPASS 1.2 ZIP entpacken
         shell: bash
         run: |
-          mkdir -p /tmp/kompass
+          set -euo pipefail
 
-          ZIP=$(find . -maxdepth 1 -name '*.zip' -print -quit)
-          test -n "$ZIP" || {
-            echo "Keine ZIP gefunden"
+          ZIP="./KOMPASS-1.2-Quellprojekt.zip"
+
+          if [ ! -f "$ZIP" ]; then
+            echo "Fehler: KOMPASS-1.2-Quellprojekt.zip fehlt!"
             exit 1
-          }
+          fi
+
+          mkdir -p /tmp/kompass
 
           unzip -q "$ZIP" -d /tmp/kompass
 
           PROJECT=$(find /tmp/kompass -name project.yml -print -quit)
-          test -n "$PROJECT" || {
-            echo "project.yml fehlt"
+
+          if [ -z "$PROJECT" ]; then
+            echo "Fehler: project.yml fehlt in der ZIP!"
             exit 1
-          }
+          fi
 
           ROOT=$(dirname "$PROJECT")
 
-          cp -a "$ROOT/KOMPASS" .
-          cp "$ROOT/project.yml" .
+          if [ ! -d "$ROOT/KOMPASS" ]; then
+            echo "Fehler: KOMPASS-Ordner fehlt!"
+            exit 1
+          fi
 
-          echo "Projektdateien entpackt"
+          cp -a "$ROOT/KOMPASS/." "./KOMPASS/"
+          cp "$ROOT/project.yml" "./project.yml"
+
+          echo "KOMPASS 1.2 wurde erfolgreich entpackt."
 
       - name: Projektdateien speichern
         shell: bash
         run: |
+          set -euo pipefail
+
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
 
           git add KOMPASS project.yml
 
           if git diff --cached --quiet; then
-            echo "Keine neuen Änderungen"
+            echo "Keine neuen Änderungen vorhanden."
             exit 0
           fi
 
-          git commit -m "Import KOMPASS source"
+          git commit -m "Update KOMPASS to 1.2"
           git push
+
+          echo "KOMPASS 1.2 wurde erfolgreich gespeichert."
