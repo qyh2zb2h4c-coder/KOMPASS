@@ -34,7 +34,7 @@ struct TaskCoachView: View {
                             .font(.subheadline).foregroundStyle(.secondary)
                         TextField("z. B. Müllbeutel aus dem Schrank holen", text: $firstStep, axis: .vertical)
                             .textFieldStyle(.roundedBorder)
-                        if let task = task, !task.steps.isEmpty {
+                        if !task.steps.isEmpty {
                             ForEach(task.steps) { step in
                                 HStack(spacing: 10) {
                                     Button {
