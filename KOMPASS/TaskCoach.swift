@@ -42,7 +42,7 @@ struct TaskCoachView: View {
                                 confirmation = false
                                 planMessage = ""
                             }
-                        if let task = task, !task.steps.isEmpty {
+                        if !task.steps.isEmpty {
                             ForEach(task.steps) { step in
                                 HStack(spacing: 10) {
                                     Button {
