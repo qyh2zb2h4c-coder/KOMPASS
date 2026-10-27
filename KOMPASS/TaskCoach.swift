@@ -14,7 +14,6 @@ struct TaskCoachView: View {
     @State private var showingHelp = false
     @State private var didLoad = false
     @State private var newStep = ""
-    @State private var confirmation = false
     @State private var planMessage = ""
     @State private var planSaved = false
     @FocusState private var editingPlan: Bool
@@ -35,13 +34,42 @@ struct TaskCoachView: View {
                         Label("1 · Der winzigste nächste Schritt", systemImage: "figure.walk").font(.headline)
                         Text("Was könntest du in weniger als zwei Minuten anfangen?")
                             .font(.subheadline).foregroundStyle(.secondary)
-                        TextField("z. B. Müllbeutel aus dem Schrank holen", text: $firstStep, axis: .vertical)
-                            .textFieldStyle(.roundedBorder)
-                            .focused($editingPlan)
-                            .onChange(of: firstStep) { _, _ in
-                                confirmation = false
-                                planMessage = ""
+                        if !task.steps.isEmpty {
+                            Menu {
+                                ForEach(task.steps) { step in
+                                    Button {
+                                        firstStep = step.text
+                                        planMessage = ""
+                                        saveFirstStepSelection()
+                                    } label: {
+                                        if firstStep == step.text {
+                                            Label(step.text, systemImage: "checkmark")
+                                        } else {
+                                            Text(step.text)
+                                        }
+                                    }
+                                }
+                            } label: {
+                                HStack {
+                                    Image(systemName: "figure.walk")
+                                    Text(firstStep.isEmpty ? "Einstiegsschritt auswählen" : "Mein Einstieg: \(firstStep)")
+                                        .multilineTextAlignment(.leading)
+                                    Spacer(minLength: 8)
+                                    Image(systemName: "chevron.up.chevron.down")
+                                }
+                                .frame(maxWidth: .infinity, alignment: .leading)
                             }
+                            .buttonStyle(.bordered)
+                            Text("Wähle einen vorhandenen Schritt für deinen Wenn-Dann-Plan. Du musst ihn nicht erneut eingeben.")
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                        } else if !firstStep.isEmpty {
+                            Text("Bisheriger Einstieg: \(firstStep)")
+                                .font(.subheadline)
+                            Text("Füge unten einen Schritt hinzu, um einen neuen Einstieg auszuwählen.")
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                        }
                         if !task.steps.isEmpty {
                             ForEach(task.steps) { step in
                                 HStack(spacing: 10) {
@@ -60,8 +88,20 @@ struct TaskCoachView: View {
                                     } label: { Image(systemName: "trash") }.buttonStyle(.borderless)
                                 }
                             }
-                            Text("\(task.steps.filter { $0.done }.count) von \(task.steps.count) erledigt")
-                                .font(.caption).foregroundStyle(.secondary)
+                            let completed = task.steps.filter { $0.done }.count
+                            let fraction = Double(completed) / Double(task.steps.count)
+                            HStack {
+                                Text("\(completed) von \(task.steps.count) erledigt")
+                                Spacer()
+                                Text("\(Int((fraction * 100).rounded())) %")
+                                    .fontWeight(.semibold)
+                            }
+                            .font(.subheadline)
+                            .foregroundStyle(.secondary)
+                            ProgressView(value: fraction)
+                                .tint(.accentColor)
+                                .accessibilityLabel("Fortschritt")
+                                .accessibilityValue("\(Int((fraction * 100).rounded())) Prozent")
                         }
                         TextField("Neuen Schritt hinzufügen", text: $newStep)
                             .textFieldStyle(.roundedBorder)
@@ -72,13 +112,6 @@ struct TaskCoachView: View {
                             .disabled(newStep.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                         Button("Passende Schritte vorschlagen") { suggestSteps() }
                             .buttonStyle(.bordered)
-                        Button("Ersten Schritt speichern") {
-                            if savePlan() {
-                                confirmation = true
-                                editingPlan = false
-                            }
-                        }
-                        if confirmation { Label("Erster Schritt gespeichert", systemImage: "checkmark.circle.fill").foregroundStyle(.green) }
                     }
                     Panel {
                         Label("2 · An einen Auslöser knüpfen", systemImage: "arrow.triangle.branch").font(.headline)
@@ -171,6 +204,7 @@ struct TaskCoachView: View {
     private func loadPlan() {
         guard !didLoad, let task else { return }
         didLoad = true
+        // Alte Wenn-Dann-Pläne unverändert laden; keine automatische Neuauswahl.
         firstStep = task.firstStep ?? ""
         ifCue = task.ifCue ?? ""
     }
@@ -179,7 +213,6 @@ struct TaskCoachView: View {
         guard !text.isEmpty, let index = state.tasks.firstIndex(where: { $0.id == taskID }) else { return }
         state.tasks[index].steps.append(CoachStep(text: text))
         newStep = ""
-        confirmation = false
     }
     private func suggestSteps() {
         guard let index = state.tasks.firstIndex(where: { $0.id == taskID }) else { return }
@@ -197,6 +230,14 @@ struct TaskCoachView: View {
         let existing = Set(state.tasks[index].steps.map { $0.text.lowercased() })
         state.tasks[index].steps.append(contentsOf: ideas.filter { !existing.contains($0.lowercased()) }.map { CoachStep(text: $0) })
     }
+    private func saveFirstStepSelection() {
+        guard let index = state.tasks.firstIndex(where: { $0.id == taskID }) else { return }
+        var updatedTask = state.tasks[index]
+        updatedTask.firstStep = firstStep.isEmpty ? nil : firstStep
+        state.tasks[index] = updatedTask
+        state.save()
+    }
+
     @discardableResult
     private func savePlan(requireBoth: Bool = false) -> Bool {
         let step = firstStep.trimmingCharacters(in: .whitespacesAndNewlines)
