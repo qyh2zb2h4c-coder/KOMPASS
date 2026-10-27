@@ -1,0 +1,61 @@
+
+name: KOMPASS ZIP entpacken
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  import:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Repository laden
+        uses: actions/checkout@v4
+
+      - name: ZIP entpacken
+        run: |
+          mkdir -p /tmp/kompass
+
+          ZIP=$(find . -maxdepth 1 -name '*.zip' -print -quit)
+
+          if [ -z "$ZIP" ]; then
+            echo "Keine ZIP-Datei gefunden!"
+            exit 1
+          fi
+
+          unzip -q "$ZIP" -d /tmp/kompass
+
+          PROJECT=$(find /tmp/kompass -name project.yml -print -quit)
+
+          if [ -z "$PROJECT" ]; then
+            echo "project.yml nicht gefunden!"
+            exit 1
+          fi
+
+          ROOT=$(dirname "$PROJECT")
+
+          cp -a "$ROOT"/. .
+
+          # Zweiten Workflow vorerst entfernen
+          rm -f .github/workflows/ipa.yml
+
+          # Hochgeladene ZIP entfernen
+          rm -f "$ZIP"
+
+      - name: Projektdateien speichern
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+
+          git add -A
+
+          if git diff --cached --quiet; then
+            echo "Keine Änderungen vorhanden."
+            exit 0
+          fi
+
+          git commit -m "Import KOMPASS project"
+          git push
