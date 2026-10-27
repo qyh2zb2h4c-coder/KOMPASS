@@ -1,11 +1,15 @@
 
-name: KOMPASS ZIP entpacken
+name: KOMPASS ZIP automatisch importieren
 
 on:
   workflow_dispatch:
 
 permissions:
   contents: write
+
+concurrency:
+  group: kompass-import
+  cancel-in-progress: false
 
 jobs:
   import:
@@ -15,40 +19,79 @@ jobs:
       - name: Repository laden
         uses: actions/checkout@v4
 
-      - name: KOMPASS 1.2 ZIP entpacken
+      - name: Neueste KOMPASS ZIP finden und entpacken
         shell: bash
         run: |
           set -euo pipefail
 
-          ZIP="./KOMPASS-1.2-Quellprojekt.zip"
+          echo "Suche nach KOMPASS-Quellprojekten ..."
 
-          if [ ! -f "$ZIP" ]; then
-            echo "Fehler: KOMPASS-1.2-Quellprojekt.zip fehlt!"
+          shopt -s nullglob
+          FILES=(KOMPASS-*-Quellprojekt.zip)
+
+          VALID_FILES=()
+
+          for FILE in "${FILES[@]}"; do
+            NAME=$(basename "$FILE")
+
+            if [[ "$NAME" =~ ^KOMPASS-[0-9]+(\.[0-9]+){1,2}(-[A-Za-z0-9._-]+)?-Quellprojekt\.zip$ ]]; then
+              VALID_FILES+=("$FILE")
+            fi
+          done
+
+          if [ "${#VALID_FILES[@]}" -eq 0 ]; then
+            echo "FEHLER: Keine gültige KOMPASS ZIP gefunden!"
             exit 1
           fi
 
-          mkdir -p /tmp/kompass
+          ZIP=$(printf '%s\n' "${VALID_FILES[@]}" | sort -V | tail -n 1)
 
-          unzip -q "$ZIP" -d /tmp/kompass
+          echo "Neueste ZIP: $ZIP"
 
-          PROJECT=$(find /tmp/kompass -name project.yml -print -quit)
+          echo "Prüfe ZIP auf Fehler ..."
+          unzip -tq "$ZIP"
+
+          TEMP_DIR=$(mktemp -d)
+          trap 'rm -rf "$TEMP_DIR"' EXIT
+
+          unzip -q "$ZIP" -d "$TEMP_DIR"
+
+          PROJECT=$(find "$TEMP_DIR" -type f -name project.yml -print -quit)
 
           if [ -z "$PROJECT" ]; then
-            echo "Fehler: project.yml fehlt in der ZIP!"
+            echo "FEHLER: project.yml fehlt!"
             exit 1
           fi
 
           ROOT=$(dirname "$PROJECT")
 
           if [ ! -d "$ROOT/KOMPASS" ]; then
-            echo "Fehler: KOMPASS-Ordner fehlt!"
+            echo "FEHLER: KOMPASS-Ordner fehlt!"
             exit 1
           fi
+
+          if [ ! -f "$ROOT/KOMPASS/KOMPASSApp.swift" ]; then
+            echo "FEHLER: KOMPASSApp.swift fehlt!"
+            exit 1
+          fi
+
+          if [ ! -f "$ROOT/KOMPASS/Model.swift" ]; then
+            echo "FEHLER: Model.swift fehlt!"
+            exit 1
+          fi
+
+          if [ ! -f "$ROOT/KOMPASS/LocalCompanion.swift" ]; then
+            echo "FEHLER: LocalCompanion.swift fehlt!"
+            exit 1
+          fi
+
+          mkdir -p KOMPASS
 
           cp -a "$ROOT/KOMPASS/." "./KOMPASS/"
           cp "$ROOT/project.yml" "./project.yml"
 
-          echo "KOMPASS 1.2 wurde erfolgreich entpackt."
+          echo "KOMPASS erfolgreich importiert."
+          echo "Verwendete Datei: $ZIP"
 
       - name: Projektdateien speichern
         shell: bash
@@ -61,11 +104,11 @@ jobs:
           git add KOMPASS project.yml
 
           if git diff --cached --quiet; then
-            echo "Keine neuen Änderungen vorhanden."
+            echo "Keine Änderungen notwendig."
             exit 0
           fi
 
-          git commit -m "Update KOMPASS to 1.2"
+          git commit -m "Update KOMPASS source automatically"
           git push
 
-          echo "KOMPASS 1.2 wurde erfolgreich gespeichert."
+          echo "Neue KOMPASS-Version gespeichert."
