@@ -44,6 +44,24 @@ struct TodayView: View {
     @AppStorage("kompass.today.focusIDs.v1") private var savedFocusIDs = ""
     @State private var showAddTask = false
     @State private var showFocusPicker = false
+    @AppStorage("kompass.today.energy.v1") private var energyLevel = "normal"
+    @AppStorage("kompass.today.energyDay.v1") private var energyDay = ""
+
+    private var todayKey: String { AppState.dayString(Date()) }
+    private var effectiveEnergy: String {
+        energyDay == todayKey ? energyLevel : "normal"
+    }
+    private var focusLimit: Int {
+        switch effectiveEnergy {
+        case "low": return 1
+        case "high": return 3
+        default: return 2
+        }
+    }
+    private func selectEnergy(_ value: String) {
+        energyLevel = value
+        energyDay = todayKey
+    }
 
     private var remaining: [TaskItem] { state.tasks.filter { !$0.done } }
     private var selectedIDs: [UUID] {
@@ -52,8 +70,10 @@ struct TodayView: View {
             .filter { id in state.tasks.contains(where: { $0.id == id && !$0.done }) }
     }
     private var focusTasks: [TaskItem] {
-        if !usesManualFocus { return Array(remaining.prefix(3)) }
-        return selectedIDs.compactMap { id in remaining.first(where: { $0.id == id }) }
+        if !usesManualFocus { return Array(remaining.prefix(focusLimit)) }
+        return Array(selectedIDs.compactMap { id in
+            remaining.first(where: { $0.id == id })
+        }.prefix(focusLimit))
     }
 
     var body: some View {
@@ -70,6 +90,26 @@ struct TodayView: View {
                 .padding(.top, 8)
 
                 Panel {
+                    Label("Wie viel Energie hast du heute?", systemImage: "battery.50percent")
+                        .font(.headline)
+                    Picker("Deine Tagesform", selection: Binding(
+                        get: { effectiveEnergy },
+                        set: { selectEnergy($0) }
+                    )) {
+                        Text("Wenig").tag("low")
+                        Text("Normal").tag("normal")
+                        Text("Viel").tag("high")
+                    }
+                    .pickerStyle(.segmented)
+                    Text("Heute zeigen wir dir zunächst \(focusLimit) \(focusLimit == 1 ? "Fokus-Aufgabe" : "Fokus-Aufgaben"). Deine übrigen Aufgaben und deine Auswahl bleiben erhalten.")
+                        .font(.subheadline)
+                        .foregroundStyle(.secondary)
+                    Text("Die Tagesform ist nur eine Anzeigehilfe und startet morgen wieder auf Normal.")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+
+                Panel {
                     HStack {
                         Label("Dein Fokus", systemImage: "scope")
                             .font(.headline)
@@ -79,7 +119,7 @@ struct TodayView: View {
                     }
                     Text(usesManualFocus
                          ? "Deine eigene Fokus-Auswahl. Du kannst sie jederzeit ändern."
-                         : "Bis zu drei Vorschläge aus deinen offenen Aufgaben. Du musst nicht alle schaffen.")
+                         : "Vorschläge aus deinen offenen Aufgaben. Du musst nicht alle schaffen.")
                         .font(.subheadline)
                         .foregroundStyle(.secondary)
 
