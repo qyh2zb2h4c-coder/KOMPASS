@@ -1,0 +1,52 @@
+
+name: Build KOMPASS IPA
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: macos-15
+
+    steps:
+      - name: Projekt herunterladen
+        uses: actions/checkout@v4
+
+      - name: Xcode Version anzeigen
+        run: xcodebuild -version
+
+      - name: XcodeGen installieren
+        run: brew install xcodegen
+
+      - name: Xcode Projekt erstellen
+        run: xcodegen generate
+
+      - name: App kompilieren
+        run: |
+          xcodebuild \
+            -project KOMPASS.xcodeproj \
+            -scheme KOMPASS \
+            -configuration Release \
+            -sdk iphoneos \
+            -derivedDataPath build \
+            CODE_SIGNING_ALLOWED=NO \
+            build
+
+      - name: IPA erstellen
+        run: |
+          mkdir -p Payload
+          APP=$(find build/Build/Products/Release-iphoneos \
+            -maxdepth 1 -name '*.app' -print -quit)
+
+          test -n "$APP" || exit 1
+          cp -R "$APP" Payload/
+          zip -qry KOMPASS.ipa Payload
+
+      - name: IPA bereitstellen
+        uses: actions/upload-artifact@v4
+        with:
+          name: KOMPASS-iPhone
+          path: KOMPASS.ipa
