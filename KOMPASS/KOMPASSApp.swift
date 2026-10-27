@@ -40,12 +40,21 @@ struct Panel<Content: View>: View {
 
 struct TodayView: View {
     @EnvironmentObject private var state: AppState
+    @AppStorage("kompass.today.manualFocus.v1") private var usesManualFocus = false
+    @AppStorage("kompass.today.focusIDs.v1") private var savedFocusIDs = ""
     @State private var showAddTask = false
+    @State private var showFocusPicker = false
 
-    // Derzeit gibt es noch keine Fälligkeitsdaten oder Tagesprioritäten.
-    // Deshalb sind dies bewusst Vorschläge aus der bestehenden Aufgabenliste.
     private var remaining: [TaskItem] { state.tasks.filter { !$0.done } }
-    private var focusTasks: [TaskItem] { Array(remaining.prefix(3)) }
+    private var selectedIDs: [UUID] {
+        savedFocusIDs.split(separator: ",")
+            .compactMap { UUID(uuidString: String($0)) }
+            .filter { id in state.tasks.contains(where: { $0.id == id && !$0.done }) }
+    }
+    private var focusTasks: [TaskItem] {
+        if !usesManualFocus { return Array(remaining.prefix(3)) }
+        return selectedIDs.compactMap { id in remaining.first(where: { $0.id == id }) }
+    }
 
     var body: some View {
         ScrollView {
@@ -61,18 +70,30 @@ struct TodayView: View {
                 .padding(.top, 8)
 
                 Panel {
-                    Label("Dein Fokus", systemImage: "scope")
-                        .font(.headline)
-                    if focusTasks.isEmpty {
-                        Text("Gerade ist keine Aufgabe offen. Eine Pause ist auch okay.")
-                            .foregroundStyle(.secondary)
-                        Button("Aufgabe hinzufügen") { showAddTask = true }
-                            .buttonStyle(.borderedProminent)
-                    } else {
-                        Text("Bis zu drei Vorschläge aus deinen offenen Aufgaben. Du musst nicht alle schaffen.")
+                    HStack {
+                        Label("Dein Fokus", systemImage: "scope")
+                            .font(.headline)
+                        Spacer()
+                        Button("Auswählen") { showFocusPicker = true }
                             .font(.subheadline)
-                            .foregroundStyle(.secondary)
+                    }
+                    Text(usesManualFocus
+                         ? "Deine eigene Fokus-Auswahl. Du kannst sie jederzeit ändern."
+                         : "Bis zu drei Vorschläge aus deinen offenen Aufgaben. Du musst nicht alle schaffen.")
+                        .font(.subheadline)
+                        .foregroundStyle(.secondary)
 
+                    if focusTasks.isEmpty {
+                        Text(remaining.isEmpty
+                             ? "Gerade ist keine Aufgabe offen. Eine Pause ist auch okay."
+                             : "Noch kein Fokus ausgewählt. Du kannst bis zu drei Aufgaben auswählen.")
+                            .foregroundStyle(.secondary)
+                        Button(remaining.isEmpty ? "Aufgabe hinzufügen" : "Fokus auswählen") {
+                            if remaining.isEmpty { showAddTask = true }
+                            else { showFocusPicker = true }
+                        }
+                        .buttonStyle(.borderedProminent)
+                    } else {
                         ForEach(focusTasks) { task in
                             VStack(alignment: .leading, spacing: 10) {
                                 HStack(alignment: .top, spacing: 10) {
@@ -107,18 +128,11 @@ struct TodayView: View {
                             }
                             .frame(maxWidth: .infinity, alignment: .leading)
                             .padding(.vertical, 6)
-                            if task.id != focusTasks.last?.id {
-                                Divider()
-                            }
+                            if task.id != focusTasks.last?.id { Divider() }
                         }
                     }
-
-                    if remaining.count > 3 {
-                        Text("\(remaining.count - 3) weitere offene Aufgaben findest du unter „Aufgaben“.")
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-                    } else if !remaining.isEmpty {
-                        Text("\(remaining.count) offene \(remaining.count == 1 ? "Aufgabe" : "Aufgaben") insgesamt")
+                    if !remaining.isEmpty {
+                        Text("\(remaining.count) offene \(remaining.count == 1 ? "Aufgabe" : "Aufgaben") insgesamt · Alle unter „Aufgaben“")
                             .font(.caption)
                             .foregroundStyle(.secondary)
                     }
@@ -151,6 +165,64 @@ struct TodayView: View {
                 .accessibilityLabel("Aufgabe hinzufügen")
         }
         .sheet(isPresented: $showAddTask) { AddTaskSheet() }
+        .sheet(isPresented: $showFocusPicker) { focusPicker }
+    }
+
+    private var focusPicker: some View {
+        NavigationStack {
+            List {
+                Section {
+                    if remaining.isEmpty {
+                        Text("Es gibt noch keine offenen Aufgaben.")
+                            .foregroundStyle(.secondary)
+                    } else {
+                        ForEach(remaining) { task in
+                            let chosen = selectedIDs.contains(task.id) && usesManualFocus
+                            Button {
+                                toggleSelection(task.id)
+                            } label: {
+                                HStack {
+                                    Text(task.title)
+                                        .foregroundStyle(.primary)
+                                    Spacer()
+                                    Image(systemName: chosen ? "checkmark.circle.fill" : "circle")
+                                        .foregroundStyle(chosen ? Color.accentColor : Color.secondary)
+                                }
+                            }
+                            .disabled(!chosen && usesManualFocus && selectedIDs.count >= 3)
+                        }
+                    }
+                } header: {
+                    Text("Bis zu drei Aufgaben")
+                } footer: {
+                    Text("Die Auswahl wird auf diesem iPhone gespeichert. Erledigte Aufgaben verschwinden aus dem Fokus, bleiben aber in deiner Aufgabenliste.")
+                }
+                Section {
+                    Button("Automatische Vorschläge verwenden") {
+                        usesManualFocus = false
+                        showFocusPicker = false
+                    }
+                }
+            }
+            .navigationTitle("Fokus auswählen")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Fertig") { showFocusPicker = false }
+                }
+            }
+        }
+    }
+
+    private func toggleSelection(_ id: UUID) {
+        var ids = usesManualFocus ? selectedIDs : []
+        if let index = ids.firstIndex(of: id) {
+            ids.remove(at: index)
+        } else if ids.count < 3 {
+            ids.append(id)
+        }
+        savedFocusIDs = ids.map(\.uuidString).joined(separator: ",")
+        usesManualFocus = true
     }
 
     private func toggle(_ task: TaskItem) {
