@@ -7,22 +7,67 @@ import Security
 import FoundationModels
 #endif
 
-private enum CompanionProvider: String, CaseIterable, Identifiable {
-    case local = "Lokal"
+private enum AIProvider: String, CaseIterable, Identifiable {
+    case groq = "Groq"
     case gemini = "Gemini"
+    case local = "Lokal"
 
     var id: String { rawValue }
+
+    var isCloud: Bool {
+        self != .local
+    }
+
+    var modelName: String {
+        switch self {
+        case .groq:
+            return "openai/gpt-oss-20b"
+        case .gemini:
+            return "gemini-3.8-flash"
+        case .local:
+            return "Apple Foundation Models"
+        }
+    }
+
+    var description: String {
+        switch self {
+        case .groq:
+            return "Cloud-KI von Groq"
+        case .gemini:
+            return "Cloud-KI von Google"
+        case .local:
+            return "Apple-KI auf deinem iPhone"
+        }
+    }
 }
 
-private enum GeminiKeychain {
+private enum AIKeychain {
     private static let service = "de.kompass.privat.app"
-    private static let account = "kompass.gemini.apiKey"
 
-    static func read() -> String {
+    private static func account(
+        for provider: AIProvider
+    ) -> String {
+        switch provider {
+        case .groq:
+            return "kompass.groq.apiKey"
+        case .gemini:
+            return "kompass.gemini.apiKey"
+        case .local:
+            return ""
+        }
+    }
+
+    static func read(
+        for provider: AIProvider
+    ) -> String {
+        guard provider.isCloud else {
+            return ""
+        }
+
         let query: [String: Any] = [
             kSecClass as String: kSecClassGenericPassword,
             kSecAttrService as String: service,
-            kSecAttrAccount as String: account,
+            kSecAttrAccount as String: account(for: provider),
             kSecReturnData as String: true,
             kSecMatchLimit as String: kSecMatchLimitOne
         ]
@@ -34,231 +79,495 @@ private enum GeminiKeychain {
             &result
         ) == errSecSuccess,
         let data = result as? Data,
-        let value = String(data: data, encoding: .utf8) else {
+        let value = String(
+            data: data,
+            encoding: .utf8
+        ) else {
             return ""
         }
 
         return value
     }
 
-    static func save(_ value: String) -> Bool {
+    static func save(
+        _ key: String,
+        for provider: AIProvider
+    ) -> Bool {
+        guard provider.isCloud else {
+            return false
+        }
+
         let query: [String: Any] = [
             kSecClass as String: kSecClassGenericPassword,
             kSecAttrService as String: service,
-            kSecAttrAccount as String: account
+            kSecAttrAccount as String: account(for: provider)
         ]
 
         let attributes: [String: Any] = [
-            kSecValueData as String: Data(value.utf8),
+            kSecValueData as String: Data(key.utf8),
             kSecAttrAccessible as String:
                 kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly
         ]
 
-        let updated = SecItemUpdate(
+        let result = SecItemUpdate(
             query as CFDictionary,
             attributes as CFDictionary
         )
 
-        if updated == errSecSuccess {
+        if result == errSecSuccess {
             return true
         }
 
-        guard updated == errSecItemNotFound else {
+        guard result == errSecItemNotFound else {
             return false
         }
 
-        var newItem = query
+        var item = query
+
         for (key, value) in attributes {
-            newItem[key] = value
+            item[key] = value
         }
 
         return SecItemAdd(
-            newItem as CFDictionary,
+            item as CFDictionary,
             nil
         ) == errSecSuccess
     }
 
-    static func delete() {
+    static func delete(
+        for provider: AIProvider
+    ) {
+        guard provider.isCloud else {
+            return
+        }
+
         let query: [String: Any] = [
             kSecClass as String: kSecClassGenericPassword,
             kSecAttrService as String: service,
-            kSecAttrAccount as String: account
+            kSecAttrAccount as String: account(for: provider)
         ]
 
         SecItemDelete(query as CFDictionary)
     }
 }
 
-private enum CompanionHistory {
-    static func isError(_ text: String) -> Bool {
-        let lower = text.lowercased()
+private enum AIError: LocalizedError {
+    case message(String)
 
-        return [
-            "gemini-fehler",
-            "http 404",
-            "http 429",
-            "detected content likely to be unsafe",
-            "die lokale antwort konnte nicht erstellt werden",
-            "die verbindung zu gemini ist fehlgeschlagen",
-            "das kostenlose gemini-limit wurde erreicht",
-            "gemini hat diesmal keine textantwort",
-            "dieser app-build enthält foundation models nicht"
-        ].contains { lower.contains($0) }
-    }
-
-    static func clean(
-        _ messages: [LocalCompanionView.ChatMessage],
-        limit: Int
-    ) -> [LocalCompanionView.ChatMessage] {
-        Array(
-            messages
-                .filter { !isError($0.text) }
-                .suffix(limit)
-        )
+    var errorDescription: String? {
+        switch self {
+        case .message(let text):
+            return text
+        }
     }
 }
 
-private enum GeminiService {
-    static let model = "gemini-3.8-flash"
-
+private enum AIService {
     static let instructions = """
-    Du bist KOMPASS, ein freundlicher, natürlicher
-    und konkreter Alltagsbegleiter.
+    Du bist KOMPASS, ein freundlicher und intelligenter
+    deutschsprachiger Alltagsbegleiter.
 
-    Du unterstützt Erwachsene, denen Aufgabenbeginn,
-    Priorisierung, Organisation und Überforderung
-    schwerfallen.
+    Du unterstützt Erwachsene bei Organisation,
+    Priorisierung, Aufgabenbeginn und Überforderung.
 
-    Antworte auf Deutsch und wie ein guter
-    Gesprächspartner, nicht wie ein Formular.
+    Sprich natürlich und respektvoll.
+    Vermeide leere Motivationsfloskeln.
 
-    Berücksichtige frühere Nachrichten.
+    Berücksichtige den bisherigen Gesprächsverlauf.
+
     Wenn der Nutzer nach seinem Fortschritt fragt,
-    fasse konkrete bereits genannte Erfolge zusammen.
+    nenne konkret die bereits erledigten Dinge.
 
-    Bei Überforderung schlage zunächst nur einen
-    kleinen, machbaren nächsten Schritt vor.
-
-    Vermeide leere Motivationsfloskeln, Vorwürfe
-    und unnötige Wiederholungen.
+    Wenn der Nutzer überfordert ist, schlage zunächst
+    nur einen kleinen, machbaren nächsten Schritt vor.
 
     Stelle höchstens eine Frage pro Antwort.
-    Halte Antworten meistens kurz.
 
-    Erfinde keine Informationen über den Nutzer.
-    Behaupte keinen Zugriff auf Aufgaben, Kalender
-    oder persönliche Daten, die nicht übermittelt wurden.
+    Antworte normalerweise kurz und verständlich.
+    Bei komplexeren Fragen darfst du ausführlicher sein.
 
-    Du bist kein Ersatz für medizinische oder
-    psychologische Behandlung. Stelle keine Diagnosen
-    und gib keine individuellen Medikationsanweisungen.
+    Erfinde keine persönlichen Informationen.
+    Behaupte keinen Zugriff auf Aufgaben oder Kalender,
+    wenn diese Daten nicht übermittelt wurden.
+
+    Du ersetzt keine medizinische oder psychologische
+    Behandlung. Stelle keine Diagnosen und gib keine
+    individuellen Medikationsanweisungen.
 
     Bei akuter Selbstgefährdung ermutige zu
     sofortiger menschlicher Hilfe.
     """
 
-    struct Part: Encodable {
+    struct Message: Identifiable, Codable {
+        var id: UUID = UUID()
+        let user: Bool
         let text: String
     }
 
-    struct Content: Encodable {
+    private struct GeminiPart: Encodable {
+        let text: String
+    }
+
+    private struct GeminiContent: Encodable {
         let role: String
-        let parts: [Part]
+        let parts: [GeminiPart]
     }
 
-    struct SystemInstruction: Encodable {
-        let parts: [Part]
+    private struct GeminiInstruction: Encodable {
+        let parts: [GeminiPart]
     }
 
-    struct RequestBody: Encodable {
-        let systemInstruction: SystemInstruction
-        let contents: [Content]
+    private struct GeminiRequest: Encodable {
+        let systemInstruction: GeminiInstruction
+        let contents: [GeminiContent]
     }
 
-    struct ResponseBody: Decodable {
+    private struct GeminiResponse: Decodable {
         struct Candidate: Decodable {
-            struct ResponseContent: Decodable {
-                struct ResponsePart: Decodable {
+            struct Content: Decodable {
+                struct Part: Decodable {
                     let text: String?
                 }
 
-                let parts: [ResponsePart]?
+                let parts: [Part]?
             }
 
-            let content: ResponseContent?
+            let content: Content?
         }
 
         let candidates: [Candidate]?
     }
 
-    struct ErrorBody: Decodable {
-        struct APIError: Decodable {
+    private struct GroqMessage: Encodable {
+        let role: String
+        let content: String
+    }
+
+    private struct GroqRequest: Encodable {
+        let model: String
+        let messages: [GroqMessage]
+        let max_completion_tokens: Int
+    }
+
+    private struct GroqResponse: Decodable {
+        struct Choice: Decodable {
+            struct Message: Decodable {
+                let content: String?
+            }
+
+            let message: Message
+        }
+
+        let choices: [Choice]?
+    }
+
+    private struct APIErrorResponse: Decodable {
+        struct Detail: Decodable {
             let message: String?
         }
 
-        let error: APIError?
+        let error: Detail?
     }
 
-    static func reply(
-        to history: [LocalCompanionView.ChatMessage],
+    private static func clean(
+        _ history: [Message],
+        limit: Int
+    ) -> [Message] {
+        let errorPhrases = [
+            "gemini-fehler",
+            "gemini http",
+            "detected content likely to be unsafe",
+            "die lokale antwort konnte nicht erstellt werden",
+            "die verbindung zu gemini ist fehlgeschlagen",
+            "dieser app-build enthält foundation models nicht"
+        ]
+
+        return Array(
+            history.filter { message in
+                if message.user {
+                    return true
+                }
+
+                let lower = message.text.lowercased()
+
+                return !errorPhrases.contains {
+                    lower.contains($0)
+                }
+            }
+            .suffix(limit)
+        )
+    }
+
+    static func answer(
+        provider: AIProvider,
+        history: [Message],
+        key: String
+    ) async throws -> String {
+        switch provider {
+        case .groq:
+            return try await groqAnswer(
+                history: history,
+                key: key
+            )
+        case .gemini:
+            return try await geminiAnswer(
+                history: history,
+                key: key
+            )
+        case .local:
+            return try await localAnswer(
+                history: history
+            )
+        }
+    }
+
+    static func checkConnection(
+        provider: AIProvider,
+        key: String
+    ) async throws -> String {
+        guard provider.isCloud else {
+            throw AIError.message(
+                "Für die lokale KI ist kein API-Test nötig."
+            )
+        }
+
+        let urlString: String
+
+        switch provider {
+        case .groq:
+            urlString =
+                "https://api.groq.com/openai/v1/models"
+        case .gemini:
+            urlString =
+                "https://generativelanguage.googleapis.com/v1beta/models"
+        case .local:
+            return ""
+        }
+
+        guard let url = URL(string: urlString) else {
+            throw AIError.message(
+                "Ungültige API-Adresse."
+            )
+        }
+
+        var request = URLRequest(url: url)
+        request.timeoutInterval = 20
+
+        switch provider {
+        case .groq:
+            request.setValue(
+                "Bearer \(key)",
+                forHTTPHeaderField: "Authorization"
+            )
+        case .gemini:
+            request.setValue(
+                key,
+                forHTTPHeaderField: "x-goog-api-key"
+            )
+        case .local:
+            break
+        }
+
+        let (data, response) = try await URLSession.shared.data(
+            for: request
+        )
+
+        try validate(response, data: data)
+
+        let text = String(
+            data: data,
+            encoding: .utf8
+        ) ?? ""
+
+        if text.contains(provider.modelName) {
+            return "Verbindung erfolgreich. Das ausgewählte Modell wird in der Modellliste angezeigt."
+        }
+
+        return """
+        API-Verbindung erfolgreich. Das ausgewählte Modell wurde
+        in der Modellliste jedoch nicht gefunden.
+        """
+    }
+
+    private static func validate(
+        _ response: URLResponse,
+        data: Data
+    ) throws {
+        guard let http = response as? HTTPURLResponse else {
+            throw AIError.message(
+                "Keine gültige Serverantwort."
+            )
+        }
+
+        guard !(200...299).contains(http.statusCode) else {
+            return
+        }
+
+        switch http.statusCode {
+        case 401, 403:
+            throw AIError.message(
+                "API-Zugriff verweigert. Bitte Schlüssel und Berechtigungen prüfen."
+            )
+        case 429:
+            throw AIError.message(
+                "Das Nutzungslimit wurde erreicht. Bitte später erneut versuchen."
+            )
+        case 503:
+            throw AIError.message(
+                "Der KI-Anbieter ist momentan überlastet. Bitte später erneut versuchen oder manuell den Anbieter wechseln."
+            )
+        default:
+            let detail = (
+                try? JSONDecoder().decode(
+                    APIErrorResponse.self,
+                    from: data
+                )
+            )?.error?.message ?? "Unbekannter Fehler"
+
+            throw AIError.message(
+                "API HTTP \(http.statusCode): \(detail)"
+            )
+        }
+    }
+
+    private static func groqAnswer(
+        history: [Message],
+        key: String
+    ) async throws -> String {
+        guard let url = URL(
+            string: "https://api.groq.com/openai/v1/chat/completions"
+        ) else {
+            throw AIError.message(
+                "Ungültige Groq-Adresse."
+            )
+        }
+
+        var conversation = [
+            GroqMessage(
+                role: "system",
+                content: instructions
+            )
+        ]
+
+        conversation += clean(
+            history,
+            limit: 16
+        ).map {
+            GroqMessage(
+                role: $0.user ? "user" : "assistant",
+                content: $0.text
+            )
+        }
+
+        let body = GroqRequest(
+            model: AIProvider.groq.modelName,
+            messages: conversation,
+            max_completion_tokens: 1200
+        )
+
+        var request = URLRequest(url: url)
+        request.httpMethod = "POST"
+        request.timeoutInterval = 45
+
+        request.setValue(
+            "application/json",
+            forHTTPHeaderField: "Content-Type"
+        )
+
+        request.setValue(
+            "Bearer \(key)",
+            forHTTPHeaderField: "Authorization"
+        )
+
+        request.httpBody = try JSONEncoder().encode(body)
+
+        let (data, response) = try await URLSession.shared.data(
+            for: request
+        )
+
+        try validate(response, data: data)
+
+        let decoded = try JSONDecoder().decode(
+            GroqResponse.self,
+            from: data
+        )
+
+        let answer = decoded.choices?
+            .first?
+            .message
+            .content?
+            .trimmingCharacters(
+                in: .whitespacesAndNewlines
+            ) ?? ""
+
+        guard !answer.isEmpty else {
+            throw AIError.message(
+                "Groq hat keine Textantwort geliefert."
+            )
+        }
+
+        return answer
+    }
+
+    private static func geminiAnswer(
+        history: [Message],
         key: String
     ) async throws -> String {
         let urlString =
-            "https://generativelanguage.googleapis.com/v1beta/models/\(model):generateContent"
+            "https://generativelanguage.googleapis.com/v1beta/models/\(AIProvider.gemini.modelName):generateContent"
 
         guard let url = URL(string: urlString) else {
-            throw CompanionError.message(
+            throw AIError.message(
                 "Ungültige Gemini-Adresse."
             )
         }
 
-        let recent = CompanionHistory.clean(
+        let recent = clean(
             history,
             limit: 16
         )
 
-        var contents: [Content] = []
+        var contents: [GeminiContent] = []
 
         for message in recent {
             let role = message.user ? "user" : "model"
 
-            if let last = contents.last,
-               last.role == role {
-                let previous = contents.removeLast()
+            if let previous = contents.last,
+               previous.role == role {
+                contents.removeLast()
+
                 contents.append(
-                    Content(
+                    GeminiContent(
                         role: role,
                         parts: previous.parts + [
-                            Part(text: message.text)
+                            GeminiPart(text: message.text)
                         ]
                     )
                 )
             } else {
                 contents.append(
-                    Content(
+                    GeminiContent(
                         role: role,
-                        parts: [Part(text: message.text)]
+                        parts: [
+                            GeminiPart(text: message.text)
+                        ]
                     )
                 )
             }
         }
 
-        guard !contents.isEmpty else {
-            throw CompanionError.message(
-                "Keine Nachricht zum Senden vorhanden."
-            )
-        }
-
-        let body = RequestBody(
-            systemInstruction: SystemInstruction(
-                parts: [Part(text: instructions)]
+        let body = GeminiRequest(
+            systemInstruction: GeminiInstruction(
+                parts: [
+                    GeminiPart(text: instructions)
+                ]
             ),
             contents: contents
         )
 
         var request = URLRequest(url: url)
         request.httpMethod = "POST"
-        request.timeoutInterval = 60
+        request.timeoutInterval = 45
 
         request.setValue(
             "application/json",
@@ -276,33 +585,10 @@ private enum GeminiService {
             for: request
         )
 
-        guard let http = response as? HTTPURLResponse else {
-            throw CompanionError.message(
-                "Keine gültige Serverantwort."
-            )
-        }
-
-        if http.statusCode == 429 {
-            throw CompanionError.message(
-                "Das kostenlose Gemini-Limit wurde erreicht. Bitte später erneut versuchen."
-            )
-        }
-
-        guard (200...299).contains(http.statusCode) else {
-            let detail = (
-                try? JSONDecoder().decode(
-                    ErrorBody.self,
-                    from: data
-                )
-            )?.error?.message ?? "Unbekannter Fehler"
-
-            throw CompanionError.message(
-                "Gemini HTTP \(http.statusCode): \(detail)"
-            )
-        }
+        try validate(response, data: data)
 
         let decoded = try JSONDecoder().decode(
-            ResponseBody.self,
+            GeminiResponse.self,
             from: data
         )
 
@@ -317,87 +603,148 @@ private enum GeminiService {
             ) ?? ""
 
         guard !answer.isEmpty else {
-            throw CompanionError.message(
+            throw AIError.message(
                 "Gemini hat keine Textantwort geliefert."
             )
         }
 
         return answer
     }
-}
 
-private enum CompanionError: LocalizedError {
-    case message(String)
+    private static func localAnswer(
+        history: [Message]
+    ) async throws -> String {
+        #if canImport(FoundationModels)
+        if #available(iOS 26.0, *) {
+            let model = SystemLanguageModel.default
 
-    var errorDescription: String? {
-        switch self {
-        case .message(let text):
-            return text
+            guard case .available = model.availability else {
+                throw AIError.message(
+                    "Das lokale Apple-Modell ist nicht bereit."
+                )
+            }
+
+            let session = LanguageModelSession(
+                instructions: instructions
+            )
+
+            let conversation = clean(
+                history,
+                limit: 8
+            ).map { message in
+                let role = message.user
+                    ? "Nutzer"
+                    : "KOMPASS"
+
+                return "\(role): \(String(message.text.prefix(400)))"
+            }
+            .joined(separator: "\n")
+
+            let prompt = """
+            Gesprächsverlauf:
+
+            \(conversation)
+
+            Antworte auf die letzte Nachricht des Nutzers.
+            Berücksichtige konkrete Informationen aus dem Verlauf.
+            """
+
+            do {
+                let response = try await session.respond(
+                    to: prompt
+                )
+
+                return response.content
+            } catch {
+                throw AIError.message(
+                    "Apple-KI: \(error.localizedDescription)"
+                )
+            }
         }
+        #endif
+
+        throw AIError.message(
+            "Apple Foundation Models sind in diesem Build nicht verfügbar."
+        )
     }
 }
 
 struct LocalCompanionView: View {
+    @State private var provider: AIProvider = .groq
     @State private var input = ""
-    @State private var messages: [ChatMessage] = []
+    @State private var messages: [AIService.Message] = []
     @State private var busy = false
+    @State private var checkingConnection = false
     @State private var status = ""
 
-    @State private var provider: CompanionProvider = .gemini
-
     @State private var showingSettings = false
+    @State private var showingDeleteConfirmation = false
     @State private var keyInput = ""
-    @State private var hasGeminiKey = false
-    @State private var showingClearConfirmation = false
+    @State private var hasKey = false
 
-    private let conversationKey =
+    @State private var activeTask: Task<Void, Never>?
+    @State private var requestID = UUID()
+
+    private let legacyConversationKey =
         "kompass.companion.messages.v1"
 
     private let providerKey =
-        "kompass.companion.provider.v1"
+        "kompass.companion.provider.v2"
 
-    struct ChatMessage: Identifiable, Codable {
-        var id: UUID = UUID()
-        let user: Bool
-        let text: String
+    private func conversationKey(
+        for provider: AIProvider
+    ) -> String {
+        "kompass.companion.messages.v2.\(provider.rawValue)"
     }
 
     var body: some View {
         VStack(spacing: 12) {
             Text(
-                "Dein Begleiter hilft beim Sortieren von Gedanken. Er ersetzt keine psychologische oder medizinische Hilfe."
+                "Dein Begleiter hilft beim Sortieren von Gedanken und beim Einstieg in Aufgaben."
             )
             .font(.footnote)
             .foregroundStyle(.secondary)
             .padding(.horizontal)
 
-            Picker("KI-Modus", selection: $provider) {
-                ForEach(CompanionProvider.allCases) { option in
+            Picker("KI-Anbieter", selection: $provider) {
+                ForEach(AIProvider.allCases) { option in
                     Text(option.rawValue).tag(option)
                 }
             }
             .pickerStyle(.segmented)
             .padding(.horizontal)
+            .disabled(busy || checkingConnection)
             .onChange(of: provider) { _, newValue in
                 UserDefaults.standard.set(
                     newValue.rawValue,
                     forKey: providerKey
                 )
+
+                loadConversation()
+                hasKey = !AIKeychain.read(
+                    for: newValue
+                ).isEmpty
+
                 status = ""
             }
 
             HStack(alignment: .top, spacing: 8) {
                 Image(
-                    systemName: provider == .gemini
+                    systemName: provider.isCloud
                         ? "cloud"
                         : "iphone"
                 )
 
-                Text(
-                    provider == .gemini
-                        ? "Gemini 3.8 Flash: Deine letzten bis zu 16 Chatnachrichten werden an Google gesendet. Andere KOMPASS-Daten werden nicht automatisch übertragen."
-                        : modelStatus
-                )
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(provider.description)
+                        .fontWeight(.medium)
+
+                    Text(
+                        provider.isCloud
+                            ? "Modell: \(provider.modelName). Nachrichten dieses Chats werden nur an den ausgewählten Anbieter gesendet."
+                            : "Offline-Modus mit begrenztem Gesprächskontext."
+                    )
+                }
 
                 Spacer(minLength: 0)
             }
@@ -405,8 +752,8 @@ struct LocalCompanionView: View {
             .foregroundStyle(.secondary)
             .padding(.horizontal)
 
-            if provider == .gemini && !hasGeminiKey {
-                Button("Gemini-Schlüssel einrichten") {
+            if provider.isCloud && !hasKey {
+                Button("API-Schlüssel einrichten") {
                     showingSettings = true
                 }
                 .buttonStyle(.borderedProminent)
@@ -430,9 +777,7 @@ struct LocalCompanionView: View {
                                         message.user
                                             ? Color.accentColor.opacity(0.18)
                                             : Color(uiColor: .secondarySystemGroupedBackground),
-                                        in: RoundedRectangle(
-                                            cornerRadius: 14
-                                        )
+                                        in: RoundedRectangle(cornerRadius: 14)
                                     )
 
                                 if !message.user {
@@ -443,28 +788,37 @@ struct LocalCompanionView: View {
                         }
 
                         if busy {
-                            ProgressView(
-                                "Antwort wird erstellt …"
-                            )
+                            HStack {
+                                ProgressView()
+
+                                Text("Antwort wird erstellt …")
+                                    .font(.footnote)
+
+                                Spacer()
+
+                                Button("Abbrechen") {
+                                    cancelRequest()
+                                }
+                                .font(.footnote)
+                            }
+                            .padding(.horizontal, 4)
                         }
 
                         if !status.isEmpty {
                             Label(
                                 status,
-                                systemImage: "exclamationmark.circle"
+                                systemImage: "info.circle"
                             )
-                            .font(.caption)
+                            .font(.footnote)
                             .foregroundStyle(.orange)
-                            .padding(10)
+                            .padding(12)
                             .frame(
                                 maxWidth: .infinity,
                                 alignment: .leading
                             )
                             .background(
                                 Color.orange.opacity(0.1),
-                                in: RoundedRectangle(
-                                    cornerRadius: 10
-                                )
+                                in: RoundedRectangle(cornerRadius: 12)
                             )
                         }
                     }
@@ -482,7 +836,7 @@ struct LocalCompanionView: View {
                 }
             }
 
-            HStack {
+            HStack(spacing: 10) {
                 TextField(
                     "Was beschäftigt dich?",
                     text: $input,
@@ -501,10 +855,11 @@ struct LocalCompanionView: View {
                 }
                 .disabled(
                     busy ||
+                    checkingConnection ||
                     input.trimmingCharacters(
                         in: .whitespacesAndNewlines
                     ).isEmpty ||
-                    (provider == .gemini && !hasGeminiKey)
+                    (provider.isCloud && !hasKey)
                 )
                 .accessibilityLabel("Nachricht senden")
             }
@@ -514,11 +869,13 @@ struct LocalCompanionView: View {
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
                 Menu {
-                    Button(
-                        "Gemini-Einstellungen",
-                        systemImage: "key"
-                    ) {
-                        showingSettings = true
+                    if provider.isCloud {
+                        Button(
+                            "API-Einstellungen",
+                            systemImage: "key"
+                        ) {
+                            showingSettings = true
+                        }
                     }
 
                     Button(
@@ -526,36 +883,42 @@ struct LocalCompanionView: View {
                         systemImage: "trash",
                         role: .destructive
                     ) {
-                        showingClearConfirmation = true
+                        showingDeleteConfirmation = true
                     }
                 } label: {
                     Image(systemName: "ellipsis.circle")
                 }
             }
         }
+        .sheet(isPresented: $showingSettings) {
+            settingsSheet
+        }
         .confirmationDialog(
-            "Gesamten Chatverlauf löschen?",
-            isPresented: $showingClearConfirmation
+            "Diesen Chatverlauf löschen?",
+            isPresented: $showingDeleteConfirmation
         ) {
             Button(
                 "Chat löschen",
                 role: .destructive
             ) {
+                cancelRequest()
                 messages = []
                 status = ""
-                saveMessages()
+                saveConversation()
             }
         }
-        .sheet(isPresented: $showingSettings) {
-            settingsSheet
+        .onAppear {
+            loadInitialState()
         }
-        .onAppear(perform: loadMessages)
+        .onDisappear {
+            cancelRequest()
+        }
     }
 
     private var settingsSheet: some View {
         NavigationStack {
             Form {
-                Section("Gemini API-Schlüssel") {
+                Section("\(provider.rawValue) API-Schlüssel") {
                     SecureField(
                         "API-Schlüssel einfügen",
                         text: $keyInput
@@ -564,23 +927,24 @@ struct LocalCompanionView: View {
                     .autocorrectionDisabled()
 
                     Button("Schlüssel speichern") {
-                        let trimmed = keyInput
+                        let value = keyInput
                             .trimmingCharacters(
                                 in: .whitespacesAndNewlines
                             )
 
-                        guard !trimmed.isEmpty else {
+                        guard !value.isEmpty else {
                             return
                         }
 
-                        if GeminiKeychain.save(trimmed) {
-                            hasGeminiKey = true
+                        if AIKeychain.save(
+                            value,
+                            for: provider
+                        ) {
+                            hasKey = true
                             keyInput = ""
                             status = ""
-                            showingSettings = false
                         } else {
-                            status =
-                                "API-Schlüssel konnte nicht gespeichert werden."
+                            status = "Schlüssel konnte nicht gespeichert werden."
                         }
                     }
                     .disabled(
@@ -589,18 +953,35 @@ struct LocalCompanionView: View {
                         ).isEmpty
                     )
 
-                    if hasGeminiKey {
+                    if hasKey {
                         Label(
                             "API-Schlüssel gespeichert",
                             systemImage: "checkmark.shield"
                         )
 
+                        Button {
+                            checkConnection()
+                        } label: {
+                            if checkingConnection {
+                                ProgressView()
+                            } else {
+                                Label(
+                                    "Verbindung prüfen",
+                                    systemImage: "network"
+                                )
+                            }
+                        }
+                        .disabled(checkingConnection)
+
                         Button(
                             "Schlüssel entfernen",
                             role: .destructive
                         ) {
-                            GeminiKeychain.delete()
-                            hasGeminiKey = false
+                            AIKeychain.delete(
+                                for: provider
+                            )
+
+                            hasKey = false
                             keyInput = ""
                         }
                     }
@@ -608,19 +989,19 @@ struct LocalCompanionView: View {
 
                 Section("Datenschutz") {
                     Text(
-                        "Im Gemini-Modus werden Chatnachrichten an Google übertragen. Im kostenlosen API-Tarif können Inhalte zur Produktverbesserung verwendet werden. Teile deshalb keine Informationen, die du nicht an Google senden möchtest."
+                        "Nur Nachrichten aus dem Chat des ausgewählten Anbieters werden an dessen Cloud-API übertragen. Die übrigen KOMPASS-Daten werden nicht automatisch mitgesendet. Im kostenlosen API-Tarif können Anbieter Daten für die Produktverbesserung verwenden."
                     )
                     .font(.footnote)
                 }
 
                 Section("Kosten") {
                     Text(
-                        "KOMPASS verwendet Gemini 3.8 Flash. Das Modell hat ein kostenloses Kontingent mit Limits. Die App kann keine kostenpflichtige Abrechnung bei Google deaktivieren. Kontrolliere den Tarif deines API-Projekts in Google AI Studio."
+                        "Die kostenlosen API-Tarife haben Nutzungslimits. KOMPASS aktiviert keine kostenpflichtige Abrechnung. Prüfe die Tarif- und Abrechnungseinstellungen beim jeweiligen Anbieter."
                     )
                     .font(.footnote)
                 }
             }
-            .navigationTitle("Gemini einrichten")
+            .navigationTitle("\(provider.rawValue) einrichten")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {
@@ -632,63 +1013,72 @@ struct LocalCompanionView: View {
         }
     }
 
-    private var modelStatus: String {
-        #if canImport(FoundationModels)
-        if #available(iOS 26.0, *) {
-            switch SystemLanguageModel.default.availability {
-            case .available:
-                return "Apple-KI bereit (offline)"
-
-            case .unavailable(.appleIntelligenceNotEnabled):
-                return "Apple Intelligence ist deaktiviert."
-
-            case .unavailable(.deviceNotEligible):
-                return "Gerät nicht für Apple-KI geeignet."
-
-            case .unavailable(.modelNotReady):
-                return "Lokales Modell noch nicht bereit."
-
-            @unknown default:
-                return "Lokales Modell nicht verfügbar."
-            }
+    private func loadInitialState() {
+        if let saved = UserDefaults.standard.string(
+            forKey: providerKey
+        ),
+        let selected = AIProvider(
+            rawValue: saved
+        ) {
+            provider = selected
         }
 
-        return "iOS 26 oder neuer erforderlich."
-        #else
-        return "Foundation Models nicht im App-Build enthalten."
-        #endif
+        hasKey = !AIKeychain.read(
+            for: provider
+        ).isEmpty
+
+        loadConversation()
     }
 
-    private func loadMessages() {
+    private func loadConversation() {
+        let key = conversationKey(
+            for: provider
+        )
+
         if let data = UserDefaults.standard.data(
-            forKey: conversationKey
+            forKey: key
         ),
         let saved = try? JSONDecoder().decode(
-            [ChatMessage].self,
+            [AIService.Message].self,
             from: data
         ) {
             messages = saved
+            return
         }
 
-        if let value = UserDefaults.standard.string(
-            forKey: providerKey
-        ),
-        let savedProvider = CompanionProvider(
-            rawValue: value
-        ) {
-            provider = savedProvider
+        // Alte Chats nur in den lokalen Modus übernehmen.
+        if provider == .local,
+           let data = UserDefaults.standard.data(
+               forKey: legacyConversationKey
+           ),
+           let saved = try? JSONDecoder().decode(
+               [AIService.Message].self,
+               from: data
+           ) {
+            messages = saved
+            saveConversation()
+            return
         }
 
-        hasGeminiKey = !GeminiKeychain.read().isEmpty
+        messages = []
     }
 
-    private func saveMessages() {
-        if let data = try? JSONEncoder().encode(messages) {
+    private func saveConversation() {
+        if let data = try? JSONEncoder().encode(
+            messages
+        ) {
             UserDefaults.standard.set(
                 data,
-                forKey: conversationKey
+                forKey: conversationKey(for: provider)
             )
         }
+    }
+
+    private func cancelRequest() {
+        requestID = UUID()
+        activeTask?.cancel()
+        activeTask = nil
+        busy = false
     }
 
     private func send() {
@@ -702,131 +1092,104 @@ struct LocalCompanionView: View {
 
         let selectedProvider = provider
 
-        let key = selectedProvider == .gemini
-            ? GeminiKeychain.read()
+        let key = selectedProvider.isCloud
+            ? AIKeychain.read(for: selectedProvider)
             : ""
 
-        if selectedProvider == .gemini && key.isEmpty {
-            status = "Bitte API-Schlüssel einrichten."
+        if selectedProvider.isCloud && key.isEmpty {
+            status = "Bitte zuerst den API-Schlüssel einrichten."
             showingSettings = true
             return
         }
 
         messages.append(
-            ChatMessage(
+            AIService.Message(
                 user: true,
                 text: text
             )
         )
 
-        saveMessages()
+        saveConversation()
+
         input = ""
         status = ""
         busy = true
 
         let history = messages
+        let currentRequestID = UUID()
+        requestID = currentRequestID
 
-        Task {
+        activeTask = Task {
             do {
-                let answer: String
+                let answer = try await AIService.answer(
+                    provider: selectedProvider,
+                    history: history,
+                    key: key
+                )
 
-                if selectedProvider == .gemini {
-                    answer = try await GeminiService.reply(
-                        to: history,
-                        key: key
-                    )
-                } else {
-                    answer = try await generateLocalAnswer(
-                        for: history
-                    )
+                guard !Task.isCancelled,
+                      requestID == currentRequestID else {
+                    return
                 }
 
                 messages.append(
-                    ChatMessage(
+                    AIService.Message(
                         user: false,
                         text: answer
                     )
                 )
 
-                saveMessages()
+                saveConversation()
             } catch {
-                // Fehler nur anzeigen, nicht im Chat speichern.
+                guard !Task.isCancelled,
+                      requestID == currentRequestID else {
+                    return
+                }
+
                 status = error.localizedDescription
             }
 
+            guard requestID == currentRequestID else {
+                return
+            }
+
             busy = false
+            activeTask = nil
         }
     }
 
-    private func generateLocalAnswer(
-        for history: [ChatMessage]
-    ) async throws -> String {
-        #if canImport(FoundationModels)
-        if #available(iOS 26.0, *) {
-            let model = SystemLanguageModel.default
-
-            guard case .available = model.availability else {
-                throw CompanionError.message(modelStatus)
-            }
-
-            let session = LanguageModelSession(
-                instructions: """
-                Du bist KOMPASS, ein freundlicher
-                deutschsprachiger Alltagsbegleiter.
-
-                Berücksichtige den Gesprächsverlauf.
-                Antworte konkret und natürlich.
-
-                Wenn nach dem bisherigen Fortschritt
-                gefragt wird, fasse genannte erledigte
-                Schritte zusammen.
-
-                Stelle höchstens eine Frage.
-                Gib bei Überforderung zunächst
-                nur einen kleinen nächsten Schritt.
-
-                Stelle keine Diagnosen und gib keine
-                individuellen Medikationsanweisungen.
-                """
-            )
-
-            let recent = CompanionHistory.clean(
-                history,
-                limit: 8
-            )
-
-            let conversation = recent.map { message in
-                let role = message.user
-                    ? "Nutzer"
-                    : "Begleiter"
-
-                return "\(role): \(String(message.text.prefix(400)))"
-            }
-            .joined(separator: "\n")
-
-            let prompt = """
-            Gesprächsverlauf:
-
-            \(conversation)
-
-            Antworte auf die letzte Nachricht des Nutzers.
-            Nutze konkrete Informationen aus dem Verlauf.
-            """
-
-            do {
-                let response = try await session.respond(
-                    to: prompt
-                )
-
-                return response.content
-            } catch {
-                throw CompanionError.message(
-                    "Apple-KI konnte nicht antworten: \(error.localizedDescription)"
-                )
-            }
+    private func checkConnection() {
+        guard provider.isCloud,
+              !checkingConnection else {
+            return
         }
-        #endif
 
-        throw CompanionError.message(modelStatus)
+        let selectedProvider = provider
+        let key = AIKeychain.read(
+            for: selectedProvider
+        )
+
+        guard !key.isEmpty else {
+            status = "Kein API-Schlüssel gespeichert."
+            return
+        }
+
+        checkingConnection = true
+
+        Task {
+            do {
+                let result = try await AIService.checkConnection(
+                    provider: selectedProvider,
+                    key: key
+                )
+
+                status = result
+            } catch {
+                status = error.localizedDescription
+            }
+
+            checkingConnection = false
+            showingSettings = false
+        }
     }
 }
