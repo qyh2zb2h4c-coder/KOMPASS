@@ -15,8 +15,8 @@ private enum CompanionProvider: String, CaseIterable, Identifiable {
 }
 
 private enum GeminiKeychain {
-    private static let account = "kompass.gemini.apiKey"
     private static let service = "de.kompass.privat.app"
+    private static let account = "kompass.gemini.apiKey"
 
     static func read() -> String {
         let query: [String: Any] = [
@@ -29,33 +29,53 @@ private enum GeminiKeychain {
 
         var result: CFTypeRef?
 
-        guard SecItemCopyMatching(query as CFDictionary, &result) == errSecSuccess,
-              let data = result as? Data,
-              let key = String(data: data, encoding: .utf8) else {
+        guard SecItemCopyMatching(
+            query as CFDictionary,
+            &result
+        ) == errSecSuccess,
+        let data = result as? Data,
+        let value = String(data: data, encoding: .utf8) else {
             return ""
         }
 
-        return key
+        return value
     }
 
-    static func save(_ key: String) -> Bool {
+    static func save(_ value: String) -> Bool {
         let query: [String: Any] = [
             kSecClass as String: kSecClassGenericPassword,
             kSecAttrService as String: service,
             kSecAttrAccount as String: account
         ]
 
-        SecItemDelete(query as CFDictionary)
-
         let attributes: [String: Any] = [
-            kSecClass as String: kSecClassGenericPassword,
-            kSecAttrService as String: service,
-            kSecAttrAccount as String: account,
-            kSecAttrAccessible as String: kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly,
-            kSecValueData as String: Data(key.utf8)
+            kSecValueData as String: Data(value.utf8),
+            kSecAttrAccessible as String:
+                kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly
         ]
 
-        return SecItemAdd(attributes as CFDictionary, nil) == errSecSuccess
+        let updated = SecItemUpdate(
+            query as CFDictionary,
+            attributes as CFDictionary
+        )
+
+        if updated == errSecSuccess {
+            return true
+        }
+
+        guard updated == errSecItemNotFound else {
+            return false
+        }
+
+        var newItem = query
+        for (key, value) in attributes {
+            newItem[key] = value
+        }
+
+        return SecItemAdd(
+            newItem as CFDictionary,
+            nil
+        ) == errSecSuccess
     }
 
     static func delete() {
@@ -69,36 +89,72 @@ private enum GeminiKeychain {
     }
 }
 
+private enum CompanionHistory {
+    static func isError(_ text: String) -> Bool {
+        let lower = text.lowercased()
+
+        return [
+            "gemini-fehler",
+            "http 404",
+            "http 429",
+            "detected content likely to be unsafe",
+            "die lokale antwort konnte nicht erstellt werden",
+            "die verbindung zu gemini ist fehlgeschlagen",
+            "das kostenlose gemini-limit wurde erreicht",
+            "gemini hat diesmal keine textantwort",
+            "dieser app-build enthält foundation models nicht"
+        ].contains { lower.contains($0) }
+    }
+
+    static func clean(
+        _ messages: [LocalCompanionView.ChatMessage],
+        limit: Int
+    ) -> [LocalCompanionView.ChatMessage] {
+        Array(
+            messages
+                .filter { !isError($0.text) }
+                .suffix(limit)
+        )
+    }
+}
+
 private enum GeminiService {
-    static let model = "gemini-2.5-flash"
+    static let model = "gemini-3.8-flash"
 
     static let instructions = """
-    Du bist KOMPASS, ein zugewandter deutschsprachiger
-    Alltagsbegleiter für Erwachsene mit ADHS-bedingten
-    Organisationsschwierigkeiten.
+    Du bist KOMPASS, ein freundlicher, natürlicher
+    und konkreter Alltagsbegleiter.
 
-    Antworte natürlich, konkret und ohne leere
-    Motivationsfloskeln.
+    Du unterstützt Erwachsene, denen Aufgabenbeginn,
+    Priorisierung, Organisation und Überforderung
+    schwerfallen.
 
-    Hilf bei Überforderung, Priorisierung,
-    Aufgabenbeginn und kleinen nächsten Schritten.
+    Antworte auf Deutsch und wie ein guter
+    Gesprächspartner, nicht wie ein Formular.
 
-    Frage nur nach, wenn es wirklich nötig ist,
-    und stelle höchstens eine Frage pro Antwort.
+    Berücksichtige frühere Nachrichten.
+    Wenn der Nutzer nach seinem Fortschritt fragt,
+    fasse konkrete bereits genannte Erfolge zusammen.
 
-    Gib meist kurze, leicht umsetzbare Antworten.
+    Bei Überforderung schlage zunächst nur einen
+    kleinen, machbaren nächsten Schritt vor.
 
-    Behaupte nicht, Therapeut zu sein.
-    Stelle keine Diagnosen und gib keine individuellen
-    Medikationsanweisungen.
+    Vermeide leere Motivationsfloskeln, Vorwürfe
+    und unnötige Wiederholungen.
+
+    Stelle höchstens eine Frage pro Antwort.
+    Halte Antworten meistens kurz.
+
+    Erfinde keine Informationen über den Nutzer.
+    Behaupte keinen Zugriff auf Aufgaben, Kalender
+    oder persönliche Daten, die nicht übermittelt wurden.
+
+    Du bist kein Ersatz für medizinische oder
+    psychologische Behandlung. Stelle keine Diagnosen
+    und gib keine individuellen Medikationsanweisungen.
 
     Bei akuter Selbstgefährdung ermutige zu
-    unmittelbarer menschlicher Hilfe und dem
-    örtlichen Notruf.
-
-    Behaupte nicht, Zugriff auf Kalender,
-    Aufgaben oder private Daten zu haben,
-    die dir nicht ausdrücklich mitgeteilt wurden.
+    sofortiger menschlicher Hilfe.
     """
 
     struct Part: Encodable {
@@ -114,35 +170,25 @@ private enum GeminiService {
         let parts: [Part]
     }
 
-    struct GenerationConfig: Encodable {
-        let temperature: Double
-        let maxOutputTokens: Int
-    }
-
     struct RequestBody: Encodable {
         let systemInstruction: SystemInstruction
         let contents: [Content]
-        let generationConfig: GenerationConfig
     }
 
     struct ResponseBody: Decodable {
         struct Candidate: Decodable {
             struct ResponseContent: Decodable {
+                struct ResponsePart: Decodable {
+                    let text: String?
+                }
+
                 let parts: [ResponsePart]?
             }
 
             let content: ResponseContent?
         }
 
-        struct ResponsePart: Decodable {
-            let text: String?
-        }
-
         let candidates: [Candidate]?
-    }
-
-    struct ResponsePart: Decodable {
-        let text: String?
     }
 
     struct ErrorBody: Decodable {
@@ -156,20 +202,50 @@ private enum GeminiService {
     static func reply(
         to history: [LocalCompanionView.ChatMessage],
         key: String
-    ) async -> String {
+    ) async throws -> String {
+        let urlString =
+            "https://generativelanguage.googleapis.com/v1beta/models/\(model):generateContent"
 
-        guard let url = URL(
-            string: "https://generativelanguage.googleapis.com/v1beta/models/\(model):generateContent"
-        ) else {
-            return "Die Gemini-Adresse ist ungültig."
+        guard let url = URL(string: urlString) else {
+            throw CompanionError.message(
+                "Ungültige Gemini-Adresse."
+            )
         }
 
-        let recent = Array(history.suffix(16))
+        let recent = CompanionHistory.clean(
+            history,
+            limit: 16
+        )
 
-        let contents = recent.map { message in
-            Content(
-                role: message.user ? "user" : "model",
-                parts: [Part(text: message.text)]
+        var contents: [Content] = []
+
+        for message in recent {
+            let role = message.user ? "user" : "model"
+
+            if let last = contents.last,
+               last.role == role {
+                let previous = contents.removeLast()
+                contents.append(
+                    Content(
+                        role: role,
+                        parts: previous.parts + [
+                            Part(text: message.text)
+                        ]
+                    )
+                )
+            } else {
+                contents.append(
+                    Content(
+                        role: role,
+                        parts: [Part(text: message.text)]
+                    )
+                )
+            }
+        }
+
+        guard !contents.isEmpty else {
+            throw CompanionError.message(
+                "Keine Nachricht zum Senden vorhanden."
             )
         }
 
@@ -177,77 +253,86 @@ private enum GeminiService {
             systemInstruction: SystemInstruction(
                 parts: [Part(text: instructions)]
             ),
-            contents: contents,
-            generationConfig: GenerationConfig(
-                temperature: 0.7,
-                maxOutputTokens: 900
-            )
+            contents: contents
         )
 
-        do {
-            var request = URLRequest(url: url)
-            request.httpMethod = "POST"
+        var request = URLRequest(url: url)
+        request.httpMethod = "POST"
+        request.timeoutInterval = 60
 
-            request.setValue(
-                "application/json",
-                forHTTPHeaderField: "Content-Type"
+        request.setValue(
+            "application/json",
+            forHTTPHeaderField: "Content-Type"
+        )
+
+        request.setValue(
+            key,
+            forHTTPHeaderField: "x-goog-api-key"
+        )
+
+        request.httpBody = try JSONEncoder().encode(body)
+
+        let (data, response) = try await URLSession.shared.data(
+            for: request
+        )
+
+        guard let http = response as? HTTPURLResponse else {
+            throw CompanionError.message(
+                "Keine gültige Serverantwort."
             )
+        }
 
-            request.setValue(
-                key,
-                forHTTPHeaderField: "x-goog-api-key"
+        if http.statusCode == 429 {
+            throw CompanionError.message(
+                "Das kostenlose Gemini-Limit wurde erreicht. Bitte später erneut versuchen."
             )
+        }
 
-            request.timeoutInterval = 45
-            request.httpBody = try JSONEncoder().encode(body)
+        guard (200...299).contains(http.statusCode) else {
+            let detail = (
+                try? JSONDecoder().decode(
+                    ErrorBody.self,
+                    from: data
+                )
+            )?.error?.message ?? "Unbekannter Fehler"
 
-            let (data, response) = try await URLSession.shared.data(
-                for: request
+            throw CompanionError.message(
+                "Gemini HTTP \(http.statusCode): \(detail)"
             )
+        }
 
-            guard let http = response as? HTTPURLResponse else {
-                return "Gemini hat keine gültige Serverantwort geliefert."
-            }
+        let decoded = try JSONDecoder().decode(
+            ResponseBody.self,
+            from: data
+        )
 
-            if http.statusCode == 429 {
-                return """
-                Das kostenlose Gemini-Limit wurde erreicht.
-                Versuche es später erneut oder wechsle zur lokalen KI.
-                """
-            }
+        let answer = decoded.candidates?
+            .first?
+            .content?
+            .parts?
+            .compactMap(\.text)
+            .joined(separator: "\n")
+            .trimmingCharacters(
+                in: .whitespacesAndNewlines
+            ) ?? ""
 
-            guard (200...299).contains(http.statusCode) else {
-                let detail = (
-                    try? JSONDecoder().decode(
-                        ErrorBody.self,
-                        from: data
-                    )
-                )?.error?.message ?? "Unbekannter API-Fehler"
-
-                return "Gemini-Fehler (HTTP \(http.statusCode)): \(detail)"
-            }
-
-            let decoded = try JSONDecoder().decode(
-                ResponseBody.self,
-                from: data
+        guard !answer.isEmpty else {
+            throw CompanionError.message(
+                "Gemini hat keine Textantwort geliefert."
             )
+        }
 
-            let text = decoded.candidates?
-                .first?
-                .content?
-                .parts?
-                .compactMap(\.text)
-                .joined(separator: "\n") ?? ""
+        return answer
+    }
+}
 
-            return text.isEmpty
-                ? "Gemini hat diesmal keine Textantwort zurückgegeben. Bitte versuche es erneut."
-                : text
+private enum CompanionError: LocalizedError {
+    case message(String)
 
-        } catch {
-            return """
-            Die Verbindung zu Gemini ist fehlgeschlagen:
-            \(error.localizedDescription)
-            """
+    var errorDescription: String? {
+        switch self {
+        case .message(let text):
+            return text
         }
     }
 }
@@ -258,15 +343,18 @@ struct LocalCompanionView: View {
     @State private var busy = false
     @State private var status = ""
 
-    @State private var provider: CompanionProvider = .local
+    @State private var provider: CompanionProvider = .gemini
 
     @State private var showingSettings = false
     @State private var keyInput = ""
     @State private var hasGeminiKey = false
     @State private var showingClearConfirmation = false
 
-    private let conversationKey = "kompass.companion.messages.v1"
-    private let providerKey = "kompass.companion.provider.v1"
+    private let conversationKey =
+        "kompass.companion.messages.v1"
+
+    private let providerKey =
+        "kompass.companion.provider.v1"
 
     struct ChatMessage: Identifiable, Codable {
         var id: UUID = UUID()
@@ -276,7 +364,6 @@ struct LocalCompanionView: View {
 
     var body: some View {
         VStack(spacing: 12) {
-
             Text(
                 "Dein Begleiter hilft beim Sortieren von Gedanken. Er ersetzt keine psychologische oder medizinische Hilfe."
             )
@@ -308,7 +395,7 @@ struct LocalCompanionView: View {
 
                 Text(
                     provider == .gemini
-                        ? "Cloud-Modus: Die letzten bis zu 16 Chatnachrichten werden für jede Anfrage an Google gesendet. Keine Aufgaben, Journal- oder Medikationsdaten werden automatisch übertragen."
+                        ? "Gemini 3.8 Flash: Deine letzten bis zu 16 Chatnachrichten werden an Google gesendet. Andere KOMPASS-Daten werden nicht automatisch übertragen."
                         : modelStatus
                 )
 
@@ -319,7 +406,7 @@ struct LocalCompanionView: View {
             .padding(.horizontal)
 
             if provider == .gemini && !hasGeminiKey {
-                Button("Gemini-API-Schlüssel einrichten") {
+                Button("Gemini-Schlüssel einrichten") {
                     showingSettings = true
                 }
                 .buttonStyle(.borderedProminent)
@@ -343,7 +430,9 @@ struct LocalCompanionView: View {
                                         message.user
                                             ? Color.accentColor.opacity(0.18)
                                             : Color(uiColor: .secondarySystemGroupedBackground),
-                                        in: RoundedRectangle(cornerRadius: 14)
+                                        in: RoundedRectangle(
+                                            cornerRadius: 14
+                                        )
                                     )
 
                                 if !message.user {
@@ -354,13 +443,29 @@ struct LocalCompanionView: View {
                         }
 
                         if busy {
-                            ProgressView("Antwort wird erstellt …")
+                            ProgressView(
+                                "Antwort wird erstellt …"
+                            )
                         }
 
                         if !status.isEmpty {
-                            Text(status)
-                                .font(.caption)
-                                .foregroundStyle(.secondary)
+                            Label(
+                                status,
+                                systemImage: "exclamationmark.circle"
+                            )
+                            .font(.caption)
+                            .foregroundStyle(.orange)
+                            .padding(10)
+                            .frame(
+                                maxWidth: .infinity,
+                                alignment: .leading
+                            )
+                            .background(
+                                Color.orange.opacity(0.1),
+                                in: RoundedRectangle(
+                                    cornerRadius: 10
+                                )
+                            )
                         }
                     }
                     .padding()
@@ -389,8 +494,10 @@ struct LocalCompanionView: View {
                 Button {
                     send()
                 } label: {
-                    Image(systemName: "arrow.up.circle.fill")
-                        .font(.title2)
+                    Image(
+                        systemName: "arrow.up.circle.fill"
+                    )
+                    .font(.title2)
                 }
                 .disabled(
                     busy ||
@@ -456,10 +563,11 @@ struct LocalCompanionView: View {
                     .textInputAutocapitalization(.never)
                     .autocorrectionDisabled()
 
-                    Button("Schlüssel sicher speichern") {
-                        let trimmed = keyInput.trimmingCharacters(
-                            in: .whitespacesAndNewlines
-                        )
+                    Button("Schlüssel speichern") {
+                        let trimmed = keyInput
+                            .trimmingCharacters(
+                                in: .whitespacesAndNewlines
+                            )
 
                         guard !trimmed.isEmpty else {
                             return
@@ -468,10 +576,11 @@ struct LocalCompanionView: View {
                         if GeminiKeychain.save(trimmed) {
                             hasGeminiKey = true
                             keyInput = ""
-                            status = "Gemini-Schlüssel im iPhone-Schlüsselbund gespeichert."
+                            status = ""
                             showingSettings = false
                         } else {
-                            status = "Der Schlüssel konnte nicht gespeichert werden."
+                            status =
+                                "API-Schlüssel konnte nicht gespeichert werden."
                         }
                     }
                     .disabled(
@@ -482,12 +591,12 @@ struct LocalCompanionView: View {
 
                     if hasGeminiKey {
                         Label(
-                            "Ein API-Schlüssel ist gespeichert.",
+                            "API-Schlüssel gespeichert",
                             systemImage: "checkmark.shield"
                         )
 
                         Button(
-                            "Gespeicherten Schlüssel entfernen",
+                            "Schlüssel entfernen",
                             role: .destructive
                         ) {
                             GeminiKeychain.delete()
@@ -497,9 +606,16 @@ struct LocalCompanionView: View {
                     }
                 }
 
-                Section("Datenschutz und Kosten") {
+                Section("Datenschutz") {
                     Text(
-                        "Im Gemini-Modus werden deine Chatnachrichten an Google gesendet. Verwende keine sensiblen Angaben, die du nicht teilen möchtest. Das kostenlose API-Kontingent hat Limits; KOMPASS schaltet nicht selbstständig auf einen kostenpflichtigen Tarif um."
+                        "Im Gemini-Modus werden Chatnachrichten an Google übertragen. Im kostenlosen API-Tarif können Inhalte zur Produktverbesserung verwendet werden. Teile deshalb keine Informationen, die du nicht an Google senden möchtest."
+                    )
+                    .font(.footnote)
+                }
+
+                Section("Kosten") {
+                    Text(
+                        "KOMPASS verwendet Gemini 3.8 Flash. Das Modell hat ein kostenloses Kontingent mit Limits. Die App kann keine kostenpflichtige Abrechnung bei Google deaktivieren. Kontrolliere den Tarif deines API-Projekts in Google AI Studio."
                     )
                     .font(.footnote)
                 }
@@ -521,25 +637,25 @@ struct LocalCompanionView: View {
         if #available(iOS 26.0, *) {
             switch SystemLanguageModel.default.availability {
             case .available:
-                return "Lokales Apple-Modell: bereit (offline)"
+                return "Apple-KI bereit (offline)"
 
             case .unavailable(.appleIntelligenceNotEnabled):
-                return "Apple Intelligence ist deaktiviert. Bitte in Einstellungen aktivieren."
+                return "Apple Intelligence ist deaktiviert."
 
             case .unavailable(.deviceNotEligible):
-                return "Apple meldet: Gerät nicht für das lokale Modell geeignet."
+                return "Gerät nicht für Apple-KI geeignet."
 
             case .unavailable(.modelNotReady):
-                return "Lokales Modell noch nicht bereit. Download oder Einrichtung prüfen."
+                return "Lokales Modell noch nicht bereit."
 
             @unknown default:
-                return "Lokales Modell derzeit nicht verfügbar (unbekannter Grund)."
+                return "Lokales Modell nicht verfügbar."
             }
         }
 
-        return "Mindestens iOS 26 ist für das lokale Modell erforderlich."
+        return "iOS 26 oder neuer erforderlich."
         #else
-        return "Dieser App-Build enthält Foundation Models nicht. Bitte mit Xcode 26 oder neuer kompilieren."
+        return "Foundation Models nicht im App-Build enthalten."
         #endif
     }
 
@@ -554,13 +670,13 @@ struct LocalCompanionView: View {
             messages = saved
         }
 
-        if let savedProvider = UserDefaults.standard.string(
+        if let value = UserDefaults.standard.string(
             forKey: providerKey
         ),
-        let selected = CompanionProvider(
-            rawValue: savedProvider
+        let savedProvider = CompanionProvider(
+            rawValue: value
         ) {
-            provider = selected
+            provider = savedProvider
         }
 
         hasGeminiKey = !GeminiKeychain.read().isEmpty
@@ -591,7 +707,7 @@ struct LocalCompanionView: View {
             : ""
 
         if selectedProvider == .gemini && key.isEmpty {
-            status = "Bitte zuerst den Gemini-API-Schlüssel speichern."
+            status = "Bitte API-Schlüssel einrichten."
             showingSettings = true
             return
         }
@@ -604,117 +720,113 @@ struct LocalCompanionView: View {
         )
 
         saveMessages()
-
         input = ""
-        busy = true
         status = ""
+        busy = true
 
         let history = messages
 
         Task {
-            let answer: String
+            do {
+                let answer: String
 
-            if selectedProvider == .gemini {
-                answer = await GeminiService.reply(
-                    to: history,
-                    key: key
+                if selectedProvider == .gemini {
+                    answer = try await GeminiService.reply(
+                        to: history,
+                        key: key
+                    )
+                } else {
+                    answer = try await generateLocalAnswer(
+                        for: history
+                    )
+                }
+
+                messages.append(
+                    ChatMessage(
+                        user: false,
+                        text: answer
+                    )
                 )
-            } else {
-                answer = await generateLocalAnswer(
-                    for: history
-                )
+
+                saveMessages()
+            } catch {
+                // Fehler nur anzeigen, nicht im Chat speichern.
+                status = error.localizedDescription
             }
 
-            messages.append(
-                ChatMessage(
-                    user: false,
-                    text: answer
-                )
-            )
-
-            saveMessages()
             busy = false
         }
     }
 
     private func generateLocalAnswer(
         for history: [ChatMessage]
-    ) async -> String {
+    ) async throws -> String {
         #if canImport(FoundationModels)
         if #available(iOS 26.0, *) {
             let model = SystemLanguageModel.default
 
             guard case .available = model.availability else {
-                return modelStatus
+                throw CompanionError.message(modelStatus)
             }
 
-            do {
-                let session = LanguageModelSession(
-                    instructions: """
-                    Du bist KOMPASS, ein freundlicher
-                    Reflexionsbegleiter für Erwachsene.
+            let session = LanguageModelSession(
+                instructions: """
+                Du bist KOMPASS, ein freundlicher
+                deutschsprachiger Alltagsbegleiter.
 
-                    Antworte auf Deutsch, empathisch,
-                    knapp und ohne Diagnosen.
+                Berücksichtige den Gesprächsverlauf.
+                Antworte konkret und natürlich.
 
-                    Stelle höchstens eine offene Frage.
+                Wenn nach dem bisherigen Fortschritt
+                gefragt wird, fasse genannte erledigte
+                Schritte zusammen.
 
-                    Gib keine Medikamenten- oder
-                    Therapieanweisungen.
+                Stelle höchstens eine Frage.
+                Gib bei Überforderung zunächst
+                nur einen kleinen nächsten Schritt.
 
-                    Bei akuter Selbstgefährdung
-                    ermutige zu sofortiger menschlicher
-                    Hilfe und Notruf 112.
-                    """
-                )
-
-                // Die letzten zehn Nachrichten einschließlich
-                // der aktuellen Nachricht als Gesprächskontext.
-                let recent = history.suffix(10)
-
-                let conversation = recent.map { message in
-                    let role = message.user
-                        ? "Nutzer"
-                        : "KOMPASS"
-
-                    let shortened = String(
-                        message.text.prefix(650)
-                    )
-
-                    return "\(role): \(shortened)"
-                }
-                .joined(separator: "\n")
-
-                let prompt = """
-                Bisheriges Gespräch (chronologisch,
-                letzte Nachricht ist die aktuelle Anfrage):
-
-                \(conversation)
-
-                Antworte ausschließlich auf die letzte
-                Nachricht des Nutzers.
-
-                Berücksichtige den bisherigen Verlauf,
-                wiederhole nicht unnötig frühere Antworten
-                und gib bei Überforderung höchstens einen
-                konkreten nächsten Schritt auf einmal.
+                Stelle keine Diagnosen und gib keine
+                individuellen Medikationsanweisungen.
                 """
+            )
 
-                let reply = try await session.respond(
+            let recent = CompanionHistory.clean(
+                history,
+                limit: 8
+            )
+
+            let conversation = recent.map { message in
+                let role = message.user
+                    ? "Nutzer"
+                    : "Begleiter"
+
+                return "\(role): \(String(message.text.prefix(400)))"
+            }
+            .joined(separator: "\n")
+
+            let prompt = """
+            Gesprächsverlauf:
+
+            \(conversation)
+
+            Antworte auf die letzte Nachricht des Nutzers.
+            Nutze konkrete Informationen aus dem Verlauf.
+            """
+
+            do {
+                let response = try await session.respond(
                     to: prompt
                 )
 
-                return reply.content
-
+                return response.content
             } catch {
-                return """
-                Die lokale Antwort konnte nicht erstellt werden:
-                \(error.localizedDescription)
-                """
+                throw CompanionError.message(
+                    "Apple-KI konnte nicht antworten: \(error.localizedDescription)"
+                )
             }
         }
         #endif
 
-        return modelStatus
+        throw CompanionError.message(modelStatus)
     }
 }
