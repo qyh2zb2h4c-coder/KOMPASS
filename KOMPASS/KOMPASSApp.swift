@@ -41,53 +41,118 @@ struct Panel<Content: View>: View {
 struct TodayView: View {
     @EnvironmentObject private var state: AppState
     @State private var showAddTask = false
+
+    // Derzeit gibt es noch keine Fälligkeitsdaten oder Tagesprioritäten.
+    // Deshalb sind dies bewusst Vorschläge aus der bestehenden Aufgabenliste.
     private var remaining: [TaskItem] { state.tasks.filter { !$0.done } }
+    private var focusTasks: [TaskItem] { Array(remaining.prefix(3)) }
+
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 18) {
                 VStack(alignment: .leading, spacing: 7) {
-                    Text(Date.now.formatted(date: .complete, time: .omitted).uppercased()).font(.caption).foregroundStyle(.secondary)
-                    Text("Gut, dass du da bist ☀️").font(.largeTitle.bold())
-                    Text("Du musst heute nicht alles schaffen. Ein Schritt reicht fürs Erste.").foregroundStyle(.secondary)
-                }.padding(.top, 8)
-                Panel {
-                    Label("Dein nächster Schritt", systemImage: "sparkles").font(.headline)
-                    if let next = remaining.first {
-                        Text(next.title).font(.title3.weight(.semibold))
-                        NavigationLink("Mit Aufgaben-Coach starten") { TaskCoachView(taskID: next.id) }
-                            .buttonStyle(.borderedProminent)
-                        Button("Erledigt ✓") { toggle(next) }.buttonStyle(.bordered)
-                    } else {
-                        Text("Gerade nichts offen. Du darfst durchatmen.")
-                        Button("Aufgabe hinzufügen") { showAddTask = true }.buttonStyle(.bordered)
-                    }
-                    Text("Offene Aufgaben: \(remaining.count)").font(.caption).foregroundStyle(.secondary)
+                    Text(Date.now.formatted(date: .complete, time: .omitted).uppercased())
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                    Text("Mein Tag").font(.largeTitle.bold())
+                    Text("Ein Schritt nach dem anderen. Du bestimmst das Tempo.")
+                        .foregroundStyle(.secondary)
                 }
+                .padding(.top, 8)
+
+                Panel {
+                    Label("Dein Fokus", systemImage: "scope")
+                        .font(.headline)
+                    if focusTasks.isEmpty {
+                        Text("Gerade ist keine Aufgabe offen. Eine Pause ist auch okay.")
+                            .foregroundStyle(.secondary)
+                        Button("Aufgabe hinzufügen") { showAddTask = true }
+                            .buttonStyle(.borderedProminent)
+                    } else {
+                        Text("Bis zu drei Vorschläge aus deinen offenen Aufgaben. Du musst nicht alle schaffen.")
+                            .font(.subheadline)
+                            .foregroundStyle(.secondary)
+
+                        ForEach(focusTasks) { task in
+                            VStack(alignment: .leading, spacing: 10) {
+                                HStack(alignment: .top, spacing: 10) {
+                                    Button { toggle(task) } label: {
+                                        Image(systemName: "circle")
+                                            .font(.title2)
+                                            .frame(width: 28, height: 28)
+                                    }
+                                    .buttonStyle(.plain)
+                                    .accessibilityLabel("\(task.title) erledigen")
+
+                                    VStack(alignment: .leading, spacing: 5) {
+                                        Text(task.title)
+                                            .font(.body.weight(.semibold))
+                                            .fixedSize(horizontal: false, vertical: true)
+                                        if let step = task.firstStep,
+                                           !step.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                                            Text("Einstieg: \(step)")
+                                                .font(.subheadline)
+                                                .foregroundStyle(.secondary)
+                                                .fixedSize(horizontal: false, vertical: true)
+                                        }
+                                    }
+                                    Spacer(minLength: 0)
+                                }
+                                NavigationLink {
+                                    TaskCoachView(taskID: task.id)
+                                } label: {
+                                    Label("Schritt für Schritt starten", systemImage: "arrow.right.circle")
+                                }
+                                .font(.subheadline)
+                            }
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .padding(.vertical, 6)
+                            if task.id != focusTasks.last?.id {
+                                Divider()
+                            }
+                        }
+                    }
+
+                    if remaining.count > 3 {
+                        Text("\(remaining.count - 3) weitere offene Aufgaben findest du unter „Aufgaben“.")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    } else if !remaining.isEmpty {
+                        Text("\(remaining.count) offene \(remaining.count == 1 ? "Aufgabe" : "Aufgaben") insgesamt")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
+                }
+
                 Panel {
                     Label("Medikation", systemImage: "pills").font(.headline)
                     Text(state.takenToday ? "Für heute als eingenommen markiert." : "Heute noch nicht als eingenommen markiert.")
                     if state.settings.stock <= state.settings.refillThreshold {
                         Label("Vorrat niedrig: Folgerezept prüfen", systemImage: "exclamationmark.triangle")
-                            .font(.subheadline).foregroundStyle(.orange)
+                            .font(.subheadline)
+                            .foregroundStyle(.orange)
                     }
                     NavigationLink("Zur Medikamentenübersicht") { MedicationView() }
                 }
+
                 Panel {
-                    Label("Wenn gerade alles zu viel ist", systemImage: "heart.fill").font(.headline)
-                    Text("Lege beide Füße auf den Boden. Atme ruhig aus. Was wäre ein winziger machbarer Schritt?")
-                    NavigationLink("Gedanken sortieren") { WellbeingView() }
+                    Label("Raum für dich", systemImage: "heart.fill").font(.headline)
+                    Text("Du kannst Gedanken oder Gefühle festhalten – ohne daraus gleich eine Aufgabe machen zu müssen.")
+                        .foregroundStyle(.secondary)
+                    NavigationLink("Zum Wohlbefinden") { WellbeingView() }
                 }
-                Panel {
-                    Label("Mini-Pause", systemImage: "cup.and.saucer").font(.headline)
-                    Text("Ein Glas Wasser, einmal strecken oder kurz zum Fenster gehen – alles zählt.")
-                }
-            }.padding()
+            }
+            .padding()
         }
         .background(Color(uiColor: .systemGroupedBackground))
         .navigationTitle("Heute")
-        .toolbar { Button { showAddTask = true } label: { Image(systemName: "plus") } }
+        .toolbar {
+            Button { showAddTask = true } label: { Image(systemName: "plus") }
+                .accessibilityLabel("Aufgabe hinzufügen")
+        }
         .sheet(isPresented: $showAddTask) { AddTaskSheet() }
     }
+
     private func toggle(_ task: TaskItem) {
         guard let index = state.tasks.firstIndex(where: { $0.id == task.id }) else { return }
         state.tasks[index].done.toggle()
