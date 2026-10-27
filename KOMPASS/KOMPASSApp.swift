@@ -184,6 +184,11 @@ struct WellbeingView: View {
                     }.buttonStyle(.borderedProminent)
                 }
                 Panel {
+                    Label("Mein Begleiter · lokale Apple-KI", systemImage: "brain.head.profile").font(.headline)
+                    Text("Gedanken sortieren und Unterstützung finden – ohne externen KI-Dienst.")
+                    NavigationLink("Begleiter öffnen") { LocalCompanionView() }
+                }
+                Panel {
                     Label("Für schwierige Momente", systemImage: "leaf").font(.headline)
                     Text("1. Benenne, was du gerade fühlst.\n2. Frag dich: Was brauche ich jetzt?\n3. Wähle eine kleine, freundliche Handlung.\n4. Du musst nicht alles sofort lösen.")
                     Text("Diese Übungen sind keine Therapie und keine Krisenversorgung.").font(.caption).foregroundStyle(.secondary)
@@ -269,11 +274,12 @@ struct PreferencesView: View {
             }
             Section("Deine Daten") {
                 Text("Alle Einträge liegen lokal auf diesem Gerät. Keine Cloud-Anmeldung, kein Tracking, kein KI-Chat.")
+                NavigationLink("Vollständiges Backup erstellen oder einspielen") { BackupView() }
                 ShareLink("Journal als Text exportieren", item: exportText)
                 Text("Achtung: Exportierte Textdateien enthalten sensible Angaben. Bewahre sie geschützt auf.").font(.footnote).foregroundStyle(.secondary)
             }
             Section("Über KOMPASS") {
-                LabeledContent("Version", value: "1.0")
+                LabeledContent("Version", value: Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "Unbekannt")
                 Text("Ein freundlicher Tagesbegleiter, keine medizinische Diagnose- oder Therapie-App.")
             }
         }.navigationTitle("Einstellungen")

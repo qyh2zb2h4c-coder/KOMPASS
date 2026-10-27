@@ -13,6 +13,8 @@ struct TaskCoachView: View {
     @State private var activeUntil: Date?
     @State private var showingHelp = false
     @State private var didLoad = false
+    @State private var newStep = ""
+    @State private var confirmation = false
 
     private var task: TaskItem? { state.tasks.first(where: { $0.id == taskID }) }
 
@@ -32,8 +34,41 @@ struct TaskCoachView: View {
                             .font(.subheadline).foregroundStyle(.secondary)
                         TextField("z. B. Müllbeutel aus dem Schrank holen", text: $firstStep, axis: .vertical)
                             .textFieldStyle(.roundedBorder)
-                        Button("Schritt speichern") { savePlan() }
-                            .disabled(firstStep.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                        if let task = task, !task.steps.isEmpty {
+                            ForEach(task.steps) { step in
+                                HStack(spacing: 10) {
+                                    Button {
+                                        guard let ti = state.tasks.firstIndex(where: { $0.id == taskID }),
+                                              let si = state.tasks[ti].steps.firstIndex(where: { $0.id == step.id }) else { return }
+                                        state.tasks[ti].steps[si].done.toggle()
+                                    } label: {
+                                        Image(systemName: step.done ? "checkmark.circle.fill" : "circle")
+                                    }.buttonStyle(.borderless)
+                                    Text(step.text).strikethrough(step.done)
+                                    Spacer()
+                                    Button(role: .destructive) {
+                                        guard let ti = state.tasks.firstIndex(where: { $0.id == taskID }) else { return }
+                                        state.tasks[ti].steps.removeAll { $0.id == step.id }
+                                    } label: { Image(systemName: "trash") }.buttonStyle(.borderless)
+                                }
+                            }
+                            Text("\(task.steps.filter { $0.done }.count) von \(task.steps.count) erledigt")
+                                .font(.caption).foregroundStyle(.secondary)
+                        }
+                        TextField("Neuen Schritt hinzufügen", text: $newStep)
+                            .textFieldStyle(.roundedBorder)
+                        Button {
+                            addStep()
+                        } label: { Label("Schritt hinzufügen", systemImage: "plus.circle.fill") }
+                            .buttonStyle(.borderedProminent)
+                            .disabled(newStep.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                        Button("Passende Schritte vorschlagen") { suggestSteps() }
+                            .buttonStyle(.bordered)
+                        Button("Ersten Schritt speichern") {
+                            savePlan()
+                            confirmation = true
+                        }
+                        if confirmation { Label("Erster Schritt gespeichert", systemImage: "checkmark.circle.fill").foregroundStyle(.green) }
                     }
                     Panel {
                         Label("2 · An einen Auslöser knüpfen", systemImage: "arrow.triangle.branch").font(.headline)
@@ -105,6 +140,29 @@ struct TaskCoachView: View {
         didLoad = true
         firstStep = task.firstStep ?? ""
         ifCue = task.ifCue ?? ""
+    }
+    private func addStep() {
+        let text = newStep.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !text.isEmpty, let index = state.tasks.firstIndex(where: { $0.id == taskID }) else { return }
+        state.tasks[index].steps.append(CoachStep(text: text))
+        newStep = ""
+        confirmation = false
+    }
+    private func suggestSteps() {
+        guard let index = state.tasks.firstIndex(where: { $0.id == taskID }) else { return }
+        let title = state.tasks[index].title.lowercased()
+        let ideas: [String]
+        if title.contains("bad") || title.contains("putz") {
+            ideas = ["Putzmittel und Lappen holen", "Waschbecken reinigen", "Spiegel abwischen", "Toilette reinigen", "Boden wischen"]
+        } else if title.contains("wäsche") || title.contains("wasch") {
+            ideas = ["Wäsche zusammensuchen", "Nach Farben sortieren", "Maschine beladen", "Waschprogramm starten"]
+        } else if title.contains("aufräum") || title.contains("ordnung") {
+            ideas = ["Einen kleinen Bereich auswählen", "Müll einsammeln", "Dinge an ihren Platz legen", "Fläche kurz abwischen"]
+        } else {
+            ideas = ["Material bereitlegen", "Den kleinsten ersten Schritt wählen", "Zwei Minuten anfangen", "Prüfen, was als Nächstes nötig ist"]
+        }
+        let existing = Set(state.tasks[index].steps.map { $0.text.lowercased() })
+        state.tasks[index].steps.append(contentsOf: ideas.filter { !existing.contains($0.lowercased()) }.map { CoachStep(text: $0) })
     }
     private func savePlan() {
         guard let index = state.tasks.firstIndex(where: { $0.id == taskID }) else { return }

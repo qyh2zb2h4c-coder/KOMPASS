@@ -2,6 +2,12 @@ import Foundation
 import SwiftUI
 import UserNotifications
 
+struct CoachStep: Identifiable, Codable {
+    var id: UUID = UUID()
+    var text: String
+    var done: Bool = false
+}
+
 struct TaskItem: Identifiable, Codable {
     var id: UUID = UUID()
     var title: String
@@ -9,6 +15,23 @@ struct TaskItem: Identifiable, Codable {
     var created: Date = Date()
     var firstStep: String?
     var ifCue: String?
+    var steps: [CoachStep] = []
+
+    enum CodingKeys: String, CodingKey { case id, title, done, created, firstStep, ifCue, steps }
+    init(title: String) { self.title = title }
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        id = try c.decodeIfPresent(UUID.self, forKey: .id) ?? UUID()
+        title = try c.decode(String.self, forKey: .title)
+        done = try c.decodeIfPresent(Bool.self, forKey: .done) ?? false
+        created = try c.decodeIfPresent(Date.self, forKey: .created) ?? Date()
+        firstStep = try c.decodeIfPresent(String.self, forKey: .firstStep)
+        ifCue = try c.decodeIfPresent(String.self, forKey: .ifCue)
+        steps = try c.decodeIfPresent([CoachStep].self, forKey: .steps) ?? []
+        if steps.isEmpty, let old = firstStep, !old.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            steps = [CoachStep(text: old)]
+        }
+    }
 }
 
 struct JournalEntry: Identifiable, Codable {
@@ -35,12 +58,22 @@ struct SettingsData: Codable {
     @Published var journal: [JournalEntry] = [] { didSet { save() } }
     @Published var settings: SettingsData = .init() { didSet { save() } }
 
-    private struct Snapshot: Codable { var tasks: [TaskItem]; var journal: [JournalEntry]; var settings: SettingsData }
+    struct Snapshot: Codable { var tasks: [TaskItem]; var journal: [JournalEntry]; var settings: SettingsData }
     private let key = "kompass.v1.localdata"
     init() {
         if let data = UserDefaults.standard.data(forKey: key), let value = try? JSONDecoder().decode(Snapshot.self, from: data) {
             tasks = value.tasks; journal = value.journal; settings = value.settings
         }
+    }
+    func exportBackup() throws -> Data {
+        try JSONEncoder().encode(Snapshot(tasks: tasks, journal: journal, settings: settings))
+    }
+    func importBackup(_ data: Data) throws {
+        let snapshot = try JSONDecoder().decode(Snapshot.self, from: data)
+        tasks = snapshot.tasks
+        journal = snapshot.journal
+        settings = snapshot.settings
+        save()
     }
     func save() {
         let snapshot = Snapshot(tasks: tasks, journal: journal, settings: settings)
