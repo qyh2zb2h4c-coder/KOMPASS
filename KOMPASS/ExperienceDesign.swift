@@ -1,7 +1,7 @@
 import SwiftUI
 import UIKit
 
-// KOMPASS 1.7.4 – Das Designsystem ist reine Darstellung.
+// KOMPASS 1.8 – Living Worlds. Das Designsystem ist reine Darstellung.
 // Keine bestehenden Datenformate, Datenbank-Schlüssel oder KI-Einstellungen werden migriert.
 struct KWorld {
     let theme: KOMPASSTheme
@@ -66,6 +66,7 @@ struct KWorldBackground: View {
                     }
                     .opacity(world.dark ? 0.90 : 0.52)
                 LinearGradient(colors: [world.background.opacity(world.dark ? 0.22 : 0.08), .clear, world.background.opacity(0.75)], startPoint: .top, endPoint: .bottom)
+                KLivingLight(world: world)
             }
             .frame(width: proxy.size.width, height: proxy.size.height)
             .clipped()

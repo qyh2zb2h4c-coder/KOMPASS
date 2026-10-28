@@ -106,8 +106,12 @@ struct SettingsData: Codable {
             }
             tasks[index] = task
         } else {
+            let wasDone = tasks[index].done
             tasks[index].done.toggle()
+            // Undo is not a new completion and should never trigger fireworks.
+            guard !wasDone else { return }
         }
+        NotificationCenter.default.post(name: .kompassTaskCompleted, object: nil, userInfo: ["taskTitle": task.title])
     }
 
     // Verschieben verändert keine Erledigungsstatistik und lässt Teilschritte bestehen.

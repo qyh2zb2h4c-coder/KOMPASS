@@ -23,6 +23,10 @@ struct KExperienceRoot: View {
     @State private var tab: KTab = .today
     @State private var showThought = false
     @State private var showOpening = true
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var reward: KRewardMoment?
+    @AppStorage("kompass.rewards.enabled.v1") private var rewardsEnabled = true
+    @AppStorage("kompass.rewards.haptics.v1") private var rewardHaptics = true
     private var world: KWorld { KWorld(state.settings.theme) }
 
     var body: some View {
@@ -43,6 +47,25 @@ struct KExperienceRoot: View {
                 KOpening(world: world) { showOpening = false }
                     .transition(.opacity)
                     .zIndex(2)
+            }
+            if let reward {
+                KCompletionBurst(world: world, title: reward.taskTitle)
+                    .id(reward.id)
+                    .transition(.opacity)
+                    .zIndex(3)
+            }
+        }
+        .onReceive(NotificationCenter.default.publisher(for: .kompassTaskCompleted)) { message in
+            guard rewardsEnabled else { return }
+            let title = message.userInfo?["taskTitle"] as? String ?? "Deine Aufgabe"
+            if rewardHaptics { UINotificationFeedbackGenerator().notificationOccurred(.success) }
+            withAnimation(.easeInOut(duration: 0.18)) { reward = KRewardMoment(taskTitle: title) }
+        }
+        .task(id: reward?.id) {
+            guard reward != nil else { return }
+            try? await Task.sleep(nanoseconds: 2_100_000_000)
+            if !Task.isCancelled {
+                withAnimation(.easeOut(duration: 0.24)) { reward = nil }
             }
         }
         .preferredColorScheme(world.theme.colorScheme)
@@ -107,12 +130,14 @@ struct KExperienceRoot: View {
     private func dockButton(_ item: KTab) -> some View {
         Button {
             if tab != item { UISelectionFeedbackGenerator().selectionChanged() }
-            tab = item
+            if reduceMotion { tab = item }
+            else { withAnimation(.spring(response: 0.34, dampingFraction: 0.85)) { tab = item } }
         } label: {
             VStack(spacing: 5) {
                 Image(systemName: item.symbol)
                     .font(.system(size: 19, weight: tab == item ? .bold : .regular))
                     .frame(height: 23)
+                    .shadow(color: tab == item ? world.accent.opacity(0.52) : .clear, radius: 9)
                 Text(item.rawValue).font(.system(size: 10, weight: tab == item ? .bold : .medium))
                     .lineLimit(1).minimumScaleFactor(0.8)
             }
@@ -135,6 +160,7 @@ struct KExperienceHome: View {
     @AppStorage("kompass.today.focusIDs.v1") private var savedFocusIDs = ""
     @State private var showFocusPicker = false
     @State private var addTask = false
+    @State private var immersiveTask: KFocusRequest?
     private var world: KWorld { KWorld(state.settings.theme) }
     private var open: [TaskItem] { state.tasks.filter { $0.isAvailable && $0.repeatEveryDays == nil } }
     private var routines: [TaskItem] { state.tasks.filter { $0.isAvailable && $0.repeatEveryDays != nil } }
@@ -161,6 +187,7 @@ struct KExperienceHome: View {
         ScrollView(showsIndicators: false) {
             VStack(alignment: .leading, spacing: 23) {
                 hero
+                compassDeck
                 HStack(spacing: 11) {
                     NavigationLink { KExperienceHub() } label: {
                         KActionTile(icon: "square.grid.2x2.fill", title: "Mein Raum", subtitle: "Alle Bereiche", world: world)
@@ -185,6 +212,40 @@ struct KExperienceHome: View {
         }
         .sheet(isPresented: $addTask) { AddTaskSheet() }
         .sheet(isPresented: $showFocusPicker) { KFocusChooser() }
+        .fullScreenCover(item: $immersiveTask) { request in KImmersiveFocusView(taskID: request.id) }
+    }
+
+    private var compassDeck: some View {
+        KGlassCard(world: world, padding: 19) {
+            HStack(spacing: 11) {
+                KOrbitalCompass(
+                    world: world,
+                    fraction: first.map { task in
+                        task.steps.isEmpty ? 0.08 : Double(task.steps.filter(\.done).count) / Double(task.steps.count)
+                    } ?? 1,
+                    label: first?.title ?? "keine offene Aufgabe",
+                    action: { if let first { immersiveTask = KFocusRequest(id: first.id) } }
+                )
+                VStack(alignment: .leading, spacing: 9) {
+                    Text("MISSION CONTROL")
+                        .font(.system(size: 10, weight: .heavy, design: .rounded))
+                        .tracking(1.8).foregroundStyle(world.accent)
+                    Text("Deine Richtung.\nDein Tempo.")
+                        .font(.system(size: 22, weight: .bold, design: .rounded))
+                        .fixedSize(horizontal: false, vertical: true)
+                        .foregroundStyle(world.ink)
+                    Text(first == nil ? "Alles im grünen Bereich." : "Tippe auf den Kompass für deinen Fokusraum.")
+                        .font(.caption).foregroundStyle(world.muted)
+                    if let first {
+                        Button { immersiveTask = KFocusRequest(id: first.id) } label: {
+                            Label("Fokus öffnen", systemImage: "arrow.up.right")
+                                .font(.caption.weight(.bold)).foregroundStyle(world.accent)
+                        }.buttonStyle(.plain)
+                    }
+                }
+                Spacer(minLength: 0)
+            }
+        }
     }
 
     private var hero: some View {
@@ -264,15 +325,14 @@ struct KExperienceHome: View {
                         Text("Zum Einstieg: \(step)").font(.subheadline).foregroundStyle(world.muted)
                     }
                     HStack(spacing: 12) {
-                        NavigationLink { TaskCoachView(taskID: first.id) } label: {
-                            Label("Jetzt beginnen", systemImage: "play.fill")
+                        Button { immersiveTask = KFocusRequest(id: first.id) } label: {
+                            Label("Fokus starten", systemImage: "play.fill")
                                 .font(.subheadline.weight(.bold))
                                 .frame(maxWidth: .infinity).padding(.vertical, 14)
                                 .foregroundStyle(world.dark ? Color.black : Color.white)
                                 .background(world.accent, in: Capsule())
                         }
                         Button {
-                            UIImpactFeedbackGenerator(style: .medium).impactOccurred()
                             state.completeTask(id: first.id)
                         } label: {
                             Image(systemName: "checkmark").font(.title3.bold())
@@ -299,7 +359,7 @@ struct KExperienceHome: View {
                     .font(.caption.weight(.medium)).foregroundStyle(world.muted)
                     .padding(.top, 2)
                 ForEach(additionalFocus) { task in
-                    NavigationLink { TaskCoachView(taskID: task.id) } label: {
+                    Button { immersiveTask = KFocusRequest(id: task.id) } label: {
                         KGlassCard(world: world, padding: 15) {
                             HStack(spacing: 12) {
                                 Image(systemName: "circle.dotted").foregroundStyle(world.accent)
@@ -410,6 +470,7 @@ struct KExperienceTasks: View {
     @State private var remindID: UUID?
     @State private var postponeID: UUID?
     @State private var skipID: UUID?
+    @State private var immersiveTask: KFocusRequest?
     private var world: KWorld { KWorld(state.settings.theme) }
 
     private enum Category: String, CaseIterable { case now = "Heute", routines = "Routinen", completed = "Erledigt" }
@@ -475,6 +536,7 @@ struct KExperienceTasks: View {
             }.padding(.horizontal, 20).padding(.top, 12).padding(.bottom, 28)
         }
         .sheet(isPresented: $addTask) { AddTaskSheet() }
+        .fullScreenCover(item: $immersiveTask) { request in KImmersiveFocusView(taskID: request.id) }
         .sheet(isPresented: Binding(get: { editID != nil }, set: { if !$0 { editID = nil } })) {
             if let id = editID { EditTaskSheet(taskID: id) }
         }
@@ -494,7 +556,6 @@ struct KExperienceTasks: View {
             HStack(alignment: .top, spacing: 13) {
                 Button {
                     state.completeTask(id: item.id)
-                    UINotificationFeedbackGenerator().notificationOccurred(.success)
                 } label: {
                     Image(systemName: item.done ? "checkmark.circle.fill" : item.isAvailable ? "circle" : "clock")
                         .font(.system(size: 28, weight: .light)).foregroundStyle(world.accent)
@@ -520,7 +581,7 @@ struct KExperienceTasks: View {
                 Spacer(minLength: 0)
             }
             HStack(spacing: 10) {
-                NavigationLink { TaskCoachView(taskID: item.id) } label: {
+                Button { immersiveTask = KFocusRequest(id: item.id) } label: {
                     Label("Fokus", systemImage: "play.fill")
                         .font(.caption.weight(.bold))
                         .padding(.horizontal, 14).padding(.vertical, 10)
@@ -587,7 +648,19 @@ struct KExperienceCalendar: View {
                         Text("Für diesen Tag ist aktuell kein Termin gespeichert.")
                             .font(.subheadline).foregroundStyle(world.muted)
                     }
-                } else { ForEach(forDay) { appointmentCard($0) } }
+                } else {
+                    KGlassCard(world: world, padding: 17) {
+                        HStack(spacing: 11) {
+                            Image(systemName: "clock.arrow.circlepath")
+                                .foregroundStyle(world.accent)
+                            Text("DEINE ZEITLEISTE")
+                                .font(.system(size: 10, weight: .heavy, design: .rounded))
+                                .tracking(2.0)
+                                .foregroundStyle(world.muted)
+                        }
+                        ForEach(forDay) { item in timelineEvent(item) }
+                    }
+                }
                 if !upcoming.isEmpty {
                     KSectionHeading("Deine nächsten Termine")
                     ForEach(Array(upcoming.prefix(4))) { appointmentCard($0) }
@@ -633,8 +706,15 @@ struct KExperienceCalendar: View {
                             .font(.system(size: 11, weight: .medium))
                         Text(day.formatted(.dateTime.day()))
                             .font(.system(size: 19, weight: .bold, design: .rounded))
-                        Circle().fill(Calendar.current.isDateInToday(day) ? world.secondary : .clear)
-                            .frame(width: 5, height: 5)
+                        HStack(spacing: 2) {
+                            Circle().fill(Calendar.current.isDateInToday(day) ? world.secondary : .clear)
+                                .frame(width: 5, height: 5)
+                            if calendar.entries.contains(where: { Calendar.current.isDate($0.displayedStart, inSameDayAs: day) }) {
+                                Circle().fill(active ? (world.dark ? Color.black : Color.white) : world.accent)
+                                    .frame(width: 5, height: 5)
+                            }
+                        }
+                        .frame(height: 5)
                     }
                     .foregroundStyle(active ? (world.dark ? Color.black : Color.white) : world.ink)
                     .frame(maxWidth: .infinity).padding(.vertical, 12)
@@ -652,8 +732,45 @@ struct KExperienceCalendar: View {
             .frame(maxWidth: .infinity).padding(.vertical, 14)
             .background(world.surface, in: RoundedRectangle(cornerRadius: 15))
     }
+    private func timelineEvent(_ item: KAppointment) -> some View {
+        NavigationLink { KConstellationAppointmentDetail(id: item.id) } label: {
+            HStack(alignment: .top, spacing: 12) {
+                Text(item.isAnnualBirthday ? "🎂" : item.displayedStart.formatted(date: .omitted, time: .shortened))
+                    .font(.system(size: 11, weight: .bold, design: .rounded))
+                    .monospacedDigit()
+                    .foregroundStyle(world.accent)
+                    .frame(width: 57, alignment: .trailing)
+                    .padding(.top, 6)
+                VStack(spacing: 2) {
+                    Circle().fill(world.accent).frame(width: 10, height: 10)
+                        .shadow(color: world.accent.opacity(0.65), radius: 7)
+                    Rectangle().fill(world.accent.opacity(0.19))
+                        .frame(width: 2, height: 48)
+                }
+                .padding(.top, 8)
+                VStack(alignment: .leading, spacing: 5) {
+                    Text(item.title).font(.subheadline.weight(.bold))
+                        .foregroundStyle(world.ink)
+                        .fixedSize(horizontal: false, vertical: true)
+                    Text(item.isAnnualBirthday ? "Jährlicher Geburtstag" : item.notes.isEmpty ? "Termin" : item.notes)
+                        .font(.caption).foregroundStyle(world.muted).lineLimit(2)
+                    if !item.taskIDs.isEmpty || !item.thoughtIDs.isEmpty {
+                        Label("\(item.taskIDs.count) Aufgaben · \(item.thoughtIDs.count) Gedanken", systemImage: "link")
+                            .font(.caption2).foregroundStyle(world.secondary)
+                    }
+                }
+                .padding(.bottom, 15)
+                Spacer(minLength: 0)
+                Image(systemName: "arrow.up.right").font(.caption2).foregroundStyle(world.muted)
+            }
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityHint("Termindetails anzeigen")
+    }
+
     private func appointmentCard(_ item: KAppointment) -> some View {
-        NavigationLink { AppointmentDetailView(id: item.id) } label: {
+        NavigationLink { KConstellationAppointmentDetail(id: item.id) } label: {
             KGlassCard(world: world) {
                 HStack(spacing: 14) {
                     VStack(spacing: 3) {
@@ -792,6 +909,9 @@ struct KExperienceHub: View {
                 .clipShape(RoundedRectangle(cornerRadius: 24))
                 NavigationLink { KOMPASSThemeGallery() } label: {
                     KActionTile(icon: "paintpalette.fill", title: "Theme-Studio", subtitle: "Design und Home-Bildschirm-Icon ändern", world: world)
+                }.buttonStyle(.plain)
+                NavigationLink { KVisualSettingsView() } label: {
+                    KActionTile(icon: "party.popper.fill", title: "Effekte & Belohnungen", subtitle: "Konfetti, Haptik und lebendige Welten", world: world)
                 }.buttonStyle(.plain)
                 KSectionHeading("Deine Unterstützung")
                 hubLink("KI-Begleiter", "Gedanken sortieren", "sparkles", destination: LocalCompanionView())

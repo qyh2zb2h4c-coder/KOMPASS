@@ -90,14 +90,14 @@ struct CalendarView: View {
                 let upcoming = sorted.filter { $0.displayedStart >= Calendar.current.startOfDay(for: Date()) }
                 if upcoming.isEmpty { Text("Noch keine anstehenden Termine.").foregroundStyle(.secondary) }
                 ForEach(upcoming) { item in
-                    NavigationLink { AppointmentDetailView(id: item.id) } label: { appointmentRow(item) }
+                    NavigationLink { KConstellationAppointmentDetail(id: item.id) } label: { appointmentRow(item) }
                 }
             }
             let past = sorted.filter { $0.displayedStart < Calendar.current.startOfDay(for: Date()) }
             if !past.isEmpty {
                 Section("Vergangene Termine") {
                     ForEach(past) { item in
-                        NavigationLink { AppointmentDetailView(id: item.id) } label: { appointmentRow(item) }
+                        NavigationLink { KConstellationAppointmentDetail(id: item.id) } label: { appointmentRow(item) }
                     }
                 }
             }
