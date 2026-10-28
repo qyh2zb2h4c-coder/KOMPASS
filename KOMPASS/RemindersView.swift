@@ -30,6 +30,19 @@ enum KOMPASSReminders {
     static func syncAppointment(_ item: KAppointment) async {
         let identifier = appointmentID(item.id)
         cancelAppointment(item.id)
+        if item.isAnnualBirthday {
+            guard item.birthdayNotificationEnabled, await authorized() else { return }
+            let parts = Calendar.current.dateComponents([.month, .day], from: item.start)
+            guard let month = parts.month, let day = parts.day else { return }
+            let content = UNMutableNotificationContent()
+            content.title = "KOMPASS · Geburtstag 🎂"
+            content.body = "Heute ist ein Geburtstag. Öffne KOMPASS für Details."
+            content.sound = .default
+            // A repeating calendar trigger intentionally contains no year.
+            let trigger = UNCalendarNotificationTrigger(dateMatching: DateComponents(month: month, day: day, hour: 9, minute: 0), repeats: true)
+            try? await UNUserNotificationCenter.current().add(UNNotificationRequest(identifier: identifier, content: content, trigger: trigger))
+            return
+        }
         guard let minutes = item.reminderMinutesBefore,
               let triggerDate = Calendar.current.date(byAdding: .minute, value: -minutes, to: item.start),
               triggerDate > Date(), await authorized() else { return }
@@ -84,7 +97,7 @@ enum KOMPASSReminders {
         let pending = await center.pendingNotificationRequests()
         let old = pending.map(\.identifier).filter { $0.hasPrefix("kompass.appointment.") }
         center.removePendingNotificationRequests(withIdentifiers: old)
-        for item in items where item.reminderMinutesBefore != nil { await syncAppointment(item) }
+        for item in items where item.reminderMinutesBefore != nil || item.birthdayNotificationEnabled { await syncAppointment(item) }
     }
     static func syncAllTasks(_ items: [TaskItem]) async {
         let center = UNUserNotificationCenter.current()

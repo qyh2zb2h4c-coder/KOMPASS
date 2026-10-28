@@ -10,8 +10,29 @@ struct KAppointment: Identifiable, Codable {
     var reminderMinutesBefore: Int? = nil
     var taskIDs: [UUID] = []
     var thoughtIDs: [UUID] = []
+    var appleEventIdentifier: String? = nil
+    var isAnnualBirthday: Bool = false
+    var birthdayNotificationEnabled: Bool = false
 
-    enum CodingKeys: String, CodingKey { case id, title, start, notes, reminderMinutesBefore, taskIDs, thoughtIDs }
+    var displayedStart: Date {
+        guard isAnnualBirthday else { return start }
+        let cal = Calendar.current
+        let parts = cal.dateComponents([.month, .day], from: start)
+        let y = cal.component(.year, from: Date())
+        // For 29 February birthdays use 28 February in non-leap years.
+        func inYear(_ year: Int) -> Date? {
+            if parts.month == 2 && parts.day == 29,
+               cal.range(of: .day, in: .month, for: cal.date(from: DateComponents(year: year, month: 2, day: 1)) ?? Date())?.contains(29) != true {
+                return cal.date(from: DateComponents(year: year, month: 2, day: 28, hour: 9))
+            }
+            return cal.date(from: DateComponents(year: year, month: parts.month, day: parts.day, hour: 9))
+        }
+        let today = cal.startOfDay(for: Date())
+        if let current = inYear(y), current >= today { return current }
+        return inYear(y + 1) ?? start
+    }
+
+    enum CodingKeys: String, CodingKey { case id, title, start, notes, reminderMinutesBefore, taskIDs, thoughtIDs, appleEventIdentifier, isAnnualBirthday, birthdayNotificationEnabled }
     init(title: String, start: Date, notes: String = "") {
         self.title = title; self.start = start; self.notes = notes
     }
@@ -24,6 +45,9 @@ struct KAppointment: Identifiable, Codable {
         reminderMinutesBefore = try c.decodeIfPresent(Int.self, forKey: .reminderMinutesBefore)
         taskIDs = try c.decodeIfPresent([UUID].self, forKey: .taskIDs) ?? []
         thoughtIDs = try c.decodeIfPresent([UUID].self, forKey: .thoughtIDs) ?? []
+        appleEventIdentifier = try c.decodeIfPresent(String.self, forKey: .appleEventIdentifier)
+        isAnnualBirthday = try c.decodeIfPresent(Bool.self, forKey: .isAnnualBirthday) ?? false
+        birthdayNotificationEnabled = try c.decodeIfPresent(Bool.self, forKey: .birthdayNotificationEnabled) ?? false
     }
 }
 
@@ -54,20 +78,22 @@ struct KAppointment: Identifiable, Codable {
 struct CalendarView: View {
     @ObservedObject private var calendar = CalendarStore.shared
     @State private var adding = false
-    private var sorted: [KAppointment] { calendar.entries.sorted { $0.start < $1.start } }
+    @State private var importingApple = false
+    private var sorted: [KAppointment] { calendar.entries.sorted { $0.displayedStart < $1.displayedStart } }
     var body: some View {
         List {
             Section {
                 Button { adding = true } label: { Label("Termin hinzufügen", systemImage: "plus.circle.fill") }
-            } footer: { Text("Termine bleiben lokal auf diesem iPhone. Apple-Kalender wird nicht verändert.") }
+                Button { importingApple = true } label: { Label("Aus Apple-Kalender auswählen", systemImage: "calendar.badge.plus") }
+            } footer: { Text("Nur ausdrücklich ausgewählte Apple-Termine werden einmalig kopiert. Dein Apple-Kalender wird nicht verändert.") }
             Section("Anstehende Termine") {
-                let upcoming = sorted.filter { $0.start >= Calendar.current.startOfDay(for: Date()) }
+                let upcoming = sorted.filter { $0.displayedStart >= Calendar.current.startOfDay(for: Date()) }
                 if upcoming.isEmpty { Text("Noch keine anstehenden Termine.").foregroundStyle(.secondary) }
                 ForEach(upcoming) { item in
                     NavigationLink { AppointmentDetailView(id: item.id) } label: { appointmentRow(item) }
                 }
             }
-            let past = sorted.filter { $0.start < Calendar.current.startOfDay(for: Date()) }
+            let past = sorted.filter { $0.displayedStart < Calendar.current.startOfDay(for: Date()) }
             if !past.isEmpty {
                 Section("Vergangene Termine") {
                     ForEach(past) { item in
@@ -78,11 +104,14 @@ struct CalendarView: View {
         }
         .navigationTitle("Termine")
         .sheet(isPresented: $adding) { AppointmentEditSheet(existing: nil) }
+        .sheet(isPresented: $importingApple) { AppleCalendarImportView() }
     }
     private func appointmentRow(_ item: KAppointment) -> some View {
         VStack(alignment: .leading, spacing: 4) {
-            Text(item.title).font(.headline)
-            Text(item.start.formatted(date: .abbreviated, time: .shortened)).foregroundStyle(.secondary)
+            Text(item.isAnnualBirthday ? "🎂 " + item.title : item.title).font(.headline)
+            Text(item.displayedStart.formatted(date: .abbreviated, time: item.isAnnualBirthday ? .omitted : .shortened))
+                .foregroundStyle(.secondary)
+            if item.isAnnualBirthday { Text("Jährlicher Geburtstag").font(.caption).foregroundStyle(.secondary) }
             if !item.taskIDs.isEmpty || !item.thoughtIDs.isEmpty {
                 Text("\(item.taskIDs.count) Aufgaben · \(item.thoughtIDs.count) Gedanken")
                     .font(.caption).foregroundStyle(.secondary)
@@ -99,13 +128,20 @@ struct AppointmentEditSheet: View {
     @State private var start = Date()
     @State private var notes = ""
     @State private var reminderChoice = -1
+    @State private var isBirthday = false
+    @State private var birthdayAlert = false
     var body: some View {
         NavigationStack {
             Form {
                 TextField("Bezeichnung", text: $title)
-                DatePicker("Datum und Uhrzeit", selection: $start)
+                Toggle("Jährlicher Geburtstag 🎂", isOn: $isBirthday)
+                DatePicker(isBirthday ? "Geburtstag" : "Datum und Uhrzeit", selection: $start, displayedComponents: isBirthday ? [.date] : [.date, .hourAndMinute])
                 Section("Optionale Notiz") { TextEditor(text: $notes).frame(minHeight: 75) }
-                Section("Erinnerung (freiwillig)") {
+                if isBirthday {
+                    Toggle("Jährlich am Geburtstag um 09:00 erinnern", isOn: $birthdayAlert)
+                    Text("Freiwillige lokale Push-Mitteilung; ohne Namen in der Mitteilung.").font(.footnote).foregroundStyle(.secondary)
+                }
+                if !isBirthday { Section("Erinnerung (freiwillig)") {
                     Picker("Mich erinnern", selection: $reminderChoice) {
                         Text("Keine Erinnerung").tag(-1)
                         Text("Zum Terminbeginn").tag(0)
@@ -115,7 +151,7 @@ struct AppointmentEditSheet: View {
                     }
                     Text("Nur eine lokale Mitteilung. Keine Übertragung an externe Dienste.")
                         .font(.footnote).foregroundStyle(.secondary)
-                }
+                } }
             }
             .navigationTitle(existing == nil ? "Neuer Termin" : "Termin bearbeiten")
             .toolbar {
@@ -125,13 +161,15 @@ struct AppointmentEditSheet: View {
                         var item = existing ?? KAppointment(title: title, start: start)
                         item.title = title.trimmingCharacters(in: .whitespacesAndNewlines)
                         item.start = start; item.notes = notes
-                        item.reminderMinutesBefore = reminderChoice < 0 ? nil : reminderChoice
+                        item.isAnnualBirthday = isBirthday
+                        item.birthdayNotificationEnabled = isBirthday && birthdayAlert
+                        item.reminderMinutesBefore = isBirthday || reminderChoice < 0 ? nil : reminderChoice
                         calendar.save(item); dismiss()
                     }.disabled(title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                 }
             }
             .onAppear {
-                if let existing { title = existing.title; start = existing.start; notes = existing.notes; reminderChoice = existing.reminderMinutesBefore ?? -1 }
+                if let existing { title = existing.title; start = existing.start; notes = existing.notes; reminderChoice = existing.reminderMinutesBefore ?? -1; isBirthday = existing.isAnnualBirthday; birthdayAlert = existing.birthdayNotificationEnabled }
             }
         }
             .kompassKeyboardDone()
@@ -155,9 +193,13 @@ struct AppointmentDetailView: View {
         List {
             if let item {
                 Section("Termin") {
-                    LabeledContent("Wann", value: item.start.formatted(date: .complete, time: .shortened))
+                    LabeledContent(item.isAnnualBirthday ? "Nächster Geburtstag" : "Wann", value: item.displayedStart.formatted(date: .complete, time: item.isAnnualBirthday ? .omitted : .shortened))
                     if !item.notes.isEmpty { Text(item.notes) }
                     if let minutes = item.reminderMinutesBefore { Label(minutes == 0 ? "Erinnerung zum Terminbeginn" : "Erinnerung: \(minutes) Minuten vorher", systemImage: "bell") .font(.caption).foregroundStyle(.secondary) }
+                    if item.appleEventIdentifier != nil {
+                        Text("Aus Apple-Kalender übernommen · keine automatische Synchronisierung")
+                            .font(.caption).foregroundStyle(.secondary)
+                    }
                     Button("Termin bearbeiten") { edit = true }
                 }
                 Section("Aufgaben") {
