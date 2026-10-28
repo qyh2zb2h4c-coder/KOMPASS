@@ -16,20 +16,8 @@ struct TaskItem: Identifiable, Codable {
     var firstStep: String?
     var ifCue: String?
     var steps: [CoachStep] = []
-    var repeatEveryDays: Int? = nil
-    var nextDueDate: Date? = nil
-    var lastCompletedDate: Date? = nil
-    var completedCycles: Int = 0
-    var routinePaused: Bool = false
-    var reminderAt: Date? = nil
-    var routineReminderHour: Int? = nil
-    var routineReminderMinute: Int? = nil
 
-    var isAvailable: Bool {
-        !done && !routinePaused && (nextDueDate.map { $0 <= Date() } ?? true)
-    }
-
-    enum CodingKeys: String, CodingKey { case id, title, done, created, firstStep, ifCue, steps, repeatEveryDays, nextDueDate, lastCompletedDate, completedCycles, routinePaused, reminderAt, routineReminderHour, routineReminderMinute }
+    enum CodingKeys: String, CodingKey { case id, title, done, created, firstStep, ifCue, steps }
     init(title: String) { self.title = title }
     init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
@@ -40,14 +28,6 @@ struct TaskItem: Identifiable, Codable {
         firstStep = try c.decodeIfPresent(String.self, forKey: .firstStep)
         ifCue = try c.decodeIfPresent(String.self, forKey: .ifCue)
         steps = try c.decodeIfPresent([CoachStep].self, forKey: .steps) ?? []
-        repeatEveryDays = try c.decodeIfPresent(Int.self, forKey: .repeatEveryDays)
-        nextDueDate = try c.decodeIfPresent(Date.self, forKey: .nextDueDate)
-        lastCompletedDate = try c.decodeIfPresent(Date.self, forKey: .lastCompletedDate)
-        completedCycles = try c.decodeIfPresent(Int.self, forKey: .completedCycles) ?? 0
-        routinePaused = try c.decodeIfPresent(Bool.self, forKey: .routinePaused) ?? false
-        reminderAt = try c.decodeIfPresent(Date.self, forKey: .reminderAt)
-        routineReminderHour = try c.decodeIfPresent(Int.self, forKey: .routineReminderHour)
-        routineReminderMinute = try c.decodeIfPresent(Int.self, forKey: .routineReminderMinute)
         if steps.isEmpty, let old = firstStep, !old.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
             steps = [CoachStep(text: old)]
         }
@@ -74,86 +54,29 @@ struct SettingsData: Codable {
 }
 
 @MainActor final class AppState: ObservableObject {
-    @Published var tasks: [TaskItem] = [] { didSet { save(); syncTaskReminders() } }
+    @Published var tasks: [TaskItem] = [] { didSet { save() } }
     @Published var journal: [JournalEntry] = [] { didSet { save() } }
     @Published var settings: SettingsData = .init() { didSet { save() } }
 
-    struct Snapshot: Codable { var tasks: [TaskItem]; var journal: [JournalEntry]; var settings: SettingsData; var thoughts: [CapturedThought]?; var appointments: [AppointmentRecord]?; var calendarEntries: [KAppointment]? }
+    struct Snapshot: Codable { var tasks: [TaskItem]; var journal: [JournalEntry]; var settings: SettingsData }
     private let key = "kompass.v1.localdata"
     init() {
         if let data = UserDefaults.standard.data(forKey: key), let value = try? JSONDecoder().decode(Snapshot.self, from: data) {
             tasks = value.tasks; journal = value.journal; settings = value.settings
         }
     }
-    private func syncTaskReminders() {
-        let items = tasks
-        Task { await KOMPASSReminders.syncAllTasks(items) }
-    }
-    func completeTask(id: UUID) {
-        guard let index = tasks.firstIndex(where: { $0.id == id }) else { return }
-        var task = tasks[index]
-        if let interval = task.repeatEveryDays, interval > 0 {
-            guard task.isAvailable else { return }
-            let now = Date()
-            task.lastCompletedDate = now
-            task.completedCycles += 1
-            // Wiederholung ab dem Tag der Erledigung. Kein Nachholen verpasster Durchgänge.
-            task.nextDueDate = Calendar.current.date(byAdding: .day, value: interval, to: Calendar.current.startOfDay(for: now))
-            task.steps = task.steps.map { step in
-                var reset = step
-                reset.done = false
-                return reset
-            }
-            tasks[index] = task
-        } else {
-            tasks[index].done.toggle()
-        }
-    }
-
-    // Verschieben verändert keine Erledigungsstatistik und lässt Teilschritte bestehen.
-    @discardableResult
-    func postponeRoutine(id: UUID, to date: Date) -> Bool {
-        guard let index = tasks.firstIndex(where: { $0.id == id }),
-              let days = tasks[index].repeatEveryDays, days > 0,
-              !tasks[index].routinePaused,
-              Calendar.current.startOfDay(for: date) > Calendar.current.startOfDay(for: Date()) else { return false }
-        tasks[index].nextDueDate = Calendar.current.startOfDay(for: date)
-        return true
-    }
-
-    // Überspringen zählt nicht als erledigt und erzeugt keine verpassten Durchgänge.
-    @discardableResult
-    func skipRoutine(id: UUID) -> Bool {
-        guard let index = tasks.firstIndex(where: { $0.id == id }),
-              let days = tasks[index].repeatEveryDays, days > 0,
-              tasks[index].isAvailable else { return false }
-        var task = tasks[index]
-        let today = Calendar.current.startOfDay(for: Date())
-        task.nextDueDate = Calendar.current.date(byAdding: .day, value: days, to: today)
-        task.steps = task.steps.map { step in
-            var copy = step
-            copy.done = false
-            return copy
-        }
-        tasks[index] = task
-        return true
-    }
-
     func exportBackup() throws -> Data {
-        try JSONEncoder().encode(Snapshot(tasks: tasks, journal: journal, settings: settings, thoughts: ThoughtsStore.shared.entries, appointments: AppointmentHistory.shared.records, calendarEntries: CalendarStore.shared.entries))
+        try JSONEncoder().encode(Snapshot(tasks: tasks, journal: journal, settings: settings))
     }
     func importBackup(_ data: Data) throws {
         let snapshot = try JSONDecoder().decode(Snapshot.self, from: data)
         tasks = snapshot.tasks
         journal = snapshot.journal
         settings = snapshot.settings
-        if let thoughts = snapshot.thoughts { ThoughtsStore.shared.restore(thoughts) }
-        if let appointments = snapshot.appointments { AppointmentHistory.shared.restore(appointments) }
-        if let calendarEntries = snapshot.calendarEntries { CalendarStore.shared.restore(calendarEntries) }
         save()
     }
     func save() {
-        let snapshot = Snapshot(tasks: tasks, journal: journal, settings: settings, thoughts: ThoughtsStore.shared.entries)
+        let snapshot = Snapshot(tasks: tasks, journal: journal, settings: settings)
         if let data = try? JSONEncoder().encode(snapshot) { UserDefaults.standard.set(data, forKey: key) }
     }
     var takenToday: Bool { settings.lastTakenDay == Self.dayString(Date()) }

@@ -21,13 +21,13 @@ struct BackupView: View {
     var body: some View {
         Form {
             Section("Sicherung") {
-                Text("Sichere Aufgaben, Teilschritte, Journal, Gedanken, Arztterminnotizen, archivierte Terminsitzungen, Kalendertermine und ihre Verknüpfungen sowie Einstellungen als JSON-Datei. Die Datei kann persönliche Informationen enthalten.")
+                Text("Sichere Aufgaben, Teilschritte, Journal und Einstellungen als JSON-Datei. Die Datei kann persönliche Informationen enthalten.")
                 Button("Backup exportieren") {
                     do { backup = BackupDocument(data: try state.exportBackup()); exporting = true }
                     catch { message = "Export fehlgeschlagen: \(error.localizedDescription)" }
                 }
                 Button("Backup importieren") { importing = true }
-                Text("Import ersetzt Aufgaben, Journal und Einstellungen. Gedanken, Terminsitzungen und Kalendertermine werden nur ersetzt, wenn sie im Backup enthalten sind.").font(.footnote).foregroundStyle(.secondary)
+                Text("Import ersetzt die aktuellen App-Daten vollständig.").font(.footnote).foregroundStyle(.secondary)
             }
         }
         .navigationTitle("Datensicherung")
