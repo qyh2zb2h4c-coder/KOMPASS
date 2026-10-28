@@ -1,11 +1,99 @@
 import SwiftUI
+import UIKit
+
+// Gemeinsame Tastaturleiste: Return bleibt bei mehrzeiligen Feldern ein Zeilenumbruch.
+private struct KOMPASSKeyboardDoneModifier: ViewModifier {
+    func body(content: Content) -> some View {
+        content.toolbar {
+            ToolbarItemGroup(placement: .keyboard) {
+                Spacer()
+                Button("Fertig") {
+                    UIApplication.shared.sendAction(
+                        #selector(UIResponder.resignFirstResponder),
+                        to: nil, from: nil, for: nil
+                    )
+                }
+                .accessibilityLabel("Tastatur schließen")
+            }
+        }
+    }
+}
+
+extension View {
+    func kompassKeyboardDone() -> some View {
+        modifier(KOMPASSKeyboardDoneModifier())
+    }
+}
+
+
+// Tappt man außerhalb eines aktiven Texteingabefelds, wird die Tastatur geschlossen.
+// UIKit erkennt die Berührung, ohne SwiftUI-Buttons oder Scrollgesten abzufangen.
+private struct KOMPASSKeyboardTapDismiss: UIViewRepresentable {
+    func makeUIView(context: Context) -> KeyboardTapHost {
+        let view = KeyboardTapHost()
+        return view
+    }
+
+    func updateUIView(_ uiView: KeyboardTapHost, context: Context) {}
+
+    final class KeyboardTapHost: UIView, UIGestureRecognizerDelegate {
+        private weak var installedWindow: UIWindow?
+        private var recognizer: UITapGestureRecognizer?
+
+        override func didMoveToWindow() {
+            super.didMoveToWindow()
+            guard installedWindow !== window else { return }
+            detach()
+            guard let window else { return }
+            let tap = UITapGestureRecognizer(target: self, action: #selector(tapped(_:)))
+            tap.cancelsTouchesInView = false
+            tap.delegate = self
+            window.addGestureRecognizer(tap)
+            installedWindow = window
+            recognizer = tap
+        }
+
+        private func detach() {
+            if let recognizer { installedWindow?.removeGestureRecognizer(recognizer) }
+            recognizer = nil
+            installedWindow = nil
+        }
+
+        deinit { detach() }
+
+        func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer,
+                               shouldReceive touch: UITouch) -> Bool {
+            var view: UIView? = touch.view
+            while let current = view {
+                if current is UITextField || current is UITextView || current is UISearchBar {
+                    return false
+                }
+                view = current.superview
+            }
+            return true
+        }
+
+        func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer,
+                               shouldRecognizeSimultaneouslyWith otherGestureRecognizer: UIGestureRecognizer) -> Bool {
+            true
+        }
+
+        @objc private func tapped(_ sender: UITapGestureRecognizer) {
+            guard sender.state == .ended else { return }
+            UIApplication.shared.sendAction(
+                #selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil
+            )
+        }
+    }
+}
 
 @main struct KOMPASSApp: App {
     @StateObject private var state = AppState()
     var body: some Scene {
         WindowGroup {
             RootView().environmentObject(state)
-                .tint(KTheme(name: state.settings.theme).primary)
+                .tint(KOMPASSTheme.named(state.settings.theme).accent)
+                .preferredColorScheme(KOMPASSTheme.named(state.settings.theme).colorScheme)
         }
     }
 }
@@ -16,6 +104,8 @@ struct RootView: View {
         TabView {
             NavigationStack { TodayView() }
                 .tabItem { Label("Heute", systemImage: "sun.max.fill") }
+            NavigationStack { CalendarView() }
+                .tabItem { Label("Termine", systemImage: "calendar") }
             NavigationStack { TasksView() }
                 .tabItem { Label("Aufgaben", systemImage: "checklist") }
             NavigationStack { WellbeingView() }
@@ -25,6 +115,11 @@ struct RootView: View {
             NavigationStack { PreferencesView() }
                 .tabItem { Label("Mehr", systemImage: "slider.horizontal.3") }
         }
+        .background(KOMPASSKeyboardTapDismiss().frame(width: 0, height: 0))
+        .task {
+            await KOMPASSReminders.syncAllAppointments(CalendarStore.shared.entries)
+            await KOMPASSReminders.syncAllTasks(state.tasks)
+        }
     }
 }
 
@@ -33,70 +128,346 @@ struct Panel<Content: View>: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 12) { content }
             .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(18)
-            .background(Color(uiColor: .secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 22))
+            .padding(19)
+            .background(Color(uiColor: .secondarySystemGroupedBackground).opacity(0.96), in: RoundedRectangle(cornerRadius: 24))
+            .overlay(RoundedRectangle(cornerRadius: 24).strokeBorder(Color.primary.opacity(0.055), lineWidth: 1))
     }
 }
 
 struct TodayView: View {
     @EnvironmentObject private var state: AppState
+    @AppStorage("kompass.today.manualFocus.v1") private var usesManualFocus = false
+    @AppStorage("kompass.today.focusIDs.v1") private var savedFocusIDs = ""
     @State private var showAddTask = false
-    private var remaining: [TaskItem] { state.tasks.filter { !$0.done } }
+    @State private var showFocusPicker = false
+    @State private var showQuickThought = false
+    @State private var showAllRoutines = false
+    @AppStorage("kompass.today.energy.v1") private var energyLevel = "normal"
+    @AppStorage("kompass.today.energyDay.v1") private var energyDay = ""
+
+    private var todayKey: String { AppState.dayString(Date()) }
+    private var effectiveEnergy: String {
+        energyDay == todayKey ? energyLevel : "normal"
+    }
+    private var focusLimit: Int {
+        switch effectiveEnergy {
+        case "low": return 1
+        case "high": return 3
+        default: return 2
+        }
+    }
+    private func selectEnergy(_ value: String) {
+        energyLevel = value
+        energyDay = todayKey
+    }
+
+    // Routinen bleiben von der manuellen Fokus-Auswahl unabhängig.
+    // Durch die Berechnung aus dem aktuellen Datum erscheinen sie am Fälligkeitstag erneut.
+    private var remaining: [TaskItem] {
+        state.tasks.filter { $0.isAvailable && !($0.repeatEveryDays.map { $0 > 0 } ?? false) }
+    }
+    private var dueRoutines: [TaskItem] {
+        state.tasks.filter { $0.isAvailable && ($0.repeatEveryDays.map { $0 > 0 } ?? false) }
+            .sorted { ($0.nextDueDate ?? $0.created) < ($1.nextDueDate ?? $1.created) }
+    }
+    private var displayedRoutines: [TaskItem] {
+        showAllRoutines ? dueRoutines : Array(dueRoutines.prefix(3))
+    }
+    private var selectedIDs: [UUID] {
+        savedFocusIDs.split(separator: ",")
+            .compactMap { UUID(uuidString: String($0)) }
+            .filter { id in remaining.contains(where: { $0.id == id }) }
+    }
+    private var focusTasks: [TaskItem] {
+        if !usesManualFocus { return Array(remaining.prefix(focusLimit)) }
+        return Array(selectedIDs.compactMap { id in
+            remaining.first(where: { $0.id == id })
+        }.prefix(focusLimit))
+    }
+
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 18) {
-                VStack(alignment: .leading, spacing: 7) {
-                    Text(Date.now.formatted(date: .complete, time: .omitted).uppercased()).font(.caption).foregroundStyle(.secondary)
-                    Text("Gut, dass du da bist ☀️").font(.largeTitle.bold())
-                    Text("Du musst heute nicht alles schaffen. Ein Schritt reicht fürs Erste.").foregroundStyle(.secondary)
-                }.padding(.top, 8)
-                Panel {
-                    Label("Dein nächster Schritt", systemImage: "sparkles").font(.headline)
-                    if let next = remaining.first {
-                        Text(next.title).font(.title3.weight(.semibold))
-                        NavigationLink("Mit Aufgaben-Coach starten") { TaskCoachView(taskID: next.id) }
-                            .buttonStyle(.borderedProminent)
-                        Button("Erledigt ✓") { toggle(next) }.buttonStyle(.bordered)
-                    } else {
-                        Text("Gerade nichts offen. Du darfst durchatmen.")
-                        Button("Aufgabe hinzufügen") { showAddTask = true }.buttonStyle(.bordered)
+                KOMPASSHero(themeName: state.settings.theme, focusCount: focusTasks.count, routineCount: dueRoutines.count)
+
+                HStack(spacing: 12) {
+                    Button { showQuickThought = true } label: {
+                        Label("Gedanke", systemImage: "brain.head.profile")
+                            .frame(maxWidth: .infinity)
                     }
-                    Text("Offene Aufgaben: \(remaining.count)").font(.caption).foregroundStyle(.secondary)
+                    .buttonStyle(.borderedProminent)
+                    Button { showAddTask = true } label: {
+                        Label("Aufgabe", systemImage: "plus.circle.fill")
+                            .frame(maxWidth: .infinity)
+                    }
+                    .buttonStyle(.bordered)
                 }
+                .controlSize(.large)
+                .accessibilityElement(children: .contain)
+
+                Panel {
+                    Label("Gedankenfänger", systemImage: "square.and.pencil").font(.headline)
+                    Text("Ein Gedanke, eine Frage oder etwas für deinen nächsten Termin?")
+                        .font(.subheadline).foregroundStyle(.secondary)
+                    Button { showQuickThought = true } label: {
+                        Label("Schnell festhalten", systemImage: "plus.circle.fill")
+                    }.buttonStyle(.borderedProminent)
+                    NavigationLink("Zum Eingangskorb & Arzttermin") { ThoughtsView() }
+                }
+
+                Panel {
+                    Label("Wie viel Energie hast du heute?", systemImage: "battery.50percent")
+                        .font(.headline)
+                    Picker("Deine Tagesform", selection: Binding(
+                        get: { effectiveEnergy },
+                        set: { selectEnergy($0) }
+                    )) {
+                        Text("Wenig").tag("low")
+                        Text("Normal").tag("normal")
+                        Text("Viel").tag("high")
+                    }
+                    .pickerStyle(.segmented)
+                    Text("Heute zeigen wir dir zunächst \(focusLimit) \(focusLimit == 1 ? "Fokus-Aufgabe" : "Fokus-Aufgaben"). Deine übrigen Aufgaben und deine Auswahl bleiben erhalten.")
+                        .font(.subheadline)
+                        .foregroundStyle(.secondary)
+                    Text("Die Tagesform ist nur eine Anzeigehilfe und startet morgen wieder auf Normal.")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+
+                Panel {
+                    HStack {
+                        Label("Dein Fokus", systemImage: "scope")
+                            .font(.headline)
+                        Spacer()
+                        Button("Auswählen") { showFocusPicker = true }
+                            .font(.subheadline)
+                    }
+                    Text(usesManualFocus
+                         ? "Deine eigene Fokus-Auswahl. Du kannst sie jederzeit ändern."
+                         : "Vorschläge aus deinen offenen Aufgaben. Du musst nicht alle schaffen.")
+                        .font(.subheadline)
+                        .foregroundStyle(.secondary)
+
+                    if focusTasks.isEmpty {
+                        Text(remaining.isEmpty
+                             ? "Gerade ist keine Aufgabe offen. Eine Pause ist auch okay."
+                             : "Noch kein Fokus ausgewählt. Du kannst bis zu drei Aufgaben auswählen.")
+                            .foregroundStyle(.secondary)
+                        Button(remaining.isEmpty ? "Aufgabe hinzufügen" : "Fokus auswählen") {
+                            if remaining.isEmpty { showAddTask = true }
+                            else { showFocusPicker = true }
+                        }
+                        .buttonStyle(.borderedProminent)
+                    } else {
+                        ForEach(focusTasks) { task in
+                            VStack(alignment: .leading, spacing: 10) {
+                                HStack(alignment: .top, spacing: 10) {
+                                    Button { toggle(task) } label: {
+                                        Image(systemName: "circle")
+                                            .font(.title2)
+                                            .frame(width: 28, height: 28)
+                                    }
+                                    .buttonStyle(.plain)
+                                    .accessibilityLabel("\(task.title) erledigen")
+
+                                    VStack(alignment: .leading, spacing: 5) {
+                                        Text(task.title)
+                                            .font(.body.weight(.semibold))
+                                            .fixedSize(horizontal: false, vertical: true)
+                                        if let step = task.firstStep,
+                                           !step.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                                            Text("Einstieg: \(step)")
+                                                .font(.subheadline)
+                                                .foregroundStyle(.secondary)
+                                                .fixedSize(horizontal: false, vertical: true)
+                                        }
+                                    }
+                                    Spacer(minLength: 0)
+                                }
+                                NavigationLink {
+                                    TaskCoachView(taskID: task.id)
+                                } label: {
+                                    Label("Schritt für Schritt starten", systemImage: "arrow.right.circle")
+                                }
+                                .font(.subheadline)
+                            }
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .padding(.vertical, 6)
+                            if task.id != focusTasks.last?.id { Divider() }
+                        }
+                    }
+                    if !remaining.isEmpty {
+                        Text("\(remaining.count) offene \(remaining.count == 1 ? "Aufgabe" : "Aufgaben") insgesamt · Alle unter „Aufgaben“")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
+                }
+
+                Panel {
+                    HStack {
+                        Label("Heute anstehend", systemImage: "repeat")
+                            .font(.headline)
+                        Spacer()
+                        Text("\(dueRoutines.count) \(dueRoutines.count == 1 ? "Routine" : "Routinen")")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
+                    if dueRoutines.isEmpty {
+                        Text("Für heute stehen keine Routinen an.")
+                            .font(.subheadline)
+                            .foregroundStyle(.secondary)
+                    } else {
+                        Text("Das sind Vorschläge für heute – kein zusätzlicher Leistungsdruck.")
+                            .font(.subheadline)
+                            .foregroundStyle(.secondary)
+                        ForEach(displayedRoutines) { task in
+                            VStack(alignment: .leading, spacing: 9) {
+                                HStack(alignment: .top, spacing: 10) {
+                                    Button {
+                                        state.completeTask(id: task.id)
+                                    } label: {
+                                        Image(systemName: "circle")
+                                            .font(.title2)
+                                            .frame(width: 28, height: 28)
+                                    }
+                                    .buttonStyle(.plain)
+                                    .accessibilityLabel("Routine \(task.title) erledigen")
+                                    VStack(alignment: .leading, spacing: 4) {
+                                        Text(task.title)
+                                            .font(.body.weight(.semibold))
+                                            .fixedSize(horizontal: false, vertical: true)
+                                        if let days = task.repeatEveryDays, days > 0 {
+                                            Text(days == 1 ? "Täglich" : "Alle \(days) Tage")
+                                                .font(.caption)
+                                                .foregroundStyle(.secondary)
+                                        }
+                                    }
+                                    Spacer(minLength: 0)
+                                }
+                                NavigationLink {
+                                    TaskCoachView(taskID: task.id)
+                                } label: {
+                                    Label("Schritt für Schritt starten", systemImage: "arrow.right.circle")
+                                }
+                                .font(.subheadline)
+                            }
+                            .padding(.vertical, 6)
+                            if task.id != displayedRoutines.last?.id { Divider() }
+                        }
+                        if dueRoutines.count > 3 {
+                            Button(showAllRoutines ? "Weniger anzeigen" : "Alle \(dueRoutines.count) Routinen anzeigen") {
+                                showAllRoutines.toggle()
+                            }
+                            .font(.subheadline.weight(.medium))
+                        }
+                    }
+                }
+
                 Panel {
                     Label("Medikation", systemImage: "pills").font(.headline)
                     Text(state.takenToday ? "Für heute als eingenommen markiert." : "Heute noch nicht als eingenommen markiert.")
                     if state.settings.stock <= state.settings.refillThreshold {
                         Label("Vorrat niedrig: Folgerezept prüfen", systemImage: "exclamationmark.triangle")
-                            .font(.subheadline).foregroundStyle(.orange)
+                            .font(.subheadline)
+                            .foregroundStyle(.orange)
                     }
                     NavigationLink("Zur Medikamentenübersicht") { MedicationView() }
                 }
+
                 Panel {
-                    Label("Wenn gerade alles zu viel ist", systemImage: "heart.fill").font(.headline)
-                    Text("Lege beide Füße auf den Boden. Atme ruhig aus. Was wäre ein winziger machbarer Schritt?")
-                    NavigationLink("Gedanken sortieren") { WellbeingView() }
+                    Label("Raum für dich", systemImage: "heart.fill").font(.headline)
+                    Text("Du kannst Gedanken oder Gefühle festhalten – ohne daraus gleich eine Aufgabe machen zu müssen.")
+                        .foregroundStyle(.secondary)
+                    NavigationLink("Zum Wohlbefinden") { WellbeingView() }
                 }
-                Panel {
-                    Label("Mini-Pause", systemImage: "cup.and.saucer").font(.headline)
-                    Text("Ein Glas Wasser, einmal strecken oder kurz zum Fenster gehen – alles zählt.")
-                }
-            }.padding()
+            }
+            .padding()
         }
         .background(Color(uiColor: .systemGroupedBackground))
         .navigationTitle("Heute")
-        .toolbar { Button { showAddTask = true } label: { Image(systemName: "plus") } }
+        .toolbar {
+            Button { showAddTask = true } label: { Image(systemName: "plus") }
+                .accessibilityLabel("Aufgabe hinzufügen")
+        }
         .sheet(isPresented: $showAddTask) { AddTaskSheet() }
+        .sheet(isPresented: $showFocusPicker) { focusPicker }
+        .sheet(isPresented: $showQuickThought) { QuickThoughtSheet() }
     }
+
+    private var focusPicker: some View {
+        NavigationStack {
+            List {
+                Section {
+                    if remaining.isEmpty {
+                        Text("Es gibt noch keine offenen Aufgaben.")
+                            .foregroundStyle(.secondary)
+                    } else {
+                        ForEach(remaining) { task in
+                            let chosen = selectedIDs.contains(task.id) && usesManualFocus
+                            Button {
+                                toggleSelection(task.id)
+                            } label: {
+                                HStack {
+                                    Text(task.title)
+                                        .foregroundStyle(.primary)
+                                    Spacer()
+                                    Image(systemName: chosen ? "checkmark.circle.fill" : "circle")
+                                        .foregroundStyle(chosen ? Color.accentColor : Color.secondary)
+                                }
+                            }
+                            .disabled(!chosen && usesManualFocus && selectedIDs.count >= 3)
+                        }
+                    }
+                } header: {
+                    Text("Bis zu drei Aufgaben")
+                } footer: {
+                    Text("Die Auswahl wird auf diesem iPhone gespeichert. Erledigte Aufgaben verschwinden aus dem Fokus, bleiben aber in deiner Aufgabenliste.")
+                }
+                Section {
+                    Button("Automatische Vorschläge verwenden") {
+                        usesManualFocus = false
+                        showFocusPicker = false
+                    }
+                }
+            }
+            .navigationTitle("Fokus auswählen")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Fertig") { showFocusPicker = false }
+                }
+            }
+        }
+    }
+
+    private func toggleSelection(_ id: UUID) {
+        var ids = usesManualFocus ? selectedIDs : []
+        if let index = ids.firstIndex(of: id) {
+            ids.remove(at: index)
+        } else if ids.count < 3 {
+            ids.append(id)
+        }
+        savedFocusIDs = ids.map(\.uuidString).joined(separator: ",")
+        usesManualFocus = true
+    }
+
     private func toggle(_ task: TaskItem) {
-        guard let index = state.tasks.firstIndex(where: { $0.id == task.id }) else { return }
-        state.tasks[index].done.toggle()
+        state.completeTask(id: task.id)
     }
 }
 
 struct TasksView: View {
     @EnvironmentObject private var state: AppState
     @State private var adding = false
+    @State private var editingTaskID: UUID?
+    @State private var showingEditor = false
+    @State private var schedulingRoutineID: UUID?
+    @State private var showingSchedule = false
+    @State private var skipCandidateID: UUID?
+    @State private var showingSkipConfirmation = false
+    @State private var reminderTaskID: UUID?
+    @State private var showingReminder = false
     var body: some View {
         List {
             Section {
@@ -104,21 +475,80 @@ struct TasksView: View {
                     ContentUnavailableView("Alles frei", systemImage: "checkmark.circle", description: Text("Starte mit einer einzigen kleinen Aufgabe."))
                 }
                 ForEach(state.tasks) { task in
-                    HStack(spacing: 13) {
+                    VStack(alignment: .leading, spacing: 9) {
+                        HStack(spacing: 13) {
                         Button {
-                            if let index = state.tasks.firstIndex(where: { $0.id == task.id }) { state.tasks[index].done.toggle() }
+                            state.completeTask(id: task.id)
                         } label: {
-                            Image(systemName: task.done ? "checkmark.circle.fill" : "circle").font(.title3)
-                        }.buttonStyle(.plain).accessibilityLabel(task.done ? "Als offen markieren" : "Als erledigt markieren")
+                            Image(systemName: task.done ? "checkmark.circle.fill" : (task.isAvailable ? "circle" : "clock")).font(.title3)
+                        }.buttonStyle(.plain)
+                        .disabled(!task.isAvailable && !task.done)
+                        .accessibilityLabel(task.done ? "Als offen markieren" : (task.isAvailable ? "Als erledigt markieren" : "Routine noch nicht fällig"))
                         NavigationLink {
                             TaskCoachView(taskID: task.id)
                         } label: {
                             VStack(alignment: .leading, spacing: 3) {
                                 Text(task.title).strikethrough(task.done).foregroundStyle(task.done ? .secondary : .primary)
+                                if task.routinePaused {
+                                    Label("Pausiert", systemImage: "pause.circle")
+                                        .font(.caption).foregroundStyle(.secondary)
+                                }
+                                if let days = task.repeatEveryDays, days > 0 {
+                                    Text(days == 1 ? "Täglich" : (days == 7 ? "Wöchentlich" : "Alle \(days) Tage"))
+                                        .font(.caption).foregroundStyle(.secondary)
+                                    if let due = task.nextDueDate, due > Date() {
+                                        Text("Wieder fällig: \(due.formatted(date: .abbreviated, time: .omitted))")
+                                            .font(.caption).foregroundStyle(.secondary)
+                                    }
+                                }
                                 if let step = task.firstStep, !step.isEmpty {
                                     Text("Erster Schritt: " + step).font(.caption).foregroundStyle(.secondary).lineLimit(2)
                                 }
                             }.padding(.vertical, 6)
+                        }
+                        }
+                        Button {
+                            editingTaskID = task.id
+                            showingEditor = true
+                        } label: {
+                            Label("Aufgabe / Routine bearbeiten", systemImage: "pencil")
+                                .font(.subheadline.weight(.semibold))
+                        }
+                        .buttonStyle(.bordered)
+                        .controlSize(.small)
+                        .accessibilityLabel("Aufgabe oder Routine bearbeiten")
+                        if true {
+                            Button {
+                                reminderTaskID = task.id
+                                showingReminder = true
+                            } label: {
+                                Label((task.repeatEveryDays != nil ? task.routineReminderHour != nil : task.reminderAt != nil) ? "Erinnerung ändern" : "Erinnerung einstellen", systemImage: "bell")
+                                    .font(.subheadline)
+                            }
+                            .buttonStyle(.bordered)
+                            .controlSize(.small)
+                        }
+                        if task.repeatEveryDays != nil {
+                            HStack(spacing: 10) {
+                                Button {
+                                    schedulingRoutineID = task.id
+                                    showingSchedule = true
+                                } label: {
+                                    Label("Verschieben", systemImage: "calendar.badge.clock")
+                                }
+                                .buttonStyle(.bordered)
+                                Button {
+                                    skipCandidateID = task.id
+                                    showingSkipConfirmation = true
+                                } label: {
+                                    Label("Überspringen", systemImage: "forward.end")
+                                }
+                                .buttonStyle(.bordered)
+                                .disabled(!task.isAvailable)
+                            }
+                            .font(.caption)
+                            .controlSize(.small)
+                            .disabled(task.routinePaused)
                         }
                     }
                 }.onDelete { offsets in state.tasks.remove(atOffsets: offsets) }
@@ -127,6 +557,166 @@ struct TasksView: View {
         .navigationTitle("Aufgaben")
         .toolbar { Button { adding = true } label: { Image(systemName: "plus") } }
         .sheet(isPresented: $adding) { AddTaskSheet() }
+        .sheet(isPresented: $showingReminder) {
+            if let id = reminderTaskID { TaskReminderSheet(taskID: id) }
+        }
+        .sheet(isPresented: $showingEditor) {
+            if let id = editingTaskID { EditTaskSheet(taskID: id) }
+        }
+        .sheet(isPresented: $showingSchedule) {
+            if let id = schedulingRoutineID {
+                PostponeRoutineSheet(taskID: id)
+            }
+        }
+        .confirmationDialog("Diesen Routinedurchgang überspringen?", isPresented: $showingSkipConfirmation) {
+            Button("Durchgang überspringen") {
+                if let id = skipCandidateID { _ = state.skipRoutine(id: id) }
+                skipCandidateID = nil
+            }
+            Button("Abbrechen", role: .cancel) { skipCandidateID = nil }
+        } message: {
+            Text("Es wird nichts als erledigt gezählt. Der nächste Durchgang wird ab heute geplant; vorhandene Teilschritt-Häkchen werden zurückgesetzt.")
+        }
+    }
+}
+
+struct PostponeRoutineSheet: View {
+    @EnvironmentObject private var state: AppState
+    @Environment(\.dismiss) private var dismiss
+    let taskID: UUID
+    @State private var selectedDate = Calendar.current.date(byAdding: .day, value: 1, to: Date()) ?? Date()
+    @State private var errorMessage = ""
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                Section("Neuer Termin") {
+                    DatePicker("Fällig am", selection: $selectedDate,
+                               in: (Calendar.current.date(byAdding: .day, value: 1, to: Calendar.current.startOfDay(for: Date())) ?? Date())...,
+                               displayedComponents: .date)
+                    Text("Die Routine bleibt offen, wird aber erst am gewählten Tag wieder angezeigt. Bisherige Teilschritte bleiben unverändert.")
+                        .font(.footnote).foregroundStyle(.secondary)
+                }
+                if !errorMessage.isEmpty {
+                    Text(errorMessage).foregroundStyle(.red)
+                }
+            }
+            .navigationTitle("Routine verschieben")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("Abbrechen") { dismiss() }
+                }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Speichern") {
+                        if state.postponeRoutine(id: taskID, to: selectedDate) {
+                            dismiss()
+                        } else {
+                            errorMessage = "Die Routine konnte nicht verschoben werden. Bitte prüfe, ob sie aktiv ist und das Datum in der Zukunft liegt."
+                        }
+                    }
+                }
+            }
+        }
+        .presentationDetents([.medium])
+    }
+}
+
+struct EditTaskSheet: View {
+    @EnvironmentObject private var state: AppState
+    @Environment(\.dismiss) private var dismiss
+    let taskID: UUID
+    @State private var title = ""
+    @State private var repeatDays = 0
+    @State private var paused = false
+    @State private var loaded = false
+    @State private var showPostponeSheet = false
+    private let intervals = [0, 1, 2, 3, 7, 14, 28]
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                Section("Aufgabe") {
+                    TextField("Bezeichnung", text: $title)
+                }
+                Section("Wiederholung") {
+                    Picker("Rhythmus", selection: $repeatDays) {
+                        Text("Einmalig").tag(0)
+                        Text("Täglich").tag(1)
+                        Text("Alle 2 Tage").tag(2)
+                        Text("Alle 3 Tage").tag(3)
+                        Text("Wöchentlich").tag(7)
+                        Text("Alle 2 Wochen").tag(14)
+                        Text("Alle 4 Wochen").tag(28)
+                    }
+                    if repeatDays > 0 {
+                        Toggle("Routine pausieren", isOn: $paused)
+                        Text("Pausierte Routinen erscheinen nicht im Tagesfokus. Beim Fortsetzen bleibt eine bereits gespeicherte Fälligkeit erhalten.")
+                            .font(.footnote).foregroundStyle(.secondary)
+                    }
+                    Text("Beim Ändern des Rhythmus bleibt ein bereits geplanter nächster Termin erhalten. Der neue Abstand gilt nach dem nächsten Abschluss.")
+                        .font(.footnote).foregroundStyle(.secondary)
+                }
+                if repeatDays > 0 {
+                    Section("Nächste Fälligkeit") {
+                        if let item = state.tasks.first(where: { $0.id == taskID }),
+                           let nextDate = item.nextDueDate {
+                            LabeledContent("Geplant für", value: nextDate.formatted(date: .abbreviated, time: .omitted))
+                        } else {
+                            LabeledContent("Geplant für", value: "Heute / offen")
+                        }
+                        Button {
+                            showPostponeSheet = true
+                        } label: {
+                            Label("Routine auf anderen Tag verschieben", systemImage: "calendar.badge.clock")
+                        }
+                        .disabled(paused)
+                        Text(paused
+                             ? "Pausierte Routinen zuerst fortsetzen, um sie zu verschieben."
+                             : "Ändert nur den nächsten Fälligkeitstag. Der Wiederholungsrhythmus und die Erinnerungsuhrzeit bleiben erhalten.")
+                            .font(.footnote).foregroundStyle(.secondary)
+                    }
+                }
+            }
+            .navigationTitle("Aufgabe bearbeiten")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("Abbrechen") { dismiss() }
+                }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Speichern") { save() }
+                        .disabled(title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                }
+            }
+            .onAppear(perform: load)
+            .sheet(isPresented: $showPostponeSheet) {
+                PostponeRoutineSheet(taskID: taskID)
+            }
+        }
+            .kompassKeyboardDone()
+    }
+
+    private func load() {
+        guard !loaded, let item = state.tasks.first(where: { $0.id == taskID }) else { return }
+        loaded = true
+        title = item.title
+        repeatDays = item.repeatEveryDays ?? 0
+        paused = item.routinePaused
+    }
+
+    private func save() {
+        guard let index = state.tasks.firstIndex(where: { $0.id == taskID }) else { return }
+        var item = state.tasks[index]
+        item.title = title.trimmingCharacters(in: .whitespacesAndNewlines)
+        if repeatDays > 0 && item.repeatEveryDays == nil && item.done {
+            item.done = false
+        }
+        item.repeatEveryDays = repeatDays == 0 ? nil : repeatDays
+        item.routinePaused = repeatDays > 0 && paused
+        if repeatDays == 0 { item.nextDueDate = nil }
+        state.tasks[index] = item
+        dismiss()
     }
 }
 
@@ -134,10 +724,22 @@ struct AddTaskSheet: View {
     @EnvironmentObject private var state: AppState
     @Environment(\.dismiss) private var dismiss
     @State private var title = ""
+    @State private var repeatDays = 0
     var body: some View {
         NavigationStack {
             Form {
                 TextField("Was ist der nächste kleine Schritt?", text: $title)
+                Picker("Wiederholung", selection: $repeatDays) {
+                    Text("Einmalig").tag(0)
+                    Text("Täglich").tag(1)
+                    Text("Alle 2 Tage").tag(2)
+                    Text("Alle 3 Tage").tag(3)
+                    Text("Wöchentlich").tag(7)
+                    Text("Alle 2 Wochen").tag(14)
+                    Text("Alle 4 Wochen").tag(28)
+                }
+                Text("Wiederkehrende Aufgaben erscheinen nach Erledigung erst zum nächsten Termin. Verpasste Durchgänge werden nicht angesammelt.")
+                    .font(.footnote).foregroundStyle(.secondary)
                 Text("Tipp: Statt ‚Wohnung aufräumen‘ lieber ‚5 Minuten Geschirr einsammeln‘.")
                     .font(.footnote).foregroundStyle(.secondary)
             }
@@ -145,11 +747,17 @@ struct AddTaskSheet: View {
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("Abbrechen") { dismiss() } }
                 ToolbarItem(placement: .confirmationAction) {
-                    Button("Speichern") { state.tasks.insert(TaskItem(title: title.trimmingCharacters(in: .whitespacesAndNewlines)), at: 0); dismiss() }
+                    Button("Speichern") {
+                        var item = TaskItem(title: title.trimmingCharacters(in: .whitespacesAndNewlines))
+                        item.repeatEveryDays = repeatDays == 0 ? nil : repeatDays
+                        state.tasks.insert(item, at: 0)
+                        dismiss()
+                    }
                         .disabled(title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                 }
             }
         }.presentationDetents([.medium])
+            .kompassKeyboardDone()
     }
 }
 
@@ -184,6 +792,11 @@ struct WellbeingView: View {
                     }.buttonStyle(.borderedProminent)
                 }
                 Panel {
+                    Label("Gedanken & nächster Termin", systemImage: "square.and.pencil")
+                        .font(.headline)
+                    NavigationLink("Gedankenfänger öffnen") { ThoughtsView() }
+                }
+                Panel {
                     Label("Mein Begleiter · lokale Apple-KI", systemImage: "brain.head.profile").font(.headline)
                     Text("Gedanken sortieren und Unterstützung finden – ohne externen KI-Dienst.")
                     NavigationLink("Begleiter öffnen") { LocalCompanionView() }
@@ -207,6 +820,7 @@ struct WellbeingView: View {
         }.background(Color(uiColor: .systemGroupedBackground))
             .navigationTitle("Wohlbefinden")
             .alert("Gespeichert", isPresented: $showSaved) { Button("Okay", role: .cancel) {} }
+            .kompassKeyboardDone()
     }
 }
 
@@ -250,6 +864,7 @@ struct MedicationView: View {
             Section { Text("Einnahme und Dosierung ausschließlich nach ärztlicher Anweisung. Keine automatischen Empfehlungen zur Dosierung.").font(.footnote) }
         }.navigationTitle("Medikation")
             .alert("Mitteilungen nicht verfügbar", isPresented: $notificationsDenied) { Button("Okay", role: .cancel) {} } message: { Text("Prüfe die Mitteilungsberechtigung in den iOS-Einstellungen.") }
+            .kompassKeyboardDone()
     }
     private var reminderTime: Binding<Date> {
         Binding(get: {
@@ -266,10 +881,13 @@ struct PreferencesView: View {
     var body: some View {
         Form {
             Section("Darstellung") {
-                Picker("Farbwelt", selection: $state.settings.theme) {
-                    ForEach(["Mitternacht", "Salbei", "Sonnenaufgang"], id: \.self) { Text($0).tag($0) }
+                NavigationLink {
+                    KOMPASSThemeGallery()
+                } label: {
+                    Label("Theme-Studio – 7 Designs", systemImage: "paintpalette.fill")
                 }
-                Text("Die Farbwelt verändert Akzentfarben und Schaltflächen. Der Hell-/Dunkelmodus richtet sich nach iOS.")
+                LabeledContent("Aktiv", value: KOMPASSTheme.named(state.settings.theme).title)
+                Text("Dein Theme wird lokal gespeichert. Du kannst jederzeit wechseln.")
                     .font(.footnote).foregroundStyle(.secondary)
             }
             Section("Deine Daten") {
