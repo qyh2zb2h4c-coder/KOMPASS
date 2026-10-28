@@ -21,6 +21,7 @@ struct TaskItem: Identifiable, Codable {
     var lastCompletedDate: Date? = nil
     var completedCycles: Int = 0
     var routinePaused: Bool = false
+    var reminderAt: Date? = nil
 
     var isAvailable: Bool {
         !done && !routinePaused && (nextDueDate.map { $0 <= Date() } ?? true)
@@ -42,6 +43,7 @@ struct TaskItem: Identifiable, Codable {
         lastCompletedDate = try c.decodeIfPresent(Date.self, forKey: .lastCompletedDate)
         completedCycles = try c.decodeIfPresent(Int.self, forKey: .completedCycles) ?? 0
         routinePaused = try c.decodeIfPresent(Bool.self, forKey: .routinePaused) ?? false
+        reminderAt = try c.decodeIfPresent(Date.self, forKey: .reminderAt)
         if steps.isEmpty, let old = firstStep, !old.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
             steps = [CoachStep(text: old)]
         }
@@ -68,7 +70,7 @@ struct SettingsData: Codable {
 }
 
 @MainActor final class AppState: ObservableObject {
-    @Published var tasks: [TaskItem] = [] { didSet { save() } }
+    @Published var tasks: [TaskItem] = [] { didSet { save(); syncTaskReminders() } }
     @Published var journal: [JournalEntry] = [] { didSet { save() } }
     @Published var settings: SettingsData = .init() { didSet { save() } }
 
@@ -78,6 +80,10 @@ struct SettingsData: Codable {
         if let data = UserDefaults.standard.data(forKey: key), let value = try? JSONDecoder().decode(Snapshot.self, from: data) {
             tasks = value.tasks; journal = value.journal; settings = value.settings
         }
+    }
+    private func syncTaskReminders() {
+        let items = tasks
+        Task { await KOMPASSReminders.syncAllTasks(items) }
     }
     func completeTask(id: UUID) {
         guard let index = tasks.firstIndex(where: { $0.id == id }) else { return }

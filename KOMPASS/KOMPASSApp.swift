@@ -115,6 +115,10 @@ struct RootView: View {
                 .tabItem { Label("Mehr", systemImage: "slider.horizontal.3") }
         }
         .background(KOMPASSKeyboardTapDismiss().frame(width: 0, height: 0))
+        .task {
+            await KOMPASSReminders.syncAllAppointments(CalendarStore.shared.entries)
+            await KOMPASSReminders.syncAllTasks(state.tasks)
+        }
     }
 }
 
@@ -453,6 +457,8 @@ struct TasksView: View {
     @State private var showingSchedule = false
     @State private var skipCandidateID: UUID?
     @State private var showingSkipConfirmation = false
+    @State private var reminderTaskID: UUID?
+    @State private var showingReminder = false
     var body: some View {
         List {
             Section {
@@ -502,6 +508,17 @@ struct TasksView: View {
                         .buttonStyle(.bordered)
                         .controlSize(.small)
                         .accessibilityLabel("Aufgabe oder Routine bearbeiten")
+                        if task.repeatEveryDays == nil {
+                            Button {
+                                reminderTaskID = task.id
+                                showingReminder = true
+                            } label: {
+                                Label(task.reminderAt == nil ? "Erinnerung einstellen" : "Erinnerung ändern", systemImage: "bell")
+                                    .font(.subheadline)
+                            }
+                            .buttonStyle(.bordered)
+                            .controlSize(.small)
+                        }
                         if task.repeatEveryDays != nil {
                             HStack(spacing: 10) {
                                 Button {
@@ -531,6 +548,9 @@ struct TasksView: View {
         .navigationTitle("Aufgaben")
         .toolbar { Button { adding = true } label: { Image(systemName: "plus") } }
         .sheet(isPresented: $adding) { AddTaskSheet() }
+        .sheet(isPresented: $showingReminder) {
+            if let id = reminderTaskID { TaskReminderSheet(taskID: id) }
+        }
         .sheet(isPresented: $showingEditor) {
             if let id = editingTaskID { EditTaskSheet(taskID: id) }
         }

@@ -7,10 +7,11 @@ struct KAppointment: Identifiable, Codable {
     var title: String
     var start: Date
     var notes: String = ""
+    var reminderMinutesBefore: Int? = nil
     var taskIDs: [UUID] = []
     var thoughtIDs: [UUID] = []
 
-    enum CodingKeys: String, CodingKey { case id, title, start, notes, taskIDs, thoughtIDs }
+    enum CodingKeys: String, CodingKey { case id, title, start, notes, reminderMinutesBefore, taskIDs, thoughtIDs }
     init(title: String, start: Date, notes: String = "") {
         self.title = title; self.start = start; self.notes = notes
     }
@@ -20,6 +21,7 @@ struct KAppointment: Identifiable, Codable {
         title = try c.decode(String.self, forKey: .title)
         start = try c.decode(Date.self, forKey: .start)
         notes = try c.decodeIfPresent(String.self, forKey: .notes) ?? ""
+        reminderMinutesBefore = try c.decodeIfPresent(Int.self, forKey: .reminderMinutesBefore)
         taskIDs = try c.decodeIfPresent([UUID].self, forKey: .taskIDs) ?? []
         thoughtIDs = try c.decodeIfPresent([UUID].self, forKey: .thoughtIDs) ?? []
     }
@@ -37,9 +39,13 @@ struct KAppointment: Identifiable, Codable {
         if let index = entries.firstIndex(where: { $0.id == item.id }) { entries[index] = item }
         else { entries.append(item) }
         persist()
+        Task { await KOMPASSReminders.syncAppointment(item) }
     }
-    func delete(_ id: UUID) { entries.removeAll { $0.id == id }; persist() }
-    func restore(_ items: [KAppointment]) { entries = items; persist() }
+    func delete(_ id: UUID) {
+        entries.removeAll { $0.id == id }; persist()
+        KOMPASSReminders.cancelAppointment(id)
+    }
+    func restore(_ items: [KAppointment]) { entries = items; persist(); Task { await KOMPASSReminders.syncAllAppointments(items) } }
     private func persist() {
         if let data = try? JSONEncoder().encode(entries) { UserDefaults.standard.set(data, forKey: key) }
     }
@@ -92,12 +98,24 @@ struct AppointmentEditSheet: View {
     @State private var title = ""
     @State private var start = Date()
     @State private var notes = ""
+    @State private var reminderChoice = -1
     var body: some View {
         NavigationStack {
             Form {
                 TextField("Bezeichnung", text: $title)
                 DatePicker("Datum und Uhrzeit", selection: $start)
                 Section("Optionale Notiz") { TextEditor(text: $notes).frame(minHeight: 75) }
+                Section("Erinnerung (freiwillig)") {
+                    Picker("Mich erinnern", selection: $reminderChoice) {
+                        Text("Keine Erinnerung").tag(-1)
+                        Text("Zum Terminbeginn").tag(0)
+                        Text("15 Minuten vorher").tag(15)
+                        Text("1 Stunde vorher").tag(60)
+                        Text("1 Tag vorher").tag(1440)
+                    }
+                    Text("Nur eine lokale Mitteilung. Keine Übertragung an externe Dienste.")
+                        .font(.footnote).foregroundStyle(.secondary)
+                }
             }
             .navigationTitle(existing == nil ? "Neuer Termin" : "Termin bearbeiten")
             .toolbar {
@@ -107,12 +125,13 @@ struct AppointmentEditSheet: View {
                         var item = existing ?? KAppointment(title: title, start: start)
                         item.title = title.trimmingCharacters(in: .whitespacesAndNewlines)
                         item.start = start; item.notes = notes
+                        item.reminderMinutesBefore = reminderChoice < 0 ? nil : reminderChoice
                         calendar.save(item); dismiss()
                     }.disabled(title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                 }
             }
             .onAppear {
-                if let existing { title = existing.title; start = existing.start; notes = existing.notes }
+                if let existing { title = existing.title; start = existing.start; notes = existing.notes; reminderChoice = existing.reminderMinutesBefore ?? -1 }
             }
         }
             .kompassKeyboardDone()
@@ -138,6 +157,7 @@ struct AppointmentDetailView: View {
                 Section("Termin") {
                     LabeledContent("Wann", value: item.start.formatted(date: .complete, time: .shortened))
                     if !item.notes.isEmpty { Text(item.notes) }
+                    if let minutes = item.reminderMinutesBefore { Label(minutes == 0 ? "Erinnerung zum Terminbeginn" : "Erinnerung: \(minutes) Minuten vorher", systemImage: "bell") .font(.caption).foregroundStyle(.secondary) }
                     Button("Termin bearbeiten") { edit = true }
                 }
                 Section("Aufgaben") {
