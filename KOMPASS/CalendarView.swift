@@ -192,79 +192,10 @@ struct AppointmentDetailView: View {
     var body: some View {
         List {
             if let item {
-                Section("Termin") {
-                    LabeledContent(item.isAnnualBirthday ? "Nächster Geburtstag" : "Wann", value: item.displayedStart.formatted(date: .complete, time: item.isAnnualBirthday ? .omitted : .shortened))
-                    if !item.notes.isEmpty { Text(item.notes) }
-                    if let minutes = item.reminderMinutesBefore { Label(minutes == 0 ? "Erinnerung zum Terminbeginn" : "Erinnerung: \(minutes) Minuten vorher", systemImage: "bell") .font(.caption).foregroundStyle(.secondary) }
-                    if item.appleEventIdentifier != nil {
-                        Text("Aus Apple-Kalender übernommen · keine automatische Synchronisierung")
-                            .font(.caption).foregroundStyle(.secondary)
-                    }
-                    Button("Termin bearbeiten") { edit = true }
-                }
-                Section("Aufgaben") {
-                    ForEach(item.taskIDs, id: \.self) { taskID in
-                        if let task = state.tasks.first(where: { $0.id == taskID }) {
-                            VStack(alignment: .leading, spacing: 8) {
-                                HStack {
-                                    Button { state.completeTask(id: taskID) } label: {
-                                        Image(systemName: task.done ? "checkmark.circle.fill" : "circle")
-                                    }
-                                    .buttonStyle(.borderless)
-                                    .accessibilityLabel(task.done ? "Aufgabe als offen markieren" : "Aufgabe abschließen")
-                                    Text(task.title).strikethrough(task.done)
-                                    Spacer(minLength: 8)
-                                }
-                                Button {
-                                    unlinkTask(taskID)
-                                } label: {
-                                    Label("Verknüpfung lösen", systemImage: "link.badge.minus")
-                                        .font(.subheadline)
-                                }
-                                .buttonStyle(.borderless)
-                                .foregroundStyle(.secondary)
-                                .accessibilityHint("Entfernt nur die Verbindung zu diesem Termin; die Aufgabe bleibt erhalten.")
-                            }
-                        } else {
-                            Text("Aufgabe nicht mehr vorhanden").foregroundStyle(.secondary)
-                        }
-                    }
-                    HStack {
-                        TextField("Neue Aufgabe", text: $newTask)
-                        Button("Hinzufügen") { addTask() }
-                            .disabled(newTask.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
-                    }
-                    Button("Vorhandene Aufgabe verknüpfen") { showTaskPicker = true }
-                }
-                Section("Gedanken & Arzt-Notizen") {
-                    ForEach(item.thoughtIDs, id: \.self) { thoughtID in
-                        if let thought = thoughts.entries.first(where: { $0.id == thoughtID }) {
-                            VStack(alignment: .leading, spacing: 8) {
-                                NavigationLink { ThoughtEditorView(id: thoughtID) } label: {
-                                    Text(thought.text).lineLimit(2)
-                                }
-                                Button {
-                                    unlinkThought(thoughtID)
-                                } label: {
-                                    Label("Verknüpfung lösen", systemImage: "link.badge.minus")
-                                        .font(.subheadline)
-                                }
-                                .buttonStyle(.borderless)
-                                .foregroundStyle(.secondary)
-                                .accessibilityHint("Entfernt nur die Verbindung zu diesem Termin; der Gedanke bleibt erhalten.")
-                            }
-                        } else { Text("Gedanke nicht mehr vorhanden").foregroundStyle(.secondary) }
-                    }
-                    HStack {
-                        TextField("Neuer Gedanke", text: $newThought, axis: .vertical).lineLimit(1...3)
-                        Button("Speichern") { addThought() }
-                            .disabled(newThought.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
-                    }
-                    Button("Vorhandenen Gedanken verknüpfen") { showThoughtPicker = true }
-                }
-                Section {
-                    Button("Termin löschen", role: .destructive) { confirmDelete = true }
-                } footer: { Text("Verknüpfte Aufgaben und Gedanken bleiben beim Löschen des Termins erhalten.") }
+                appointmentInfo(item)
+                appointmentTasks(item)
+                appointmentThoughts(item)
+                appointmentDelete()
             }
         }
         .navigationTitle(item?.title ?? "Termin")
@@ -275,8 +206,94 @@ struct AppointmentDetailView: View {
             Button("Termin löschen", role: .destructive) { calendar.delete(id); dismiss() }
             Button("Abbrechen", role: .cancel) { }
         } message: { Text("Aufgaben und Gedanken bleiben erhalten.") }
-            .kompassKeyboardDone()
+        .kompassKeyboardDone()
     }
+
+    private func appointmentInfo(item: KAppointment) -> some View {
+    Section("Termin") {
+        LabeledContent(item.isAnnualBirthday ? "Nächster Geburtstag" : "Wann", value: item.displayedStart.formatted(date: .complete, time: item.isAnnualBirthday ? .omitted : .shortened))
+        if !item.notes.isEmpty { Text(item.notes) }
+        if let minutes = item.reminderMinutesBefore { Label(minutes == 0 ? "Erinnerung zum Terminbeginn" : "Erinnerung: \(minutes) Minuten vorher", systemImage: "bell") .font(.caption).foregroundStyle(.secondary) }
+        if item.appleEventIdentifier != nil {
+            Text("Aus Apple-Kalender übernommen · keine automatische Synchronisierung")
+                .font(.caption).foregroundStyle(.secondary)
+        }
+        Button("Termin bearbeiten") { edit = true }
+    }
+    }
+
+    private func appointmentTasks(item: KAppointment) -> some View {
+    Section("Aufgaben") {
+        ForEach(item.taskIDs, id: \.self) { taskID in
+            if let task = state.tasks.first(where: { $0.id == taskID }) {
+                VStack(alignment: .leading, spacing: 8) {
+                    HStack {
+                        Button { state.completeTask(id: taskID) } label: {
+                            Image(systemName: task.done ? "checkmark.circle.fill" : "circle")
+                        }
+                        .buttonStyle(.borderless)
+                        .accessibilityLabel(task.done ? "Aufgabe als offen markieren" : "Aufgabe abschließen")
+                        Text(task.title).strikethrough(task.done)
+                        Spacer(minLength: 8)
+                    }
+                    Button {
+                        unlinkTask(taskID)
+                    } label: {
+                        Label("Verknüpfung lösen", systemImage: "link.badge.minus")
+                            .font(.subheadline)
+                    }
+                    .buttonStyle(.borderless)
+                    .foregroundStyle(.secondary)
+                    .accessibilityHint("Entfernt nur die Verbindung zu diesem Termin; die Aufgabe bleibt erhalten.")
+                }
+            } else {
+                Text("Aufgabe nicht mehr vorhanden").foregroundStyle(.secondary)
+            }
+        }
+        HStack {
+            TextField("Neue Aufgabe", text: $newTask)
+            Button("Hinzufügen") { addTask() }
+                .disabled(newTask.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+        }
+        Button("Vorhandene Aufgabe verknüpfen") { showTaskPicker = true }
+    }
+    }
+
+    private func appointmentThoughts(item: KAppointment) -> some View {
+    Section("Gedanken & Arzt-Notizen") {
+        ForEach(item.thoughtIDs, id: \.self) { thoughtID in
+            if let thought = thoughts.entries.first(where: { $0.id == thoughtID }) {
+                VStack(alignment: .leading, spacing: 8) {
+                    NavigationLink { ThoughtEditorView(id: thoughtID) } label: {
+                        Text(thought.text).lineLimit(2)
+                    }
+                    Button {
+                        unlinkThought(thoughtID)
+                    } label: {
+                        Label("Verknüpfung lösen", systemImage: "link.badge.minus")
+                            .font(.subheadline)
+                    }
+                    .buttonStyle(.borderless)
+                    .foregroundStyle(.secondary)
+                    .accessibilityHint("Entfernt nur die Verbindung zu diesem Termin; der Gedanke bleibt erhalten.")
+                }
+            } else { Text("Gedanke nicht mehr vorhanden").foregroundStyle(.secondary) }
+        }
+        HStack {
+            TextField("Neuer Gedanke", text: $newThought, axis: .vertical).lineLimit(1...3)
+            Button("Speichern") { addThought() }
+                .disabled(newThought.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+        }
+        Button("Vorhandenen Gedanken verknüpfen") { showThoughtPicker = true }
+    }
+    }
+
+    private func appointmentDelete() -> some View {
+    Section {
+        Button("Termin löschen", role: .destructive) { confirmDelete = true }
+    } footer: { Text("Verknüpfte Aufgaben und Gedanken bleiben beim Löschen des Termins erhalten.") }
+    }
+
     private var linkPickerTasks: some View {
         NavigationStack {
             List(state.tasks.filter { item?.taskIDs.contains($0.id) != true }) { task in
