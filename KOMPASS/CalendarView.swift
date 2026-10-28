@@ -192,9 +192,9 @@ struct AppointmentDetailView: View {
     var body: some View {
         List {
             if let item {
-                appointmentInfo(item)
-                appointmentTasks(item)
-                appointmentThoughts(item)
+                appointmentInfo(item: item)
+                appointmentTasks(item: item)
+                appointmentThoughts(item: item)
                 appointmentDelete()
             }
         }
