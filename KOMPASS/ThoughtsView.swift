@@ -10,6 +10,32 @@ struct CapturedThought: Identifiable, Codable {
     var category: String = "Ohne Kategorie"
     var discussed: Bool = false
     var archived: Bool = false
+    var priority: Int = 1 // 0 = Wichtig, 1 = Normal, 2 = Später
+    var linkedTaskID: UUID? = nil
+    var archivedAt: Date? = nil
+
+    enum CodingKeys: String, CodingKey {
+        case id, createdAt, updatedAt, text, forAppointment, category, discussed, archived, priority, linkedTaskID, archivedAt
+    }
+    init(text: String, forAppointment: Bool = false, category: String = "Ohne Kategorie") {
+        self.text = text
+        self.forAppointment = forAppointment
+        self.category = category
+    }
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        id = try c.decodeIfPresent(UUID.self, forKey: .id) ?? UUID()
+        createdAt = try c.decodeIfPresent(Date.self, forKey: .createdAt) ?? Date()
+        updatedAt = try c.decodeIfPresent(Date.self, forKey: .updatedAt) ?? createdAt
+        text = try c.decode(String.self, forKey: .text)
+        forAppointment = try c.decodeIfPresent(Bool.self, forKey: .forAppointment) ?? false
+        category = try c.decodeIfPresent(String.self, forKey: .category) ?? "Ohne Kategorie"
+        discussed = try c.decodeIfPresent(Bool.self, forKey: .discussed) ?? false
+        archived = try c.decodeIfPresent(Bool.self, forKey: .archived) ?? false
+        priority = try c.decodeIfPresent(Int.self, forKey: .priority) ?? 1
+        linkedTaskID = try c.decodeIfPresent(UUID.self, forKey: .linkedTaskID)
+        archivedAt = try c.decodeIfPresent(Date.self, forKey: .archivedAt)
+    }
 }
 
 @MainActor final class ThoughtsStore: ObservableObject {
@@ -35,6 +61,8 @@ struct CapturedThought: Identifiable, Codable {
         guard let idx = entries.firstIndex(where: { $0.id == entry.id }) else { return }
         var amended = entry
         amended.updatedAt = Date()
+        if amended.archived && !entries[idx].archived && amended.archivedAt == nil { amended.archivedAt = Date() }
+        if !amended.archived { amended.archivedAt = nil }
         entries[idx] = amended
         persist()
     }
@@ -42,10 +70,21 @@ struct CapturedThought: Identifiable, Codable {
     func archiveDiscussed() {
         entries = entries.map { entry in
             var copy = entry
-            if copy.forAppointment && copy.discussed && !copy.archived { copy.archived = true }
+            if copy.forAppointment && copy.discussed && !copy.archived { copy.archived = true; copy.archivedAt = Date() }
             return copy
         }
         persist()
+    }
+
+    // Erzeugt die Verknüpfung nur einmal, damit kein doppelter Task entsteht.
+    @discardableResult
+    func linkTask(thoughtID: UUID, taskID: UUID) -> Bool {
+        guard let idx = entries.firstIndex(where: { $0.id == thoughtID }),
+              entries[idx].linkedTaskID == nil else { return false }
+        entries[idx].linkedTaskID = taskID
+        entries[idx].updatedAt = Date()
+        persist()
+        return true
     }
 
     func restore(_ entries: [CapturedThought]) {
@@ -104,8 +143,18 @@ struct ThoughtsView: View {
     @State private var showArchive = false
 
     private var inbox: [CapturedThought] { store.entries.filter { !$0.archived && !$0.forAppointment } }
-    private var appointment: [CapturedThought] { store.entries.filter { !$0.archived && $0.forAppointment } }
-    private var archived: [CapturedThought] { store.entries.filter(\.archived) }
+    private var appointment: [CapturedThought] {
+        store.entries.filter { !$0.archived && $0.forAppointment }
+            .sorted { a, b in
+                if a.discussed != b.discussed { return !a.discussed }
+                if a.priority != b.priority { return a.priority < b.priority }
+                return a.createdAt > b.createdAt
+            }
+    }
+    private var archived: [CapturedThought] {
+        store.entries.filter(\.archived)
+            .sorted { ($0.archivedAt ?? $0.updatedAt) > ($1.archivedAt ?? $1.updatedAt) }
+    }
 
     var body: some View {
         List {
@@ -153,10 +202,21 @@ struct ThoughtsView: View {
         VStack(alignment: .leading, spacing: 5) {
             HStack {
                 if entry.discussed { Image(systemName: "checkmark.circle.fill").foregroundStyle(.green) }
+                if entry.forAppointment && !entry.discussed && entry.priority == 0 {
+                    Image(systemName: "exclamationmark.circle.fill").foregroundStyle(.orange)
+                }
                 Text(entry.text).lineLimit(3)
             }
             Text(entry.createdAt, format: .dateTime.day().month().year().hour().minute())
                 .font(.caption).foregroundStyle(.secondary)
+            if entry.linkedTaskID != nil {
+                Label("Als Aufgabe übernommen", systemImage: "checkmark.circle")
+                    .font(.caption).foregroundStyle(.secondary)
+            }
+            if entry.archived, let archivedAt = entry.archivedAt {
+                Text("Archiviert: \(archivedAt.formatted(date: .abbreviated, time: .omitted))")
+                    .font(.caption).foregroundStyle(.secondary)
+            }
             if entry.forAppointment && entry.category != "Ohne Kategorie" {
                 Text(entry.category).font(.caption).foregroundStyle(.secondary)
             }
@@ -167,8 +227,10 @@ struct ThoughtsView: View {
 struct ThoughtEditorView: View {
     let id: UUID
     @ObservedObject private var store = ThoughtsStore.shared
+    @EnvironmentObject private var appState: AppState
     @Environment(\.dismiss) private var dismiss
     @State private var draft: CapturedThought?
+    @State private var showConvertConfirmation = false
     private let categories = ["Ohne Kategorie", "Medikamentenwirkung", "Nebenwirkungen", "Stimmung & Wohlbefinden", "ADHS im Alltag", "Sonstiges"]
 
     var body: some View {
@@ -184,9 +246,34 @@ struct ThoughtEditorView: View {
                         Picker("Thema", selection: binding.category) {
                             ForEach(categories, id: \.self) { Text($0).tag($0) }
                         }
+                        Picker("Wichtigkeit", selection: binding.priority) {
+                            Text("Wichtig").tag(0)
+                            Text("Normal").tag(1)
+                            Text("Später").tag(2)
+                        }
                         Toggle("Beim Termin besprochen", isOn: binding.discussed)
                     }
                     Toggle("Archiviert", isOn: binding.archived)
+                }
+                Section("Weiterverarbeiten") {
+                    if let taskID = draft?.linkedTaskID {
+                        if let existing = appState.tasks.first(where: { $0.id == taskID }) {
+                            Label("Aufgabe vorhanden: \(existing.title)", systemImage: "checkmark.circle.fill")
+                                .foregroundStyle(.secondary)
+                        } else {
+                            Label("Bereits in eine Aufgabe umgewandelt", systemImage: "checkmark.circle")
+                                .foregroundStyle(.secondary)
+                        }
+                    } else {
+                        Button {
+                            showConvertConfirmation = true
+                        } label: {
+                            Label("Als neue Aufgabe übernehmen", systemImage: "checklist")
+                        }
+                        .disabled((draft?.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty) != false)
+                    }
+                    Text("Die ursprüngliche Notiz bleibt erhalten. Pro Notiz wird nur eine Aufgabe erstellt.")
+                        .font(.footnote).foregroundStyle(.secondary)
                 }
                 Section {
                     Button("Änderungen speichern") {
@@ -199,6 +286,28 @@ struct ThoughtEditorView: View {
             }
         }
         .navigationTitle("Notiz bearbeiten")
+        .confirmationDialog("Gedanken als Aufgabe übernehmen?", isPresented: $showConvertConfirmation) {
+            Button("Aufgabe erstellen") { convertToTask() }
+            Button("Abbrechen", role: .cancel) { }
+        } message: {
+            Text("Der gesamte Notiztext wird als Aufgabentitel übernommen und kann anschließend im Aufgabenbereich bearbeitet werden.")
+        }
         .onAppear { draft = store.entries.first(where: { $0.id == id }) }
+    }
+
+    private func convertToTask() {
+        guard var value = draft,
+              let latest = store.entries.first(where: { $0.id == id }),
+              latest.linkedTaskID == nil else { return }
+        let clean = value.text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !clean.isEmpty else { return }
+        value.text = clean
+        // Vorher die editierte Notiz speichern, dann die Aufgabe erzeugen.
+        store.update(value)
+        let task = TaskItem(title: clean)
+        appState.tasks.insert(task, at: 0)
+        if store.linkTask(thoughtID: id, taskID: task.id) {
+            draft = store.entries.first(where: { $0.id == id })
+        }
     }
 }
