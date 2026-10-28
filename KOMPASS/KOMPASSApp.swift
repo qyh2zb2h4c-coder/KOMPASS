@@ -44,6 +44,7 @@ struct TodayView: View {
     @AppStorage("kompass.today.focusIDs.v1") private var savedFocusIDs = ""
     @State private var showAddTask = false
     @State private var showFocusPicker = false
+    @State private var showQuickThought = false
     @State private var showAllRoutines = false
     @AppStorage("kompass.today.energy.v1") private var energyLevel = "normal"
     @AppStorage("kompass.today.energyDay.v1") private var energyDay = ""
@@ -100,6 +101,16 @@ struct TodayView: View {
                         .foregroundStyle(.secondary)
                 }
                 .padding(.top, 8)
+
+                Panel {
+                    Label("Gedankenfänger", systemImage: "square.and.pencil").font(.headline)
+                    Text("Ein Gedanke, eine Frage oder etwas für deinen nächsten Termin?")
+                        .font(.subheadline).foregroundStyle(.secondary)
+                    Button { showQuickThought = true } label: {
+                        Label("Schnell festhalten", systemImage: "plus.circle.fill")
+                    }.buttonStyle(.borderedProminent)
+                    NavigationLink("Zum Eingangskorb & Arzttermin") { ThoughtsView() }
+                }
 
                 Panel {
                     Label("Wie viel Energie hast du heute?", systemImage: "battery.50percent")
@@ -278,6 +289,7 @@ struct TodayView: View {
         }
         .sheet(isPresented: $showAddTask) { AddTaskSheet() }
         .sheet(isPresented: $showFocusPicker) { focusPicker }
+        .sheet(isPresented: $showQuickThought) { QuickThoughtSheet() }
     }
 
     private var focusPicker: some View {
@@ -633,6 +645,11 @@ struct WellbeingView: View {
                         state.journal.insert(JournalEntry(mood: selectedMood, title: title, body: note), at: 0)
                         title = ""; note = ""; showSaved = true
                     }.buttonStyle(.borderedProminent)
+                }
+                Panel {
+                    Label("Gedanken & nächster Termin", systemImage: "square.and.pencil")
+                        .font(.headline)
+                    NavigationLink("Gedankenfänger öffnen") { ThoughtsView() }
                 }
                 Panel {
                     Label("Mein Begleiter · lokale Apple-KI", systemImage: "brain.head.profile").font(.headline)
