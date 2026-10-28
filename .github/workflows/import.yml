@@ -18,45 +18,114 @@ jobs:
     steps:
       - name: Repository laden
         uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
 
-      - name: Neueste KOMPASS ZIP finden und entpacken
+      - name: Neueste KOMPASS ZIP auswählen und importieren
         shell: bash
         run: |
           set -euo pipefail
 
-          echo "Suche nach KOMPASS-Quellprojekten ..."
+          echo "Suche nach KOMPASS ZIP-Dateien ..."
 
-          shopt -s nullglob
-          FILES=(KOMPASS-*-Quellprojekt.zip)
+          ZIP=$(python3 <<'PY'
+          import glob
+          import re
+          import subprocess
+          import sys
 
-          VALID_FILES=()
+          pattern = re.compile(
+              r"^KOMPASS-(\d+(?:\.\d+){1,3})(?:-.+)?\.zip$"
+          )
 
-          for FILE in "${FILES[@]}"; do
-            NAME=$(basename "$FILE")
+          history = subprocess.check_output(
+              ["git", "rev-list", "HEAD"],
+              text=True
+          ).splitlines()
+          positions = {
+              sha: len(history) - index
+              for index, sha in enumerate(history)
+          }
 
-            if [[ "$NAME" =~ ^KOMPASS-[0-9]+(\.[0-9]+){1,2}(-[A-Za-z0-9._-]+)?-Quellprojekt\.zip$ ]]; then
-              VALID_FILES+=("$FILE")
-            fi
-          done
+          candidates = []
 
-          if [ "${#VALID_FILES[@]}" -eq 0 ]; then
-            echo "FEHLER: Keine gültige KOMPASS ZIP gefunden!"
-            exit 1
-          fi
+          for filename in glob.glob("KOMPASS-*.zip"):
+              match = pattern.fullmatch(filename)
+              if not match:
+                  continue
 
-          ZIP=$(printf '%s\n' "${VALID_FILES[@]}" | sort -V | tail -n 1)
+              version = tuple(
+                  int(x) for x in match.group(1).split(".")
+              )
+              version = version + (0,) * (4 - len(version))
 
-          echo "Neueste ZIP: $ZIP"
+              commit = subprocess.check_output(
+                  [
+                      "git", "log", "-1",
+                      "--format=%H", "--", filename
+                  ],
+                  text=True
+              ).strip()
 
-          echo "Prüfe ZIP auf Fehler ..."
+              position = positions.get(commit, 0)
+              candidates.append(
+                  (version, position, filename)
+              )
+
+          if not candidates:
+              sys.exit("FEHLER: Keine KOMPASS ZIP gefunden!")
+
+          highest = max(
+              (v, p) for v, p, f in candidates
+          )
+
+          winners = [
+              f for v, p, f in candidates
+              if (v, p) == highest
+          ]
+
+          if len(winners) != 1:
+              sys.exit(
+                  "FEHLER: Mehrere ZIPs derselben Version "
+                  "wurden im selben Commit geändert: "
+                  + ", ".join(winners)
+              )
+
+          print(winners[0])
+          PY
+          )
+
+          echo "Ausgewählte ZIP: $ZIP"
+
           unzip -tq "$ZIP"
 
           TEMP_DIR=$(mktemp -d)
           trap 'rm -rf "$TEMP_DIR"' EXIT
 
-          unzip -q "$ZIP" -d "$TEMP_DIR"
+          python3 - "$ZIP" "$TEMP_DIR" <<'PY'
+          import pathlib
+          import sys
+          import zipfile
 
-          PROJECT=$(find "$TEMP_DIR" -type f -name project.yml -print -quit)
+          archive, destination = sys.argv[1:]
+          root = pathlib.Path(destination).resolve()
+
+          with zipfile.ZipFile(archive) as z:
+              for item in z.infolist():
+                  target = (root / item.filename).resolve()
+
+                  if not target.is_relative_to(root):
+                      sys.exit("Unsicherer ZIP-Pfad!")
+
+                  mode = (item.external_attr >> 16) & 0o170000
+                  if mode == 0o120000:
+                      sys.exit("Symbolische Links nicht erlaubt!")
+
+              z.extractall(root)
+          PY
+
+          PROJECT=$(find "$TEMP_DIR" \
+            -type f -name project.yml -print -quit)
 
           if [ -z "$PROJECT" ]; then
             echo "FEHLER: project.yml fehlt!"
@@ -70,28 +139,20 @@ jobs:
             exit 1
           fi
 
-          if [ ! -f "$ROOT/KOMPASS/KOMPASSApp.swift" ]; then
-            echo "FEHLER: KOMPASSApp.swift fehlt!"
+          if ! find "$ROOT/KOMPASS" -type f \
+              -name "*.swift" | grep -q .; then
+            echo "FEHLER: Keine Swift-Dateien gefunden!"
             exit 1
           fi
 
-          if [ ! -f "$ROOT/KOMPASS/Model.swift" ]; then
-            echo "FEHLER: Model.swift fehlt!"
-            exit 1
-          fi
-
-          if [ ! -f "$ROOT/KOMPASS/LocalCompanion.swift" ]; then
-            echo "FEHLER: LocalCompanion.swift fehlt!"
-            exit 1
-          fi
+          echo "Importiere geänderte Dateien ..."
 
           mkdir -p KOMPASS
 
-          cp -a "$ROOT/KOMPASS/." "./KOMPASS/"
-          cp "$ROOT/project.yml" "./project.yml"
+          cp -a "$ROOT/KOMPASS/." ./KOMPASS/
+          cp "$ROOT/project.yml" ./project.yml
 
-          echo "KOMPASS erfolgreich importiert."
-          echo "Verwendete Datei: $ZIP"
+          echo "Import abgeschlossen: $ZIP"
 
       - name: Projektdateien speichern
         shell: bash
@@ -99,9 +160,10 @@ jobs:
           set -euo pipefail
 
           git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git config user.email \
+            "41898282+github-actions[bot]@users.noreply.github.com"
 
-          git add KOMPASS project.yml
+          git add -A -- KOMPASS project.yml
 
           if git diff --cached --quiet; then
             echo "Keine Änderungen notwendig."
