@@ -67,6 +67,26 @@ struct CapturedThought: Identifiable, Codable {
         persist()
     }
 
+    func delete(thoughtID: UUID) {
+        guard entries.contains(where: { $0.id == thoughtID }) else { return }
+        entries.removeAll { $0.id == thoughtID }
+        persist()
+    }
+
+    // Nur besprochene Arzt-Notizen archivieren. Offene bleiben für den nächsten Termin.
+    func finishAppointment() -> [CapturedThought] {
+        let finished = entries.filter { $0.forAppointment && !$0.archived && $0.discussed }
+        guard !finished.isEmpty else { return [] }
+        let now = Date()
+        for idx in entries.indices where entries[idx].forAppointment && !entries[idx].archived && entries[idx].discussed {
+            entries[idx].archived = true
+            entries[idx].archivedAt = now
+            entries[idx].updatedAt = now
+        }
+        persist()
+        return finished
+    }
+
     func archiveDiscussed() {
         entries = entries.map { entry in
             var copy = entry
@@ -95,6 +115,38 @@ struct CapturedThought: Identifiable, Codable {
     private func persist() {
         guard let data = try? JSONEncoder().encode(entries) else { return }
         UserDefaults.standard.set(data, forKey: key)
+    }
+}
+
+struct AppointmentRecord: Identifiable, Codable {
+    var id: UUID = UUID()
+    var date: Date
+    var topics: [String]
+}
+
+@MainActor final class AppointmentHistory: ObservableObject {
+    static let shared = AppointmentHistory()
+    @Published private(set) var records: [AppointmentRecord] = []
+    private let key = "kompass.appointments.v1"
+    private init() {
+        if let data = UserDefaults.standard.data(forKey: key),
+           let decoded = try? JSONDecoder().decode([AppointmentRecord].self, from: data) {
+            records = decoded
+        }
+    }
+    func restore(_ items: [AppointmentRecord]) {
+        records = items
+        persist()
+    }
+    private func persist() {
+        if let data = try? JSONEncoder().encode(records) {
+            UserDefaults.standard.set(data, forKey: key)
+        }
+    }
+    func record(date: Date, topics: [String]) {
+        guard !topics.isEmpty else { return }
+        records.insert(AppointmentRecord(date: date, topics: topics), at: 0)
+        persist()
     }
 }
 
@@ -141,6 +193,7 @@ struct ThoughtsView: View {
     @ObservedObject private var store = ThoughtsStore.shared
     @State private var quickEntry = false
     @State private var showArchive = false
+    @State private var showAppointmentMode = false
 
     private var inbox: [CapturedThought] { store.entries.filter { !$0.archived && !$0.forAppointment } }
     private var appointment: [CapturedThought] {
@@ -165,6 +218,14 @@ struct ThoughtsView: View {
                 }
             } footer: { Text("Nur auf diesem Gerät gespeichert. Keine automatische Weitergabe an KI-Anbieter.") }
 
+            Section {
+                Button { showAppointmentMode = true } label: {
+                    Label("Arztterminmodus öffnen", systemImage: "stethoscope")
+                        .font(.headline)
+                }
+            } footer: {
+                Text("Gesprächsthemen abhaken und anschließend den Termin abschließen. Offene Themen bleiben erhalten.")
+            }
             Section("Für meinen nächsten Termin · \(appointment.filter { !$0.discussed }.count) offen") {
                 if appointment.isEmpty {
                     Text("Hier kannst du Beobachtungen und Fragen für deinen Psychiater sammeln.")
@@ -196,6 +257,7 @@ struct ThoughtsView: View {
         .navigationTitle("Gedankenfänger")
         .toolbar { Button { quickEntry = true } label: { Image(systemName: "square.and.pencil") } }
         .sheet(isPresented: $quickEntry) { QuickThoughtSheet() }
+        .sheet(isPresented: $showAppointmentMode) { AppointmentModeView() }
     }
 
     private func thoughtRow(_ entry: CapturedThought) -> some View {
@@ -231,6 +293,7 @@ struct ThoughtEditorView: View {
     @Environment(\.dismiss) private var dismiss
     @State private var draft: CapturedThought?
     @State private var showConvertConfirmation = false
+    @State private var showDeleteConfirmation = false
     private let categories = ["Ohne Kategorie", "Medikamentenwirkung", "Nebenwirkungen", "Stimmung & Wohlbefinden", "ADHS im Alltag", "Sonstiges"]
 
     var body: some View {
@@ -255,6 +318,7 @@ struct ThoughtEditorView: View {
                     }
                     Toggle("Archiviert", isOn: binding.archived)
                 }
+                if draft?.forAppointment == false {
                 Section("Weiterverarbeiten") {
                     if let taskID = draft?.linkedTaskID {
                         if let existing = appState.tasks.first(where: { $0.id == taskID }) {
@@ -275,6 +339,7 @@ struct ThoughtEditorView: View {
                     Text("Die ursprüngliche Notiz bleibt erhalten. Pro Notiz wird nur eine Aufgabe erstellt.")
                         .font(.footnote).foregroundStyle(.secondary)
                 }
+                }
                 Section {
                     Button("Änderungen speichern") {
                         guard let value = draft, !value.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return }
@@ -282,6 +347,13 @@ struct ThoughtEditorView: View {
                         dismiss()
                     }
                     .disabled((draft?.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty) != false)
+                }
+                Section {
+                    Button(role: .destructive) { showDeleteConfirmation = true } label: {
+                        Label("Notiz endgültig löschen", systemImage: "trash")
+                    }
+                } footer: {
+                    Text("Bereits aus dieser Notiz erstellte Aufgaben bleiben bestehen.")
                 }
             }
         }
@@ -292,13 +364,24 @@ struct ThoughtEditorView: View {
         } message: {
             Text("Der gesamte Notiztext wird als Aufgabentitel übernommen und kann anschließend im Aufgabenbereich bearbeitet werden.")
         }
+        .confirmationDialog("Notiz endgültig löschen?", isPresented: $showDeleteConfirmation, titleVisibility: .visible) {
+            Button("Endgültig löschen", role: .destructive) {
+                store.delete(thoughtID: id)
+                dismiss()
+            }
+            Button("Abbrechen", role: .cancel) { }
+        } message: {
+            Text("Diese Aktion kann nicht rückgängig gemacht werden. Eine bereits erstellte Aufgabe bleibt bestehen.")
+        }
         .onAppear { draft = store.entries.first(where: { $0.id == id }) }
     }
 
     private func convertToTask() {
         guard var value = draft,
               let latest = store.entries.first(where: { $0.id == id }),
-              latest.linkedTaskID == nil else { return }
+              latest.linkedTaskID == nil,
+              !latest.forAppointment,
+              !value.forAppointment else { return }
         let clean = value.text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !clean.isEmpty else { return }
         value.text = clean
@@ -308,6 +391,111 @@ struct ThoughtEditorView: View {
         appState.tasks.insert(task, at: 0)
         if store.linkTask(thoughtID: id, taskID: task.id) {
             draft = store.entries.first(where: { $0.id == id })
+        }
+    }
+}
+
+
+// Kein Pflichtfragebogen: Der Terminmodus zeigt ausschließlich bereits gesammelte Themen.
+struct AppointmentModeView: View {
+    @Environment(\.dismiss) private var dismiss
+    @ObservedObject private var store = ThoughtsStore.shared
+    @ObservedObject private var history = AppointmentHistory.shared
+    @State private var appointmentDate = Date()
+    @State private var confirmFinish = false
+    @State private var showHistory = false
+
+    private var active: [CapturedThought] {
+        store.entries.filter { $0.forAppointment && !$0.archived }
+            .sorted { a, b in
+                if a.discussed != b.discussed { return !a.discussed }
+                if a.priority != b.priority { return a.priority < b.priority }
+                return a.createdAt > b.createdAt
+            }
+    }
+    private var discussedCount: Int { active.filter(\.discussed).count }
+    private var openCount: Int { active.filter { !$0.discussed }.count }
+
+    var body: some View {
+        NavigationStack {
+            List {
+                Section {
+                    DatePicker("Datum des Termins", selection: $appointmentDate, displayedComponents: .date)
+                    Text("\(openCount) offen · \(discussedCount) besprochen")
+                        .font(.subheadline).foregroundStyle(.secondary)
+                }
+                Section("Gesprächsthemen") {
+                    if active.isEmpty {
+                        Text("Noch keine offenen Arzt-Notizen. Erfasse sie im Gedankenfänger.")
+                            .foregroundStyle(.secondary)
+                    }
+                    ForEach(active) { entry in
+                        Button {
+                            var changed = entry
+                            changed.discussed.toggle()
+                            store.update(changed)
+                        } label: {
+                            HStack(alignment: .top, spacing: 12) {
+                                Image(systemName: entry.discussed ? "checkmark.circle.fill" : "circle")
+                                    .foregroundColor(entry.discussed ? .green : .gray)
+                                VStack(alignment: .leading, spacing: 4) {
+                                    Text(entry.text).foregroundStyle(.primary)
+                                    HStack {
+                                        if entry.priority == 0 { Text("Wichtig") }
+                                        else if entry.priority == 2 { Text("Später") }
+                                        else { Text("Normal") }
+                                        if entry.category != "Ohne Kategorie" { Text("· \(entry.category)") }
+                                    }
+                                    .font(.caption).foregroundStyle(.secondary)
+                                }
+                            }
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
+                Section {
+                    Button("Termin abschließen und besprochene Themen archivieren") {
+                        confirmFinish = true
+                    }
+                    .disabled(discussedCount == 0)
+                } footer: {
+                    Text("Nur abgehakte Themen werden archiviert. Alles Unbesprochene bleibt für den nächsten Termin offen.")
+                }
+                if !history.records.isEmpty {
+                    Section {
+                        Button("Vergangene Termine anzeigen (\(history.records.count))") {
+                            showHistory = true
+                        }
+                    }
+                }
+            }
+            .navigationTitle("Mein Arzttermin")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Schließen") { dismiss() } } }
+            .confirmationDialog("Termin abschließen?", isPresented: $confirmFinish, titleVisibility: .visible) {
+                Button("\(discussedCount) Themen archivieren") {
+                    let finished = store.finishAppointment()
+                    history.record(date: appointmentDate, topics: finished.map(\.text))
+                }
+                Button("Abbrechen", role: .cancel) { }
+            } message: {
+                Text("Besprochene Themen werden mit dem Termin archiviert. Offene Themen bleiben sichtbar.")
+            }
+            .sheet(isPresented: $showHistory) {
+                NavigationStack {
+                    List {
+                        ForEach(history.records.sorted { $0.date > $1.date }) { record in
+                            Section(record.date.formatted(date: .long, time: .omitted)) {
+                                ForEach(record.topics.indices, id: \.self) { index in
+                                    Text(record.topics[index])
+                                }
+                            }
+                        }
+                    }
+                    .navigationTitle("Vergangene Termine")
+                    .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Fertig") { showHistory = false } } }
+                }
+            }
         }
     }
 }
