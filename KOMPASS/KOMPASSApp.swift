@@ -44,6 +44,7 @@ struct TodayView: View {
     @AppStorage("kompass.today.focusIDs.v1") private var savedFocusIDs = ""
     @State private var showAddTask = false
     @State private var showFocusPicker = false
+    @State private var showAllRoutines = false
     @AppStorage("kompass.today.energy.v1") private var energyLevel = "normal"
     @AppStorage("kompass.today.energyDay.v1") private var energyDay = ""
 
@@ -63,11 +64,22 @@ struct TodayView: View {
         energyDay = todayKey
     }
 
-    private var remaining: [TaskItem] { state.tasks.filter { $0.isAvailable } }
+    // Routinen bleiben von der manuellen Fokus-Auswahl unabhängig.
+    // Durch die Berechnung aus dem aktuellen Datum erscheinen sie am Fälligkeitstag erneut.
+    private var remaining: [TaskItem] {
+        state.tasks.filter { $0.isAvailable && !($0.repeatEveryDays.map { $0 > 0 } ?? false) }
+    }
+    private var dueRoutines: [TaskItem] {
+        state.tasks.filter { $0.isAvailable && ($0.repeatEveryDays.map { $0 > 0 } ?? false) }
+            .sorted { ($0.nextDueDate ?? $0.created) < ($1.nextDueDate ?? $1.created) }
+    }
+    private var displayedRoutines: [TaskItem] {
+        showAllRoutines ? dueRoutines : Array(dueRoutines.prefix(3))
+    }
     private var selectedIDs: [UUID] {
         savedFocusIDs.split(separator: ",")
             .compactMap { UUID(uuidString: String($0)) }
-            .filter { id in state.tasks.contains(where: { $0.id == id && $0.isAvailable }) }
+            .filter { id in remaining.contains(where: { $0.id == id }) }
     }
     private var focusTasks: [TaskItem] {
         if !usesManualFocus { return Array(remaining.prefix(focusLimit)) }
@@ -175,6 +187,66 @@ struct TodayView: View {
                         Text("\(remaining.count) offene \(remaining.count == 1 ? "Aufgabe" : "Aufgaben") insgesamt · Alle unter „Aufgaben“")
                             .font(.caption)
                             .foregroundStyle(.secondary)
+                    }
+                }
+
+                Panel {
+                    HStack {
+                        Label("Heute anstehend", systemImage: "repeat")
+                            .font(.headline)
+                        Spacer()
+                        Text("\(dueRoutines.count) \(dueRoutines.count == 1 ? "Routine" : "Routinen")")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
+                    if dueRoutines.isEmpty {
+                        Text("Für heute stehen keine Routinen an.")
+                            .font(.subheadline)
+                            .foregroundStyle(.secondary)
+                    } else {
+                        Text("Das sind Vorschläge für heute – kein zusätzlicher Leistungsdruck.")
+                            .font(.subheadline)
+                            .foregroundStyle(.secondary)
+                        ForEach(displayedRoutines) { task in
+                            VStack(alignment: .leading, spacing: 9) {
+                                HStack(alignment: .top, spacing: 10) {
+                                    Button {
+                                        state.completeTask(id: task.id)
+                                    } label: {
+                                        Image(systemName: "circle")
+                                            .font(.title2)
+                                            .frame(width: 28, height: 28)
+                                    }
+                                    .buttonStyle(.plain)
+                                    .accessibilityLabel("Routine \(task.title) erledigen")
+                                    VStack(alignment: .leading, spacing: 4) {
+                                        Text(task.title)
+                                            .font(.body.weight(.semibold))
+                                            .fixedSize(horizontal: false, vertical: true)
+                                        if let days = task.repeatEveryDays, days > 0 {
+                                            Text(days == 1 ? "Täglich" : "Alle \(days) Tage")
+                                                .font(.caption)
+                                                .foregroundStyle(.secondary)
+                                        }
+                                    }
+                                    Spacer(minLength: 0)
+                                }
+                                NavigationLink {
+                                    TaskCoachView(taskID: task.id)
+                                } label: {
+                                    Label("Schritt für Schritt starten", systemImage: "arrow.right.circle")
+                                }
+                                .font(.subheadline)
+                            }
+                            .padding(.vertical, 6)
+                            if task.id != displayedRoutines.last?.id { Divider() }
+                        }
+                        if dueRoutines.count > 3 {
+                            Button(showAllRoutines ? "Weniger anzeigen" : "Alle \(dueRoutines.count) Routinen anzeigen") {
+                                showAllRoutines.toggle()
+                            }
+                            .font(.subheadline.weight(.medium))
+                        }
                     }
                 }
 
