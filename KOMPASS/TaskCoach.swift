@@ -201,12 +201,6 @@ struct TaskCoachView: View {
         .navigationTitle("Aufgaben-Coach")
         .navigationBarTitleDisplayMode(.inline)
         .onAppear { loadPlan() }
-        .toolbar {
-            ToolbarItemGroup(placement: .keyboard) {
-                Spacer()
-                Button("Fertig") { editingPlan = false }
-            }
-        }
         .sheet(isPresented: $showingHelp) { BlockadeHelpView() }
         .alert("Schritt bearbeiten", isPresented: $showingStepEditor) {
             TextField("Schritt", text: $editStepText)

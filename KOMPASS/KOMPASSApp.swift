@@ -26,6 +26,67 @@ extension View {
 }
 
 
+// Tappt man außerhalb eines aktiven Texteingabefelds, wird die Tastatur geschlossen.
+// UIKit erkennt die Berührung, ohne SwiftUI-Buttons oder Scrollgesten abzufangen.
+private struct KOMPASSKeyboardTapDismiss: UIViewRepresentable {
+    func makeUIView(context: Context) -> KeyboardTapHost {
+        let view = KeyboardTapHost()
+        return view
+    }
+
+    func updateUIView(_ uiView: KeyboardTapHost, context: Context) {}
+
+    final class KeyboardTapHost: UIView, UIGestureRecognizerDelegate {
+        private weak var installedWindow: UIWindow?
+        private var recognizer: UITapGestureRecognizer?
+
+        override func didMoveToWindow() {
+            super.didMoveToWindow()
+            guard installedWindow !== window else { return }
+            detach()
+            guard let window else { return }
+            let tap = UITapGestureRecognizer(target: self, action: #selector(tapped(_:)))
+            tap.cancelsTouchesInView = false
+            tap.delegate = self
+            window.addGestureRecognizer(tap)
+            installedWindow = window
+            recognizer = tap
+        }
+
+        private func detach() {
+            if let recognizer { installedWindow?.removeGestureRecognizer(recognizer) }
+            recognizer = nil
+            installedWindow = nil
+        }
+
+        deinit { detach() }
+
+        func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer,
+                               shouldReceive touch: UITouch) -> Bool {
+            var view: UIView? = touch.view
+            while let current = view {
+                if current is UITextField || current is UITextView || current is UISearchBar {
+                    return false
+                }
+                view = current.superview
+            }
+            return true
+        }
+
+        func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer,
+                               shouldRecognizeSimultaneouslyWith otherGestureRecognizer: UIGestureRecognizer) -> Bool {
+            true
+        }
+
+        @objc private func tapped(_ sender: UITapGestureRecognizer) {
+            guard sender.state == .ended else { return }
+            UIApplication.shared.sendAction(
+                #selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil
+            )
+        }
+    }
+}
+
 @main struct KOMPASSApp: App {
     @StateObject private var state = AppState()
     var body: some Scene {
@@ -53,6 +114,7 @@ struct RootView: View {
             NavigationStack { PreferencesView() }
                 .tabItem { Label("Mehr", systemImage: "slider.horizontal.3") }
         }
+        .background(KOMPASSKeyboardTapDismiss().frame(width: 0, height: 0))
     }
 }
 
