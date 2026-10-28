@@ -191,6 +191,7 @@ struct QuickThoughtSheet: View {
             }
             .onAppear { focused = true }
         }
+            .kompassKeyboardDone()
     }
 }
 
@@ -379,6 +380,7 @@ struct ThoughtEditorView: View {
             Text("Diese Aktion kann nicht rückgängig gemacht werden. Eine bereits erstellte Aufgabe bleibt bestehen.")
         }
         .onAppear { draft = store.entries.first(where: { $0.id == id }) }
+            .kompassKeyboardDone()
     }
 
     private func convertToTask() {

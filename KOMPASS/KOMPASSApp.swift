@@ -1,4 +1,30 @@
 import SwiftUI
+import UIKit
+
+// Gemeinsame Tastaturleiste: Return bleibt bei mehrzeiligen Feldern ein Zeilenumbruch.
+private struct KOMPASSKeyboardDoneModifier: ViewModifier {
+    func body(content: Content) -> some View {
+        content.toolbar {
+            ToolbarItemGroup(placement: .keyboard) {
+                Spacer()
+                Button("Fertig") {
+                    UIApplication.shared.sendAction(
+                        #selector(UIResponder.resignFirstResponder),
+                        to: nil, from: nil, for: nil
+                    )
+                }
+                .accessibilityLabel("Tastatur schließen")
+            }
+        }
+    }
+}
+
+extension View {
+    func kompassKeyboardDone() -> some View {
+        modifier(KOMPASSKeyboardDoneModifier())
+    }
+}
+
 
 @main struct KOMPASSApp: App {
     @StateObject private var state = AppState()
@@ -553,6 +579,7 @@ struct EditTaskSheet: View {
             }
             .onAppear(perform: load)
         }
+            .kompassKeyboardDone()
     }
 
     private func load() {
@@ -615,6 +642,7 @@ struct AddTaskSheet: View {
                 }
             }
         }.presentationDetents([.medium])
+            .kompassKeyboardDone()
     }
 }
 
@@ -677,6 +705,7 @@ struct WellbeingView: View {
         }.background(Color(uiColor: .systemGroupedBackground))
             .navigationTitle("Wohlbefinden")
             .alert("Gespeichert", isPresented: $showSaved) { Button("Okay", role: .cancel) {} }
+            .kompassKeyboardDone()
     }
 }
 
@@ -720,6 +749,7 @@ struct MedicationView: View {
             Section { Text("Einnahme und Dosierung ausschließlich nach ärztlicher Anweisung. Keine automatischen Empfehlungen zur Dosierung.").font(.footnote) }
         }.navigationTitle("Medikation")
             .alert("Mitteilungen nicht verfügbar", isPresented: $notificationsDenied) { Button("Okay", role: .cancel) {} } message: { Text("Prüfe die Mitteilungsberechtigung in den iOS-Einstellungen.") }
+            .kompassKeyboardDone()
     }
     private var reminderTime: Binding<Date> {
         Binding(get: {

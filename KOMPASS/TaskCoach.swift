@@ -215,6 +215,7 @@ struct TaskCoachView: View {
         } message: {
             Text("Der bestehende Fortschritt dieses Schritts bleibt erhalten.")
         }
+            .kompassKeyboardDone()
     }
 
     private func saveEditedStep() {

@@ -115,6 +115,7 @@ struct AppointmentEditSheet: View {
                 if let existing { title = existing.title; start = existing.start; notes = existing.notes }
             }
         }
+            .kompassKeyboardDone()
     }
 }
 
@@ -142,14 +143,25 @@ struct AppointmentDetailView: View {
                 Section("Aufgaben") {
                     ForEach(item.taskIDs, id: \.self) { taskID in
                         if let task = state.tasks.first(where: { $0.id == taskID }) {
-                            HStack {
-                                Button { state.completeTask(id: taskID) } label: {
-                                    Image(systemName: task.done ? "checkmark.circle.fill" : "circle")
-                                }.buttonStyle(.borderless)
-                                Text(task.title).strikethrough(task.done)
-                                Spacer()
-                                Button { unlinkTask(taskID) } label: { Image(systemName: "link.badge.minus") }
-                                    .buttonStyle(.borderless).accessibilityLabel("Verknüpfung entfernen")
+                            VStack(alignment: .leading, spacing: 8) {
+                                HStack {
+                                    Button { state.completeTask(id: taskID) } label: {
+                                        Image(systemName: task.done ? "checkmark.circle.fill" : "circle")
+                                    }
+                                    .buttonStyle(.borderless)
+                                    .accessibilityLabel(task.done ? "Aufgabe als offen markieren" : "Aufgabe abschließen")
+                                    Text(task.title).strikethrough(task.done)
+                                    Spacer(minLength: 8)
+                                }
+                                Button {
+                                    unlinkTask(taskID)
+                                } label: {
+                                    Label("Verknüpfung lösen", systemImage: "link.badge.minus")
+                                        .font(.subheadline)
+                                }
+                                .buttonStyle(.borderless)
+                                .foregroundStyle(.secondary)
+                                .accessibilityHint("Entfernt nur die Verbindung zu diesem Termin; die Aufgabe bleibt erhalten.")
                             }
                         } else {
                             Text("Aufgabe nicht mehr vorhanden").foregroundStyle(.secondary)
@@ -165,12 +177,19 @@ struct AppointmentDetailView: View {
                 Section("Gedanken & Arzt-Notizen") {
                     ForEach(item.thoughtIDs, id: \.self) { thoughtID in
                         if let thought = thoughts.entries.first(where: { $0.id == thoughtID }) {
-                            HStack {
+                            VStack(alignment: .leading, spacing: 8) {
                                 NavigationLink { ThoughtEditorView(id: thoughtID) } label: {
                                     Text(thought.text).lineLimit(2)
                                 }
-                                Button { unlinkThought(thoughtID) } label: { Image(systemName: "link.badge.minus") }
-                                    .buttonStyle(.borderless).accessibilityLabel("Verknüpfung entfernen")
+                                Button {
+                                    unlinkThought(thoughtID)
+                                } label: {
+                                    Label("Verknüpfung lösen", systemImage: "link.badge.minus")
+                                        .font(.subheadline)
+                                }
+                                .buttonStyle(.borderless)
+                                .foregroundStyle(.secondary)
+                                .accessibilityHint("Entfernt nur die Verbindung zu diesem Termin; der Gedanke bleibt erhalten.")
                             }
                         } else { Text("Gedanke nicht mehr vorhanden").foregroundStyle(.secondary) }
                     }
@@ -194,6 +213,7 @@ struct AppointmentDetailView: View {
             Button("Termin löschen", role: .destructive) { calendar.delete(id); dismiss() }
             Button("Abbrechen", role: .cancel) { }
         } message: { Text("Aufgaben und Gedanken bleiben erhalten.") }
+            .kompassKeyboardDone()
     }
     private var linkPickerTasks: some View {
         NavigationStack {

@@ -913,6 +913,7 @@ struct LocalCompanionView: View {
         .onDisappear {
             cancelRequest()
         }
+            .kompassKeyboardDone()
     }
 
     private var settingsSheet: some View {
@@ -1001,6 +1002,7 @@ struct LocalCompanionView: View {
                     .font(.footnote)
                 }
             }
+            .kompassKeyboardDone()
             .navigationTitle("\(provider.rawValue) einrichten")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
