@@ -27,7 +27,7 @@ struct TaskItem: Identifiable, Codable {
         !done && !routinePaused && (nextDueDate.map { $0 <= Date() } ?? true)
     }
 
-    enum CodingKeys: String, CodingKey { case id, title, done, created, firstStep, ifCue, steps, repeatEveryDays, nextDueDate, lastCompletedDate, completedCycles, routinePaused }
+    enum CodingKeys: String, CodingKey { case id, title, done, created, firstStep, ifCue, steps, repeatEveryDays, nextDueDate, lastCompletedDate, completedCycles, routinePaused, reminderAt }
     init(title: String) { self.title = title }
     init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
