@@ -621,6 +621,7 @@ struct EditTaskSheet: View {
     @State private var repeatDays = 0
     @State private var paused = false
     @State private var loaded = false
+    @State private var showPostponeSheet = false
     private let intervals = [0, 1, 2, 3, 7, 14, 28]
 
     var body: some View {
@@ -647,6 +648,26 @@ struct EditTaskSheet: View {
                     Text("Beim Ändern des Rhythmus bleibt ein bereits geplanter nächster Termin erhalten. Der neue Abstand gilt nach dem nächsten Abschluss.")
                         .font(.footnote).foregroundStyle(.secondary)
                 }
+                if repeatDays > 0 {
+                    Section("Nächste Fälligkeit") {
+                        if let item = state.tasks.first(where: { $0.id == taskID }),
+                           let nextDate = item.nextDueDate {
+                            LabeledContent("Geplant für", value: nextDate.formatted(date: .abbreviated, time: .omitted))
+                        } else {
+                            LabeledContent("Geplant für", value: "Heute / offen")
+                        }
+                        Button {
+                            showPostponeSheet = true
+                        } label: {
+                            Label("Routine auf anderen Tag verschieben", systemImage: "calendar.badge.clock")
+                        }
+                        .disabled(paused)
+                        Text(paused
+                             ? "Pausierte Routinen zuerst fortsetzen, um sie zu verschieben."
+                             : "Ändert nur den nächsten Fälligkeitstag. Der Wiederholungsrhythmus und die Erinnerungsuhrzeit bleiben erhalten.")
+                            .font(.footnote).foregroundStyle(.secondary)
+                    }
+                }
             }
             .navigationTitle("Aufgabe bearbeiten")
             .navigationBarTitleDisplayMode(.inline)
@@ -660,6 +681,9 @@ struct EditTaskSheet: View {
                 }
             }
             .onAppear(perform: load)
+            .sheet(isPresented: $showPostponeSheet) {
+                PostponeRoutineSheet(taskID: taskID)
+            }
         }
             .kompassKeyboardDone()
     }
