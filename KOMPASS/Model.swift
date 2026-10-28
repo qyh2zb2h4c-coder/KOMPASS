@@ -72,7 +72,7 @@ struct SettingsData: Codable {
     @Published var journal: [JournalEntry] = [] { didSet { save() } }
     @Published var settings: SettingsData = .init() { didSet { save() } }
 
-    struct Snapshot: Codable { var tasks: [TaskItem]; var journal: [JournalEntry]; var settings: SettingsData; var thoughts: [CapturedThought]?; var appointments: [AppointmentRecord]? }
+    struct Snapshot: Codable { var tasks: [TaskItem]; var journal: [JournalEntry]; var settings: SettingsData; var thoughts: [CapturedThought]?; var appointments: [AppointmentRecord]?; var calendarEntries: [KAppointment]? }
     private let key = "kompass.v1.localdata"
     init() {
         if let data = UserDefaults.standard.data(forKey: key), let value = try? JSONDecoder().decode(Snapshot.self, from: data) {
@@ -130,7 +130,7 @@ struct SettingsData: Codable {
     }
 
     func exportBackup() throws -> Data {
-        try JSONEncoder().encode(Snapshot(tasks: tasks, journal: journal, settings: settings, thoughts: ThoughtsStore.shared.entries, appointments: AppointmentHistory.shared.records))
+        try JSONEncoder().encode(Snapshot(tasks: tasks, journal: journal, settings: settings, thoughts: ThoughtsStore.shared.entries, appointments: AppointmentHistory.shared.records, calendarEntries: CalendarStore.shared.entries))
     }
     func importBackup(_ data: Data) throws {
         let snapshot = try JSONDecoder().decode(Snapshot.self, from: data)
@@ -139,6 +139,7 @@ struct SettingsData: Codable {
         settings = snapshot.settings
         if let thoughts = snapshot.thoughts { ThoughtsStore.shared.restore(thoughts) }
         if let appointments = snapshot.appointments { AppointmentHistory.shared.restore(appointments) }
+        if let calendarEntries = snapshot.calendarEntries { CalendarStore.shared.restore(calendarEntries) }
         save()
     }
     func save() {

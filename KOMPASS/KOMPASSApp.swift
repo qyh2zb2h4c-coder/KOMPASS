@@ -16,6 +16,8 @@ struct RootView: View {
         TabView {
             NavigationStack { TodayView() }
                 .tabItem { Label("Heute", systemImage: "sun.max.fill") }
+            NavigationStack { CalendarView() }
+                .tabItem { Label("Termine", systemImage: "calendar") }
             NavigationStack { TasksView() }
                 .tabItem { Label("Aufgaben", systemImage: "checklist") }
             NavigationStack { WellbeingView() }

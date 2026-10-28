@@ -57,6 +57,11 @@ struct CapturedThought: Identifiable, Codable {
         persist()
     }
 
+    func updateOrInsert(_ entry: CapturedThought) {
+        if entries.contains(where: { $0.id == entry.id }) { update(entry) }
+        else { entries.insert(entry, at: 0); persist() }
+    }
+
     func update(_ entry: CapturedThought) {
         guard let idx = entries.firstIndex(where: { $0.id == entry.id }) else { return }
         var amended = entry
