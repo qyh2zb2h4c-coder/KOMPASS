@@ -108,6 +108,9 @@ struct SettingsData: Codable {
         } else {
             let wasDone = tasks[index].done
             tasks[index].done.toggle()
+            // Uses the pre-existing optional field; old backups remain readable.
+            // Only actual completions count towards the new 'Heute geschafft' badge.
+            tasks[index].lastCompletedDate = wasDone ? nil : Date()
             // Undo is not a new completion and should never trigger fireworks.
             guard !wasDone else { return }
         }
