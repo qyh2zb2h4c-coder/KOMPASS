@@ -22,6 +22,6 @@ targets:
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: de.kompass.privat.app
-        CURRENT_PROJECT_VERSION: 168
+        CURRENT_PROJECT_VERSION: 169
         MARKETING_VERSION: 1.6.4
         INFOPLIST_KEY_NSUserNotificationsUsageDescription: 'KOMPASS erinnert dich an Medikamente und wichtige Aufgaben.'
