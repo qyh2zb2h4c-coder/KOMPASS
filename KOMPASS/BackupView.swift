@@ -31,6 +31,7 @@ struct BackupView: View {
             }
         }
         .navigationTitle("Datensicherung")
+        .kompassCanvas()
         .fileExporter(isPresented: $exporting, document: backup, contentType: .json, defaultFilename: "KOMPASS-Backup") { result in
             if case .failure(let error) = result { message = error.localizedDescription }
         }

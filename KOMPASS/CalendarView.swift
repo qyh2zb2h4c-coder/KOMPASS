@@ -103,6 +103,7 @@ struct CalendarView: View {
             }
         }
         .navigationTitle("Termine")
+        .kompassCanvas()
         .sheet(isPresented: $adding) { AppointmentEditSheet(existing: nil) }
         .sheet(isPresented: $importingApple) { AppleCalendarImportView() }
     }
@@ -300,6 +301,7 @@ struct AppointmentDetailView: View {
                 Button(task.title) { mutate { $0.taskIDs.append(task.id) }; showTaskPicker = false }
             }
             .navigationTitle("Aufgabe verknüpfen")
+        .kompassCanvas()
             .toolbar { Button("Fertig") { showTaskPicker = false } }
         }
     }
@@ -316,6 +318,7 @@ struct AppointmentDetailView: View {
                 }
             }
             .navigationTitle("Gedanken verknüpfen")
+        .kompassCanvas()
             .toolbar { Button("Fertig") { showThoughtPicker = false } }
         }
     }

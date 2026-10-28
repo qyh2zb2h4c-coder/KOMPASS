@@ -147,6 +147,7 @@ struct TaskReminderSheet: View {
                     .font(.footnote).foregroundStyle(.secondary)
             }
             .navigationTitle("Aufgaben-Erinnerung")
+        .kompassCanvas()
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("Abbrechen") { dismiss() } }
                 ToolbarItem(placement: .confirmationAction) {

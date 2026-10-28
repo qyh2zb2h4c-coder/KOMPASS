@@ -24,7 +24,7 @@ targets:
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: de.kompass.privat.app
-        CURRENT_PROJECT_VERSION: 174
-        MARKETING_VERSION: 1.7.0
+        CURRENT_PROJECT_VERSION: 184
+        MARKETING_VERSION: 1.7.4
         INFOPLIST_KEY_NSCalendarsFullAccessUsageDescription: 'KOMPASS zeigt Apple-Kalendertermine nur zur manuellen Auswahl an. Die Originaltermine bleiben unverändert.'
         INFOPLIST_KEY_NSUserNotificationsUsageDescription: 'KOMPASS erinnert dich an Medikamente und wichtige Aufgaben.'

@@ -93,49 +93,34 @@ struct KOMPASSHero: View {
 
 struct KOMPASSThemeGallery: View {
     @EnvironmentObject private var state: AppState
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var iconError: String?
+    private var world: KWorld { KWorld(state.settings.theme) }
 
     var body: some View {
-        ScrollView {
-            LazyVStack(spacing: 16) {
-                VStack(alignment: .leading, spacing: 7) {
-                    Text("Ein KOMPASS.\nSieben Welten.")
-                        .font(.system(size: 34, weight: .bold, design: .rounded))
-                    Text("Wähle, womit du dich wohlfühlst. Die Bedienung bleibt vertraut.")
-                        .foregroundStyle(.secondary)
-                }.frame(maxWidth: .infinity, alignment: .leading)
-                ForEach(KOMPASSTheme.all) { theme in
-                    Button {
-                        withAnimation(.easeInOut(duration: 0.25)) { state.settings.theme = theme.id }
-                        updateHomeScreenIcon(for: theme)
-                    } label: {
-                        HStack(spacing: 16) {
-                            ZStack {
-                                RoundedRectangle(cornerRadius: 20)
-                                    .fill(LinearGradient(colors: [theme.accent, theme.secondary], startPoint: .topLeading, endPoint: .bottomTrailing))
-                                Image(systemName: theme.symbol)
-                                    .font(.system(size: 30)).foregroundStyle(.white)
-                            }
-                            .frame(width: 78, height: 78)
-                            VStack(alignment: .leading, spacing: 5) {
-                                Text(theme.title).font(.headline)
-                                Text(theme.subtitle).font(.caption).foregroundStyle(.secondary)
-                            }
-                            Spacer(minLength: 3)
-                            Image(systemName: KOMPASSTheme.named(state.settings.theme).id == theme.id ? "checkmark.circle.fill" : "circle")
-                                .foregroundStyle(KOMPASSTheme.named(state.settings.theme).id == theme.id ? theme.accent : Color.secondary)
-                                .font(.title2)
-                        }
-                        .padding(13)
-                        .background(Color(uiColor: .secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 24))
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityLabel("Theme \(theme.title) auswählen")
+        ScrollView(showsIndicators: false) {
+            VStack(alignment: .leading, spacing: 19) {
+                KWorldHeader(kicker: "KOMPASS DESIGN STUDIO", title: "Sieben Welten.", subtitle: "Du entscheidest jeden Tag neu, wie dein KOMPASS aussieht. Das App-Icon zieht mit.", icon: "paintpalette.fill", world: world)
+                KGlassCard(world: world) {
+                    Label("Dein aktueller Look", systemImage: "checkmark.seal.fill")
+                        .font(.caption.weight(.bold)).foregroundStyle(world.accent)
+                    Text(world.theme.title)
+                        .font(.system(size: 28, weight: .bold, design: .rounded))
+                        .foregroundStyle(world.ink)
+                    Text("Wähle unten eine andere Welt. Die Änderung ist sofort sichtbar und bleibt gespeichert.")
+                        .font(.subheadline).foregroundStyle(world.muted)
                 }
-            }.padding()
+                ForEach(KOMPASSTheme.all) { theme in
+                    themeOption(theme)
+                }
+                Text("Der Wechsel des Home-Bildschirm-Icons wird von iOS gesteuert. Dabei kann eine Systembestätigung erscheinen. Bei nicht unterstützten Installationen bleibt deine neue App-Farbwelt trotzdem aktiv.")
+                    .font(.caption).foregroundStyle(world.muted)
+                    .padding(.horizontal, 2).padding(.bottom, 19)
+            }.padding(.horizontal, 19).padding(.top, 12)
         }
-        .background(Color(uiColor: .systemGroupedBackground))
+        .background(KWorldBackground(world: world))
         .navigationTitle("Theme-Studio")
+        .navigationBarTitleDisplayMode(.inline)
         .alert("App-Icon konnte nicht geändert werden", isPresented: Binding(
             get: { iconError != nil },
             set: { if !$0 { iconError = nil } }
@@ -146,17 +131,62 @@ struct KOMPASSThemeGallery: View {
         }
     }
 
+    private func themeOption(_ theme: KOMPASSTheme) -> some View {
+        let active = world.theme.id == theme.id
+        let preview = KWorld(theme.id)
+        return Button {
+            if !reduceMotion {
+                withAnimation(.easeInOut(duration: 0.32)) { state.settings.theme = theme.id }
+            } else { state.settings.theme = theme.id }
+            UISelectionFeedbackGenerator().selectionChanged()
+            updateHomeScreenIcon(for: theme)
+        } label: {
+            VStack(alignment: .leading, spacing: 0) {
+                ZStack(alignment: .bottomLeading) {
+                    Image(preview.artName)
+                        .resizable().scaledToFill().frame(height: 152).clipped()
+                        .overlay(LinearGradient(colors: [.black.opacity(0.09), .black.opacity(0.74)], startPoint: .top, endPoint: .bottom))
+                    HStack(alignment: .bottom, spacing: 12) {
+                        VStack(alignment: .leading, spacing: 6) {
+                            Text(theme.title).font(.system(size: 27, weight: .bold, design: .rounded))
+                            Text(theme.subtitle).font(.caption).lineLimit(2)
+                        }
+                        Spacer()
+                        Image(systemName: active ? "checkmark.circle.fill" : "circle.dotted")
+                            .font(.system(size: 27))
+                            .accessibilityHidden(true)
+                    }
+                    .foregroundStyle(.white).padding(17)
+                }
+                HStack(spacing: 9) {
+                    Circle().fill(theme.accent).frame(width: 13, height: 13)
+                    Circle().fill(theme.secondary).frame(width: 13, height: 13)
+                    Text(active ? "Aktiv · Icon ausgewählt" : "Dieses Theme verwenden")
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(world.ink)
+                    Spacer()
+                    Image(systemName: "app.fill").foregroundStyle(theme.accent)
+                }
+                .padding(.horizontal, 17).padding(.vertical, 14)
+                .background(world.strongSurface)
+            }
+            .clipShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
+            .overlay(RoundedRectangle(cornerRadius: 24).strokeBorder(active ? theme.accent : world.ink.opacity(0.07), lineWidth: active ? 2.5 : 1))
+            .shadow(color: .black.opacity(world.dark ? 0.14 : 0.05), radius: 11, y: 7)
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("Theme \(theme.title) auswählen\(active ? ", aktuell aktiv" : "")")
+    }
+
     private func updateHomeScreenIcon(for theme: KOMPASSTheme) {
         guard UIApplication.shared.supportsAlternateIcons else {
-            iconError = "Diese iOS-Installation unterstützt alternative App-Icons nicht. Dein Theme wurde trotzdem gewechselt."
+            iconError = "Diese Installation unterstützt alternative App-Icons nicht. Das Theme wurde trotzdem gewechselt."
             return
         }
-        let name: String? = theme.id == "Aurora" ? nil : "AppIcon\(theme.id)"
-        guard UIApplication.shared.alternateIconName != name else { return }
-        UIApplication.shared.setAlternateIconName(name) { error in
-            if let error {
-                DispatchQueue.main.async { iconError = error.localizedDescription }
-            }
+        let iconName: String? = theme.id == "Aurora" ? nil : "AppIcon\(theme.id)"
+        guard UIApplication.shared.alternateIconName != iconName else { return }
+        UIApplication.shared.setAlternateIconName(iconName) { error in
+            if let error { DispatchQueue.main.async { iconError = error.localizedDescription } }
         }
     }
 }

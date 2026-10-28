@@ -177,6 +177,7 @@ struct QuickThoughtSheet: View {
                 }
             }
             .navigationTitle("Gedanke festhalten")
+        .kompassCanvas()
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("Abbrechen") { dismiss() } }
@@ -261,6 +262,7 @@ struct ThoughtsView: View {
             }
         }
         .navigationTitle("Gedankenfänger")
+        .kompassCanvas()
         .toolbar { Button { quickEntry = true } label: { Image(systemName: "square.and.pencil") } }
         .sheet(isPresented: $quickEntry) { QuickThoughtSheet() }
         .sheet(isPresented: $showAppointmentMode) { AppointmentModeView() }
@@ -364,6 +366,7 @@ struct ThoughtEditorView: View {
             }
         }
         .navigationTitle("Notiz bearbeiten")
+        .kompassCanvas()
         .confirmationDialog("Gedanken als Aufgabe übernehmen?", isPresented: $showConvertConfirmation) {
             Button("Aufgabe erstellen") { convertToTask() }
             Button("Abbrechen", role: .cancel) { }
@@ -477,6 +480,7 @@ struct AppointmentModeView: View {
                 }
             }
             .navigationTitle("Mein Arzttermin")
+        .kompassCanvas()
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Schließen") { dismiss() } } }
             .confirmationDialog("Termin abschließen?", isPresented: $confirmFinish, titleVisibility: .visible) {
@@ -500,6 +504,7 @@ struct AppointmentModeView: View {
                         }
                     }
                     .navigationTitle("Vergangene Termine")
+        .kompassCanvas()
                     .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Fertig") { showHistory = false } } }
                 }
             }

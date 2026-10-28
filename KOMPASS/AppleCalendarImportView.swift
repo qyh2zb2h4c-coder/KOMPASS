@@ -120,6 +120,7 @@ struct AppleCalendarImportView: View {
                 }
             }
             .navigationTitle("Apple-Kalender")
+        .kompassCanvas()
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("Schließen") { dismiss() } }
                 ToolbarItem(placement: .confirmationAction) {

@@ -26,6 +26,7 @@ struct TaskCoachView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 16) {
+                KWorldHeader(kicker: "DEIN FOKUS", title: "Ein Schritt reicht.", subtitle: "Zerlegen, starten und ohne Druck weitermachen.", icon: "scope", world: KWorld(state.settings.theme))
                 if let task {
                     Panel {
                         Label("Dein Vorhaben", systemImage: "flag.checkered").font(.headline)
@@ -199,6 +200,7 @@ struct TaskCoachView: View {
         }
         .background(Color(uiColor: .systemGroupedBackground))
         .navigationTitle("Aufgaben-Coach")
+        .kompassCanvas()
         .navigationBarTitleDisplayMode(.inline)
         .onAppear { loadPlan() }
         .sheet(isPresented: $showingHelp) { BlockadeHelpView() }
@@ -332,6 +334,7 @@ struct BlockadeHelpView: View {
                 }
             }
             .navigationTitle("Wieder ins Tun kommen")
+        .kompassCanvas()
             .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Fertig") { dismiss() } } }
         }
     }

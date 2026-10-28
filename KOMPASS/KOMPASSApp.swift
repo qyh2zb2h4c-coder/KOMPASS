@@ -28,7 +28,7 @@ extension View {
 
 // Tappt man außerhalb eines aktiven Texteingabefelds, wird die Tastatur geschlossen.
 // UIKit erkennt die Berührung, ohne SwiftUI-Buttons oder Scrollgesten abzufangen.
-private struct KOMPASSKeyboardTapDismiss: UIViewRepresentable {
+struct KOMPASSKeyboardTapDismiss: UIViewRepresentable {
     func makeUIView(context: Context) -> KeyboardTapHost {
         let view = KeyboardTapHost()
         return view
@@ -99,38 +99,19 @@ private struct KOMPASSKeyboardTapDismiss: UIViewRepresentable {
 }
 
 struct RootView: View {
-    @EnvironmentObject private var state: AppState
-    var body: some View {
-        TabView {
-            NavigationStack { TodayView() }
-                .tabItem { Label("Heute", systemImage: "sun.max.fill") }
-            NavigationStack { CalendarView() }
-                .tabItem { Label("Termine", systemImage: "calendar") }
-            NavigationStack { TasksView() }
-                .tabItem { Label("Aufgaben", systemImage: "checklist") }
-            NavigationStack { WellbeingView() }
-                .tabItem { Label("Wohlbefinden", systemImage: "heart.text.square") }
-            NavigationStack { MedicationView() }
-                .tabItem { Label("Medikation", systemImage: "pills.fill") }
-            NavigationStack { PreferencesView() }
-                .tabItem { Label("Mehr", systemImage: "slider.horizontal.3") }
-        }
-        .background(KOMPASSKeyboardTapDismiss().frame(width: 0, height: 0))
-        .task {
-            await KOMPASSReminders.syncAllAppointments(CalendarStore.shared.entries)
-            await KOMPASSReminders.syncAllTasks(state.tasks)
-        }
-    }
+    var body: some View { KExperienceRoot() }
 }
 
 struct Panel<Content: View>: View {
+    @EnvironmentObject private var state: AppState
     @ViewBuilder let content: Content
     var body: some View {
+        let world = KWorld(state.settings.theme)
         VStack(alignment: .leading, spacing: 12) { content }
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(19)
-            .background(Color(uiColor: .secondarySystemGroupedBackground).opacity(0.96), in: RoundedRectangle(cornerRadius: 24))
-            .overlay(RoundedRectangle(cornerRadius: 24).strokeBorder(Color.primary.opacity(0.055), lineWidth: 1))
+            .background(world.surface, in: RoundedRectangle(cornerRadius: 24))
+            .overlay(RoundedRectangle(cornerRadius: 24).strokeBorder(world.ink.opacity(0.07), lineWidth: 1))
     }
 }
 
@@ -384,8 +365,9 @@ struct TodayView: View {
             }
             .padding()
         }
-        .background(Color(uiColor: .systemGroupedBackground))
+        .background(Color.clear)
         .navigationTitle("Heute")
+        .kompassCanvas()
         .toolbar {
             Button { showAddTask = true } label: { Image(systemName: "plus") }
                 .accessibilityLabel("Aufgabe hinzufügen")
@@ -432,6 +414,7 @@ struct TodayView: View {
                 }
             }
             .navigationTitle("Fokus auswählen")
+        .kompassCanvas()
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) {
@@ -555,6 +538,7 @@ struct TasksView: View {
             } header: { Text("Deine Schritte") } footer: { Text("Tippe auf den Kreis zum Abhaken oder öffne den Aufgaben-Coach. Wische zum Löschen.") }
         }
         .navigationTitle("Aufgaben")
+        .kompassCanvas()
         .toolbar { Button { adding = true } label: { Image(systemName: "plus") } }
         .sheet(isPresented: $adding) { AddTaskSheet() }
         .sheet(isPresented: $showingReminder) {
@@ -602,6 +586,7 @@ struct PostponeRoutineSheet: View {
                 }
             }
             .navigationTitle("Routine verschieben")
+        .kompassCanvas()
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
@@ -679,6 +664,7 @@ struct EditTaskSheet: View {
                 }
             }
             .navigationTitle("Aufgabe bearbeiten")
+        .kompassCanvas()
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
@@ -744,6 +730,7 @@ struct AddTaskSheet: View {
                     .font(.footnote).foregroundStyle(.secondary)
             }
             .navigationTitle("Neue Aufgabe")
+        .kompassCanvas()
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("Abbrechen") { dismiss() } }
                 ToolbarItem(placement: .confirmationAction) {
@@ -771,6 +758,7 @@ struct WellbeingView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 17) {
+                KWorldHeader(kicker: "WIE GEHT ES DIR?", title: "Raum für dich.", subtitle: "Hier zählt dein Gefühl. Nicht deine Leistung.", icon: "heart.text.square", world: KWorld(state.settings.theme))
                 Panel {
                     Text("Wie geht es dir gerade?").font(.title3.bold())
                     HStack(spacing: 4) {
@@ -817,8 +805,9 @@ struct WellbeingView: View {
                     }
                 }
             }.padding()
-        }.background(Color(uiColor: .systemGroupedBackground))
+        }.background(Color.clear)
             .navigationTitle("Wohlbefinden")
+        .kompassCanvas()
             .alert("Gespeichert", isPresented: $showSaved) { Button("Okay", role: .cancel) {} }
             .kompassKeyboardDone()
     }
@@ -863,6 +852,7 @@ struct MedicationView: View {
             }
             Section { Text("Einnahme und Dosierung ausschließlich nach ärztlicher Anweisung. Keine automatischen Empfehlungen zur Dosierung.").font(.footnote) }
         }.navigationTitle("Medikation")
+        .kompassCanvas()
             .alert("Mitteilungen nicht verfügbar", isPresented: $notificationsDenied) { Button("Okay", role: .cancel) {} } message: { Text("Prüfe die Mitteilungsberechtigung in den iOS-Einstellungen.") }
             .kompassKeyboardDone()
     }
@@ -901,6 +891,7 @@ struct PreferencesView: View {
                 Text("Ein freundlicher Tagesbegleiter, keine medizinische Diagnose- oder Therapie-App.")
             }
         }.navigationTitle("Einstellungen")
+        .kompassCanvas()
     }
     private var exportText: String {
         state.journal.map { "\($0.date.formatted(date: .numeric, time: .shortened)) · Stimmung \($0.mood)/5\n\($0.title)\n\($0.body)" }.joined(separator: "\n\n---\n\n")
