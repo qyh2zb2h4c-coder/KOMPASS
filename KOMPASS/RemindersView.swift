@@ -6,12 +6,17 @@ import UserNotifications
 enum KOMPASSReminders {
     static func appointmentID(_ id: UUID) -> String { "kompass.appointment.\(id.uuidString)" }
     static func taskID(_ id: UUID) -> String { "kompass.task.\(id.uuidString)" }
+    static func routineID(_ id: UUID) -> String { "kompass.routine.\(id.uuidString)" }
 
     static func cancelAppointment(_ id: UUID) {
         UNUserNotificationCenter.current().removePendingNotificationRequests(withIdentifiers: [appointmentID(id)])
     }
     static func cancelTask(_ id: UUID) {
         UNUserNotificationCenter.current().removePendingNotificationRequests(withIdentifiers: [taskID(id)])
+    }
+
+    static func permissionStatus() async -> UNAuthorizationStatus {
+        await UNUserNotificationCenter.current().notificationSettings().authorizationStatus
     }
 
     private static func authorized() async -> Bool {
@@ -37,16 +42,41 @@ enum KOMPASSReminders {
     }
 
     static func syncTask(_ item: TaskItem) async {
-        let identifier = taskID(item.id)
         cancelTask(item.id)
-        guard !item.done, item.repeatEveryDays == nil,
-              let when = item.reminderAt, when > Date(), await authorized() else { return }
+        UNUserNotificationCenter.current().removePendingNotificationRequests(withIdentifiers: [routineID(item.id)])
+
+        if let days = item.repeatEveryDays, days > 0 {
+            guard !item.done, !item.routinePaused,
+                  let hour = item.routineReminderHour, (0...23).contains(hour),
+                  let minute = item.routineReminderMinute, (0...59).contains(minute),
+                  await authorized() else { return }
+            let calendar = Calendar.current
+            let today = calendar.startOfDay(for: Date())
+            var day = calendar.startOfDay(for: item.nextDueDate ?? today)
+            // Bei überfälligen Routinen einmal heute erinnern, sofern die Uhrzeit noch bevorsteht.
+            if day < today { day = today }
+            guard var when = calendar.date(bySettingHour: hour, minute: minute, second: 0, of: day) else { return }
+            if when <= Date() {
+                guard let nextDay = calendar.date(byAdding: .day, value: days, to: day),
+                      let nextTime = calendar.date(bySettingHour: hour, minute: minute, second: 0, of: nextDay) else { return }
+                when = nextTime
+            }
+            let content = UNMutableNotificationContent()
+            content.title = "KOMPASS · Routine"
+            content.body = "Deine Routine steht an. Öffne KOMPASS, wenn es für dich passt."
+            content.sound = .default
+            let comps = calendar.dateComponents([.year, .month, .day, .hour, .minute], from: when)
+            let trigger = UNCalendarNotificationTrigger(dateMatching: comps, repeats: false)
+            try? await UNUserNotificationCenter.current().add(UNNotificationRequest(identifier: routineID(item.id), content: content, trigger: trigger))
+            return
+        }
+        guard !item.done, let when = item.reminderAt, when > Date(), await authorized() else { return }
         let content = UNMutableNotificationContent()
         content.title = "KOMPASS · Erinnerung"
         content.body = "Eine Aufgabe wartet auf dich. Schau in KOMPASS, wenn du bereit bist."
         content.sound = .default
         let trigger = UNCalendarNotificationTrigger(dateMatching: Calendar.current.dateComponents([.year,.month,.day,.hour,.minute], from: when), repeats: false)
-        try? await UNUserNotificationCenter.current().add(UNNotificationRequest(identifier: identifier, content: content, trigger: trigger))
+        try? await UNUserNotificationCenter.current().add(UNNotificationRequest(identifier: taskID(item.id), content: content, trigger: trigger))
     }
 
     static func syncAllAppointments(_ items: [KAppointment]) async {
@@ -59,9 +89,9 @@ enum KOMPASSReminders {
     static func syncAllTasks(_ items: [TaskItem]) async {
         let center = UNUserNotificationCenter.current()
         let pending = await center.pendingNotificationRequests()
-        let old = pending.map(\.identifier).filter { $0.hasPrefix("kompass.task.") }
+        let old = pending.map(\.identifier).filter { $0.hasPrefix("kompass.task.") || $0.hasPrefix("kompass.routine.") }
         center.removePendingNotificationRequests(withIdentifiers: old)
-        for item in items where item.reminderAt != nil { await syncTask(item) }
+        for item in items where item.reminderAt != nil || item.routineReminderHour != nil { await syncTask(item) }
     }
 }
 
@@ -71,16 +101,35 @@ struct TaskReminderSheet: View {
     let taskID: UUID
     @State private var enabled = false
     @State private var selected = Date().addingTimeInterval(3600)
+    @State private var routineTime = Calendar.current.date(bySettingHour: 18, minute: 0, second: 0, of: Date()) ?? Date()
+    @State private var isRoutine = false
+    @State private var permissionMessage = ""
 
     var body: some View {
         NavigationStack {
             Form {
-                Toggle("An diese Aufgabe erinnern", isOn: $enabled)
+                Toggle(isRoutine ? "An diese Routine erinnern" : "An diese Aufgabe erinnern", isOn: $enabled)
                 if enabled {
-                    DatePicker("Zeitpunkt", selection: $selected, in: Date()..., displayedComponents: [.date, .hourAndMinute])
-                    Text("Die Benachrichtigung erscheint einmalig. Wiederkehrende Routinen werden hier noch nicht eingeplant.")
-                        .font(.footnote).foregroundStyle(.secondary)
+                    if isRoutine {
+                        DatePicker("Uhrzeit", selection: $routineTime, displayedComponents: .hourAndMinute)
+                        Text("KOMPASS plant die nächste fällige Routine ein. Beim Abschließen, Verschieben, Überspringen oder Öffnen der App wird sie aktualisiert.")
+                            .font(.footnote).foregroundStyle(.secondary)
+                    } else {
+                        DatePicker("Zeitpunkt", selection: $selected, in: Date()..., displayedComponents: [.date, .hourAndMinute])
+                    }
                 }
+                Button("Mitteilungsberechtigung prüfen") {
+                    Task {
+                        let status = await KOMPASSReminders.permissionStatus()
+                        switch status {
+                        case .authorized, .provisional, .ephemeral: permissionMessage = "Benachrichtigungen sind erlaubt."
+                        case .denied: permissionMessage = "Benachrichtigungen sind ausgeschaltet. Aktiviere sie unter iPhone-Einstellungen → Mitteilungen → KOMPASS."
+                        case .notDetermined: permissionMessage = "iOS fragt beim ersten Einrichten einer Erinnerung nach Erlaubnis."
+                        @unknown default: permissionMessage = "Der Berechtigungsstatus ist unbekannt."
+                        }
+                    }
+                }
+                if !permissionMessage.isEmpty { Text(permissionMessage).font(.footnote).foregroundStyle(.secondary) }
                 Text("Erinnerungen sind freiwillig und bleiben auf deinem iPhone. Aktiviere Mitteilungen für KOMPASS in den iOS-Einstellungen.")
                     .font(.footnote).foregroundStyle(.secondary)
             }
@@ -90,14 +139,26 @@ struct TaskReminderSheet: View {
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Speichern") {
                         guard let index = state.tasks.firstIndex(where: { $0.id == taskID }) else { return }
-                        state.tasks[index].reminderAt = enabled ? selected : nil
+                        if isRoutine {
+                            let parts = Calendar.current.dateComponents([.hour, .minute], from: routineTime)
+                            state.tasks[index].routineReminderHour = enabled ? parts.hour : nil
+                            state.tasks[index].routineReminderMinute = enabled ? parts.minute : nil
+                        } else {
+                            state.tasks[index].reminderAt = enabled ? selected : nil
+                        }
                         dismiss()
                     }
                 }
             }
             .onAppear {
-                if let task = state.tasks.first(where: { $0.id == taskID }), let date = task.reminderAt {
-                    enabled = true; selected = max(date, Date().addingTimeInterval(60))
+                if let task = state.tasks.first(where: { $0.id == taskID }) {
+                    isRoutine = (task.repeatEveryDays ?? 0) > 0
+                    if isRoutine, let hour = task.routineReminderHour {
+                        enabled = true
+                        routineTime = Calendar.current.date(bySettingHour: hour, minute: task.routineReminderMinute ?? 0, second: 0, of: Date()) ?? Date()
+                    } else if let date = task.reminderAt {
+                        enabled = true; selected = max(date, Date().addingTimeInterval(60))
+                    }
                 }
             }
         }

@@ -508,12 +508,12 @@ struct TasksView: View {
                         .buttonStyle(.bordered)
                         .controlSize(.small)
                         .accessibilityLabel("Aufgabe oder Routine bearbeiten")
-                        if task.repeatEveryDays == nil {
+                        if true {
                             Button {
                                 reminderTaskID = task.id
                                 showingReminder = true
                             } label: {
-                                Label(task.reminderAt == nil ? "Erinnerung einstellen" : "Erinnerung ändern", systemImage: "bell")
+                                Label((task.repeatEveryDays != nil ? task.routineReminderHour != nil : task.reminderAt != nil) ? "Erinnerung ändern" : "Erinnerung einstellen", systemImage: "bell")
                                     .font(.subheadline)
                             }
                             .buttonStyle(.bordered)
