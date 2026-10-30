@@ -74,9 +74,11 @@ struct SettingsData: Codable {
 }
 
 @MainActor final class AppState: ObservableObject {
-    @Published var tasks: [TaskItem] = [] { didSet { save(); syncTaskReminders() } }
-    @Published var journal: [JournalEntry] = [] { didSet { save() } }
-    @Published var settings: SettingsData = .init() { didSet { save() } }
+    // Während eines Imports keine Zwischensnapshots sichern und keine Zwischenstände erinnern.
+    private var isRestoringBackup = false
+    @Published var tasks: [TaskItem] = [] { didSet { if !isRestoringBackup { save(); syncTaskReminders() } } }
+    @Published var journal: [JournalEntry] = [] { didSet { if !isRestoringBackup { save() } } }
+    @Published var settings: SettingsData = .init() { didSet { if !isRestoringBackup { save() } } }
 
     struct Snapshot: Codable { var tasks: [TaskItem]; var journal: [JournalEntry]; var settings: SettingsData; var thoughts: [CapturedThought]?; var appointments: [AppointmentRecord]?; var calendarEntries: [KAppointment]? }
     private let key = "kompass.v1.localdata"
@@ -146,18 +148,205 @@ struct SettingsData: Codable {
         return true
     }
 
+    // Die A1-Sicherung umfasst bewusst nur das bisherige JSON-Backupformat.
+    // KI-Chats, weitere AppStorage-Einstellungen und Schlüsselbunddaten sind NICHT enthalten.
+    struct BackupPreview {
+        let tasksBefore: Int
+        let tasksAfter: Int
+        let journalBefore: Int
+        let journalAfter: Int
+        let thoughtsBefore: Int
+        let thoughtsAfter: Int?
+        let historyBefore: Int
+        let historyAfter: Int?
+        let calendarBefore: Int
+        let calendarAfter: Int?
+        let warnings: [String]
+    }
+
+    enum BackupImportError: LocalizedError {
+        case emptyFile
+        case fileTooLarge
+        case missingRequiredField(String)
+        case invalidData(String)
+        case noSafetyCopy
+
+        var errorDescription: String? {
+            switch self {
+            case .emptyFile: return "Die ausgewählte Datei ist leer. Es wurde nichts verändert."
+            case .fileTooLarge: return "Die Sicherungsdatei ist größer als 25 MB. Es wurde nichts verändert."
+            case .missingRequiredField(let field):
+                return "Der notwendige Bereich ‚\(field)‘ fehlt. Es wurde nichts verändert."
+            case .invalidData(let detail): return "Backup nicht plausibel: \(detail). Es wurde nichts verändert."
+            case .noSafetyCopy: return "Es ist noch keine interne Rückfallkopie vorhanden."
+            }
+        }
+    }
+
     func exportBackup() throws -> Data {
         try JSONEncoder().encode(Snapshot(tasks: tasks, journal: journal, settings: settings, thoughts: ThoughtsStore.shared.entries, appointments: AppointmentHistory.shared.records, calendarEntries: CalendarStore.shared.entries))
     }
+
+    // Alle Kontrollen laufen vor der ersten Änderung am laufenden Datenbestand.
+    private func validatedSnapshot(_ data: Data) throws -> Snapshot {
+        guard !data.isEmpty else { throw BackupImportError.emptyFile }
+        guard data.count <= 25 * 1024 * 1024 else { throw BackupImportError.fileTooLarge }
+        let json = try JSONSerialization.jsonObject(with: data)
+        guard let root = json as? [String: Any] else {
+            throw BackupImportError.invalidData("Die Datei enthält kein JSON-Objekt")
+        }
+        for field in ["tasks", "journal", "settings"] where root[field] == nil || root[field] is NSNull {
+            throw BackupImportError.missingRequiredField(field)
+        }
+        let value = try JSONDecoder().decode(Snapshot.self, from: data)
+        func unique<T: Identifiable>(_ entries: [T], name: String) throws where T.ID == UUID {
+            guard Set(entries.map(\.id)).count == entries.count else {
+                throw BackupImportError.invalidData("Doppelte Kennungen in ‚\(name)‘")
+            }
+        }
+        try unique(value.tasks, name: "Aufgaben")
+        try unique(value.journal, name: "Journal")
+        if let entries = value.thoughts { try unique(entries, name: "Gedanken") }
+        if let entries = value.appointments { try unique(entries, name: "Arztgespräche") }
+        if let entries = value.calendarEntries { try unique(entries, name: "Termine") }
+        guard (0...23).contains(value.settings.reminderHour),
+              (0...59).contains(value.settings.reminderMinute),
+              value.settings.stock >= 0,
+              value.settings.refillThreshold >= 0 else {
+            throw BackupImportError.invalidData("Medikationseinstellungen außerhalb des gültigen Bereichs")
+        }
+        for task in value.tasks {
+            if let days = task.repeatEveryDays, days <= 0 {
+                throw BackupImportError.invalidData("Ungültige Wiederholung in einer Aufgabe")
+            }
+            if let hour = task.routineReminderHour, !(0...23).contains(hour) {
+                throw BackupImportError.invalidData("Ungültige Stundenangabe in einer Routine")
+            }
+            if let minute = task.routineReminderMinute, !(0...59).contains(minute) {
+                throw BackupImportError.invalidData("Ungültige Minutenangabe in einer Routine")
+            }
+            if task.completedCycles < 0 {
+                throw BackupImportError.invalidData("Negative Wiederholungsstatistik")
+            }
+            try unique(task.steps, name: "Aufgabenschritte")
+        }
+        for appointment in value.calendarEntries ?? [] {
+            if let minutes = appointment.reminderMinutesBefore, minutes < 0 {
+                throw BackupImportError.invalidData("Ungültiger Erinnerungsvorlauf in einem Termin")
+            }
+        }
+        return value
+    }
+
+    func previewBackup(_ data: Data) throws -> BackupPreview {
+        let value = try validatedSnapshot(data)
+        var warnings: [String] = []
+        if !tasks.isEmpty && value.tasks.isEmpty {
+            warnings.append("Dieses Backup enthält 0 Aufgaben. Alle derzeitigen Aufgaben und Routinen würden entfernt.")
+        }
+        if !journal.isEmpty && value.journal.isEmpty {
+            warnings.append("Dieses Backup enthält 0 Journaleinträge. Vorhandene Journaleinträge würden entfernt.")
+        }
+        if !ThoughtsStore.shared.entries.isEmpty && value.thoughts?.isEmpty == true {
+            warnings.append("Der Gedankenbereich ist im Backup leer. Vorhandene Gedanken würden entfernt.")
+        }
+        if !CalendarStore.shared.entries.isEmpty && value.calendarEntries?.isEmpty == true {
+            warnings.append("Der Terminbereich ist im Backup leer. Vorhandene Termine würden entfernt.")
+        }
+        if !AppointmentHistory.shared.records.isEmpty && value.appointments?.isEmpty == true {
+            warnings.append("Die Arztgesprächshistorie ist im Backup leer. Vorhandene Einträge würden entfernt.")
+        }
+        if value.thoughts == nil || value.appointments == nil || value.calendarEntries == nil {
+            warnings.append("Manche Bereiche fehlen in der Datei. Sie werden beim Import nicht ersetzt und bleiben unverändert.")
+        }
+        warnings.append("KI-Chats, KI-Anbieterwahl und weitere individuelle App-Einstellungen werden von diesem Backupformat nicht gesichert oder wiederhergestellt.")
+        return BackupPreview(
+            tasksBefore: tasks.count, tasksAfter: value.tasks.count,
+            journalBefore: journal.count, journalAfter: value.journal.count,
+            thoughtsBefore: ThoughtsStore.shared.entries.count, thoughtsAfter: value.thoughts?.count,
+            historyBefore: AppointmentHistory.shared.records.count, historyAfter: value.appointments?.count,
+            calendarBefore: CalendarStore.shared.entries.count, calendarAfter: value.calendarEntries?.count,
+            warnings: warnings
+        )
+    }
+
+    private func safetyBackupDirectory() throws -> URL {
+        let base = try FileManager.default.url(for: .applicationSupportDirectory,
+                                               in: .userDomainMask, appropriateFor: nil, create: true)
+        let folder = base.appendingPathComponent("KOMPASS-Import-Rueckfallkopien", isDirectory: true)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        return folder
+    }
+
+    private func saveSafetyCopy() throws {
+        // Vor dem Überschreiben eine eigenständige, app-interne JSON-Rückfallkopie ablegen.
+        // Jede Kopie erhält einen eigenen Namen und überschreibt niemals ältere Kopien.
+        let data = try exportBackup()
+        let folder = try safetyBackupDirectory()
+        let formatter = DateFormatter()
+        formatter.dateFormat = "yyyyMMdd-HHmmss"
+        let filename = "KOMPASS-Vor-Import-\(formatter.string(from: Date()))-\(UUID().uuidString).json"
+        let file = folder.appendingPathComponent(filename)
+        try data.write(to: file, options: .atomic)
+        guard try Data(contentsOf: file) == data else {
+            throw BackupImportError.invalidData("Rückfallkopie konnte nicht verifiziert werden")
+        }
+    }
+
+    private func latestSafetyCopyURL() throws -> URL {
+        let folder = try safetyBackupDirectory()
+        let files = try FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil)
+            .filter { $0.lastPathComponent.hasPrefix("KOMPASS-Vor-Import-") && $0.pathExtension == "json" }
+            .sorted { $0.lastPathComponent > $1.lastPathComponent }
+        guard let latest = files.first else { throw BackupImportError.noSafetyCopy }
+        return latest
+    }
+
+    var hasSafetyCopy: Bool { (try? latestSafetyCopyURL()) != nil }
+
+    func latestSafetyCopyData() throws -> Data {
+        let data = try Data(contentsOf: latestSafetyCopyURL())
+        _ = try validatedSnapshot(data)
+        return data
+    }
+
     func importBackup(_ data: Data) throws {
-        let snapshot = try JSONDecoder().decode(Snapshot.self, from: data)
-        tasks = snapshot.tasks
-        journal = snapshot.journal
-        settings = snapshot.settings
-        if let thoughts = snapshot.thoughts { ThoughtsStore.shared.restore(thoughts) }
-        if let appointments = snapshot.appointments { AppointmentHistory.shared.restore(appointments) }
-        if let calendarEntries = snapshot.calendarEntries { CalendarStore.shared.restore(calendarEntries) }
+        let value = try validatedSnapshot(data)
+        // Erst sämtliche für die Wiederherstellung benötigten JSON-Bereiche kodieren.
+        // Bei einem Kodierungsfehler beginnt der Import gar nicht erst.
+        _ = try JSONEncoder().encode(Snapshot(tasks: value.tasks, journal: value.journal,
+                                              settings: value.settings, thoughts: value.thoughts))
+        if let entries = value.thoughts { _ = try JSONEncoder().encode(entries) }
+        if let records = value.appointments { _ = try JSONEncoder().encode(records) }
+        if let entries = value.calendarEntries { _ = try JSONEncoder().encode(entries) }
+
+        // Bei fehlendem Platz / nicht beschreibbarem App-Speicher: ABBRUCH ohne Mutation.
+        try saveSafetyCopy()
+
+        // Eine vollständig transaktionssichere UserDefaults-Wiederherstellung ist damit
+        // noch nicht garantiert. Die persistente Rückfallkopie bleibt deshalb erhalten.
+        isRestoringBackup = true
+        tasks = value.tasks
+        journal = value.journal
+        settings = value.settings
+        if let thoughts = value.thoughts { ThoughtsStore.shared.restore(thoughts) }
+        if let appointments = value.appointments { AppointmentHistory.shared.restore(appointments) }
+        if let calendarEntries = value.calendarEntries {
+            CalendarStore.shared.restore(calendarEntries, syncReminders: false)
+        }
         save()
+        isRestoringBackup = false
+
+        // Nur nach vollständigem Import den Benachrichtigungsabgleich starten.
+        let currentTasks = tasks
+        let currentAppointments = CalendarStore.shared.entries
+        let shouldRemindMedication = settings.reminderEnabled
+        Task {
+            await KOMPASSReminders.syncAllTasks(currentTasks)
+            await KOMPASSReminders.syncAllAppointments(currentAppointments)
+            if shouldRemindMedication { _ = await scheduleReminder() }
+            else { disableReminder() }
+        }
     }
     func save() {
         let snapshot = Snapshot(tasks: tasks, journal: journal, settings: settings, thoughts: ThoughtsStore.shared.entries)
