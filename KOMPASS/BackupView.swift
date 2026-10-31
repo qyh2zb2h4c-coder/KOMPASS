@@ -12,6 +12,7 @@ struct BackupDocument: FileDocument {
 struct BackupView: View {
     @EnvironmentObject private var state: AppState
     @State private var exporting = false
+    @State private var exportFilename = "KOMPASS-Backup-A2"
     @State private var importing = false
     @State private var backup: BackupDocument?
     @State private var pending: Data?
@@ -24,19 +25,32 @@ struct BackupView: View {
     var body: some View {
         Form {
             Section("Sicherung") {
-                Text("Das JSON-Backup enthält Aufgaben, Routinen, Gedanken, Arzt-Notizen, Journal, Termine und grundlegende Einstellungen einschließlich Medikation.")
+                Text("Das JSON-Backup enthält Aufgaben, Routinen, Gedanken, Arzt-Notizen, Journal, Termine, Medikation sowie jetzt auch KI-Chats, KI-Anbieterwahl und persönliche Anzeigeeinstellungen.")
                     .font(.footnote)
-                Text("Noch nicht enthalten: KI-Gesprächsverläufe, KI-Anbieterwahl und bestimmte Anzeige-/Fokuseinstellungen. API-Schlüssel werden bewusst nicht ungeschützt exportiert.")
+                Text("A2.1: Erweiterte Backups können derzeit exportiert und geprüft, aber erst ab A2.2 wiederhergestellt werden. Bestehende A1-Backups bleiben importierbar. API-Schlüssel werden nicht exportiert.")
                     .font(.footnote)
                     .foregroundStyle(.secondary)
-                Button("Backup exportieren") {
+                Button("Erweitertes A2-Backup exportieren") {
                     do {
                         backup = BackupDocument(data: try state.exportBackup())
+                        exportFilename = "KOMPASS-Backup-A2"
                         exporting = true
                     } catch {
                         message = "Export fehlgeschlagen: \(error.localizedDescription)"
                     }
                 }
+                Button("A1-kompatibles Sicherheitsbackup exportieren") {
+                    do {
+                        backup = BackupDocument(data: try state.exportA1Backup())
+                        exportFilename = "KOMPASS-Backup-A1"
+                        exporting = true
+                    } catch {
+                        message = "Export fehlgeschlagen: \(error.localizedDescription)"
+                    }
+                }
+                Text("Das A1-Sicherheitsbackup ist mit dem bisherigen Import wiederherstellbar, enthält jedoch keine KI-Chats und Zusatz-Einstellungen. Sichere möglichst beide Dateien extern.")
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
             }
             Section("Wiederherstellen") {
                 Text("Vor einem Import zeigt KOMPASS den Unterschied zu deinen aktuellen Daten. Erst nach deiner Bestätigung werden Daten ersetzt.")
@@ -51,19 +65,19 @@ struct BackupView: View {
                         }
                     }
                 }
-                Text("Vor jeder Wiederherstellung legt KOMPASS eine separate interne Rückfallkopie des bisherigen JSON-Datenstands an. Ohne erfolgreiche Rückfallkopie findet kein Import statt.")
+                Text("Der bestehende A1-Import bleibt für ältere Backups verfügbar. Erweiterte A2-Backups sind bis zur Implementierung von A2.2 gesperrt. Vor einem A1-Import wird eine interne JSON-Rückfallkopie angelegt.")
                     .font(.footnote)
                     .foregroundStyle(.secondary)
             }
             Section {
-                Text("Bewahre eine exportierte Sicherung zusätzlich außerhalb der App auf. Interne Rückfallkopien können beim Löschen der App verloren gehen. Ein Import ist noch keine vollständige Sicherung aller KOMPASS-Daten.")
+                Text("Bewahre eine exportierte Sicherung zusätzlich außerhalb der App und geschützt auf: KI-Chats stehen derzeit im JSON-Klartext. Interne Rückfallkopien können beim Löschen der App verloren gehen. Das neue Format ist bis A2.2 noch nicht wiederherstellbar.")
                     .font(.footnote)
                     .foregroundStyle(.secondary)
             }
         }
         .navigationTitle("Datensicherung")
         .kompassCanvas()
-        .fileExporter(isPresented: $exporting, document: backup, contentType: .json, defaultFilename: "KOMPASS-Backup") { result in
+        .fileExporter(isPresented: $exporting, document: backup, contentType: .json, defaultFilename: exportFilename) { result in
             if case .failure(let error) = result { message = "Export fehlgeschlagen: \(error.localizedDescription)" }
         }
         .fileImporter(isPresented: $importing, allowedContentTypes: [.json]) { result in
@@ -94,6 +108,27 @@ struct BackupView: View {
                                     .foregroundStyle(.secondary)
                             }
                         }
+                        Section("KI-Verläufe im Backup – nur Vorschau") {
+                            countRow("Groq", current: preview.groqBefore, incoming: preview.groqAfter)
+                            countRow("Gemini", current: preview.geminiBefore, incoming: preview.geminiAfter)
+                            countRow("Lokal", current: preview.lokalBefore, incoming: preview.lokalAfter)
+                            countRow("Lokal (älterer Speicher)", current: preview.legacyLokalBefore, incoming: preview.legacyLokalAfter)
+                            HStack {
+                                Text("KI-Anbieter")
+                                Spacer(minLength: 8)
+                                Text(preview.providerAfter.map { "\(preview.providerBefore) → \($0)" } ?? "\(preview.providerBefore) → bleibt")
+                                    .foregroundStyle(.secondary)
+                            }
+                            HStack {
+                                Text("Anzeige- und Fokuseinstellungen")
+                                Spacer(minLength: 8)
+                                Text(preview.displayPreferencesPresent ? "im Backup" : "fehlen")
+                                    .foregroundStyle(.secondary)
+                            }
+                            Text("Diese A2-Angaben werden aktuell nur angezeigt, nicht zurückgespielt. 'Bleibt' bedeutet: Bereich fehlt im Backup.")
+                                .font(.footnote)
+                                .foregroundStyle(.secondary)
+                        }
                         Section("Das solltest du wissen") {
                             ForEach(preview.warnings, id: \.self) { warning in
                                 Label(warning, systemImage: "exclamationmark.triangle")
@@ -104,8 +139,14 @@ struct BackupView: View {
                                 .foregroundStyle(.secondary)
                         }
                         Section {
-                            Button("Geprüftes Backup wiederherstellen", role: .destructive) {
-                                confirmImport = true
+                            if preview.restoreAvailable {
+                                Button("Geprüftes A1-Backup wiederherstellen", role: .destructive) {
+                                    confirmImport = true
+                                }
+                            } else {
+                                Label("Wiederherstellung dieses A2-Backups erst ab A2.2", systemImage: "lock.shield")
+                                    .font(.subheadline)
+                                    .foregroundStyle(.secondary)
                             }
                         }
                     }

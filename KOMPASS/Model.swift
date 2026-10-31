@@ -80,7 +80,48 @@ struct SettingsData: Codable {
     @Published var journal: [JournalEntry] = [] { didSet { if !isRestoringBackup { save() } } }
     @Published var settings: SettingsData = .init() { didSet { if !isRestoringBackup { save() } } }
 
-    struct Snapshot: Codable { var tasks: [TaskItem]; var journal: [JournalEntry]; var settings: SettingsData; var thoughts: [CapturedThought]?; var appointments: [AppointmentRecord]?; var calendarEntries: [KAppointment]? }
+    // A2.1: Die gespeicherten KI-Nachrichten haben dieselbe JSON-Form wie
+    // AIService.Message. So muss der funktionierende KI-Begleiter nicht verändert werden.
+    struct BackupAIMessage: Codable, Identifiable {
+        var id: UUID
+        var user: Bool
+        var text: String
+    }
+
+    // nil = der betreffende Speicher-Key existiert nicht. [] = bewusst leer.
+    // Auch der alte lokale Key wird separat und verlustfrei aufgenommen.
+    struct BackupAIChats: Codable {
+        var groq: [BackupAIMessage]?
+        var gemini: [BackupAIMessage]?
+        var lokal: [BackupAIMessage]?
+        var legacyLokal: [BackupAIMessage]?
+    }
+
+    struct BackupDisplayPreferences: Codable {
+        var energy: String
+        var energyDay: String
+        var manualFocus: Bool
+        var focusIDs: String
+        var homeMode: String
+        var liveWorlds: Bool
+        var calm: Bool
+        var rewardsEnabled: Bool
+        var rewardHaptics: Bool
+    }
+
+    struct Snapshot: Codable {
+        var tasks: [TaskItem]
+        var journal: [JournalEntry]
+        var settings: SettingsData
+        var thoughts: [CapturedThought]?
+        var appointments: [AppointmentRecord]?
+        var calendarEntries: [KAppointment]?
+        // Zusätzliche optionale Felder: bestehende A1-Backups bleiben lesbar.
+        var backupFormatVersion: Int? = nil
+        var aiChats: BackupAIChats? = nil
+        var aiProvider: String? = nil
+        var displayPreferences: BackupDisplayPreferences? = nil
+    }
     private let key = "kompass.v1.localdata"
     init() {
         if let data = UserDefaults.standard.data(forKey: key), let value = try? JSONDecoder().decode(Snapshot.self, from: data) {
@@ -148,8 +189,8 @@ struct SettingsData: Codable {
         return true
     }
 
-    // Die A1-Sicherung umfasst bewusst nur das bisherige JSON-Backupformat.
-    // KI-Chats, weitere AppStorage-Einstellungen und Schlüsselbunddaten sind NICHT enthalten.
+    // A2.1 erweitert ausschließlich Export und Vorschau, NICHT die Wiederherstellung.
+    // API-Schlüssel bleiben im Schlüsselbund und werden niemals exportiert.
     struct BackupPreview {
         let tasksBefore: Int
         let tasksAfter: Int
@@ -161,6 +202,18 @@ struct SettingsData: Codable {
         let historyAfter: Int?
         let calendarBefore: Int
         let calendarAfter: Int?
+        let groqBefore: Int
+        let groqAfter: Int?
+        let geminiBefore: Int
+        let geminiAfter: Int?
+        let lokalBefore: Int
+        let lokalAfter: Int?
+        let legacyLokalBefore: Int
+        let legacyLokalAfter: Int?
+        let providerBefore: String
+        let providerAfter: String?
+        let displayPreferencesPresent: Bool
+        let restoreAvailable: Bool
         let warnings: [String]
     }
 
@@ -169,22 +222,132 @@ struct SettingsData: Codable {
         case fileTooLarge
         case missingRequiredField(String)
         case invalidData(String)
+        case restoreRequiresA22
         case noSafetyCopy
 
         var errorDescription: String? {
             switch self {
             case .emptyFile: return "Die ausgewählte Datei ist leer. Es wurde nichts verändert."
-            case .fileTooLarge: return "Die Sicherungsdatei ist größer als 25 MB. Es wurde nichts verändert."
+            case .fileTooLarge: return "Das Backup überschreitet 25 MB. Es wurde nichts verändert und es wurden keine Daten gekürzt."
             case .missingRequiredField(let field):
                 return "Der notwendige Bereich ‚\(field)‘ fehlt. Es wurde nichts verändert."
             case .invalidData(let detail): return "Backup nicht plausibel: \(detail). Es wurde nichts verändert."
+            case .restoreRequiresA22:
+                return "Dieses erweiterte A2-Backup kann erst nach A2.2 wiederhergestellt werden. Es wurde nichts verändert."
             case .noSafetyCopy: return "Es ist noch keine interne Rückfallkopie vorhanden."
             }
         }
     }
 
+    // Speicherkennungen aus LocalCompanion.swift. Hier nur lesen, niemals schreiben.
+    private func readAIThread(_ key: String) throws -> [BackupAIMessage]? {
+        let defaults = UserDefaults.standard
+        guard let raw = defaults.object(forKey: key) else { return nil }
+        guard let data = raw as? Data else {
+            throw BackupImportError.invalidData("Der gespeicherte KI-Chat \(key) hat kein gültiges Datenformat")
+        }
+        do {
+            let messages = try JSONDecoder().decode([BackupAIMessage].self, from: data)
+            guard Set(messages.map(\.id)).count == messages.count else {
+                throw BackupImportError.invalidData("Doppelte Nachrichten-IDs im gespeicherten Chat \(key)")
+            }
+            return messages
+        } catch let error as BackupImportError {
+            throw error
+        } catch {
+            // Niemals unlesbare Chatdaten still als leere Sicherung ausgeben.
+            throw BackupImportError.invalidData("Der gespeicherte KI-Chat \(key) ist nicht lesbar")
+        }
+    }
+
+    private func currentAIChats() throws -> BackupAIChats {
+        try BackupAIChats(
+            groq: readAIThread("kompass.companion.messages.v2.Groq"),
+            gemini: readAIThread("kompass.companion.messages.v2.Gemini"),
+            lokal: readAIThread("kompass.companion.messages.v2.Lokal"),
+            legacyLokal: readAIThread("kompass.companion.messages.v1")
+        )
+    }
+
+    private func savedString(_ key: String, default fallback: String) throws -> String {
+        guard let raw = UserDefaults.standard.object(forKey: key) else { return fallback }
+        guard let value = raw as? String else {
+            throw BackupImportError.invalidData("Ungültige lokale Einstellung \(key)")
+        }
+        return value
+    }
+
+    private func savedBool(_ key: String, default fallback: Bool) throws -> Bool {
+        guard let raw = UserDefaults.standard.object(forKey: key) else { return fallback }
+        guard let value = raw as? Bool else {
+            throw BackupImportError.invalidData("Ungültige lokale Einstellung \(key)")
+        }
+        return value
+    }
+
+    private func currentAIProvider() throws -> String {
+        let provider = try savedString("kompass.companion.provider.v2", default: "Groq")
+        guard ["Groq", "Gemini", "Lokal"].contains(provider) else {
+            throw BackupImportError.invalidData("Unbekannter gespeicherter KI-Anbieter")
+        }
+        return provider
+    }
+
+    private func currentDisplayPreferences() throws -> BackupDisplayPreferences {
+        let values = try BackupDisplayPreferences(
+            energy: savedString("kompass.today.energy.v1", default: "normal"),
+            energyDay: savedString("kompass.today.energyDay.v1", default: ""),
+            manualFocus: savedBool("kompass.today.manualFocus.v1", default: false),
+            focusIDs: savedString("kompass.today.focusIDs.v1", default: ""),
+            homeMode: savedString("kompass.today.homeMode.v1", default: "focus"),
+            liveWorlds: savedBool("kompass.visuals.liveWorlds.v1", default: true),
+            calm: savedBool("kompass.visuals.calm.v1", default: false),
+            rewardsEnabled: savedBool("kompass.rewards.enabled.v1", default: true),
+            rewardHaptics: savedBool("kompass.rewards.haptics.v1", default: true)
+        )
+        try validatePreferences(values)
+        return values
+    }
+
+    private func validatePreferences(_ value: BackupDisplayPreferences) throws {
+        guard ["low", "normal", "high"].contains(value.energy),
+              ["focus", "overview"].contains(value.homeMode) else {
+            throw BackupImportError.invalidData("Ungültige Energie- oder Startseiten-Einstellung")
+        }
+        let focusIDs = value.focusIDs.split(separator: ",", omittingEmptySubsequences: true)
+        guard focusIDs.allSatisfy({ UUID(uuidString: String($0)) != nil }) else {
+            throw BackupImportError.invalidData("Ungültige Fokus-ID in den Anzeigeeinstellungen")
+        }
+    }
+
     func exportBackup() throws -> Data {
-        try JSONEncoder().encode(Snapshot(tasks: tasks, journal: journal, settings: settings, thoughts: ThoughtsStore.shared.entries, appointments: AppointmentHistory.shared.records, calendarEntries: CalendarStore.shared.entries))
+        let snapshot = try Snapshot(
+            tasks: tasks, journal: journal, settings: settings,
+            thoughts: ThoughtsStore.shared.entries,
+            appointments: AppointmentHistory.shared.records,
+            calendarEntries: CalendarStore.shared.entries,
+            backupFormatVersion: 2,
+            aiChats: currentAIChats(),
+            aiProvider: currentAIProvider(),
+            displayPreferences: currentDisplayPreferences()
+        )
+        let data = try JSONEncoder().encode(snapshot)
+        // A2.1 hebt das A1-Importlimit noch nicht an und kürzt niemals Chats.
+        guard data.count <= 25 * 1024 * 1024 else { throw BackupImportError.fileTooLarge }
+        return data
+    }
+
+    // Übergangsphase A2.1: Ein zusätzlich exportierbares, sofort wiederherstellbares
+    // A1-Backup bleibt möglich, solange das erweiterte A2-Format nur exportiert wird.
+    func exportA1Backup() throws -> Data {
+        let data = try JSONEncoder().encode(Snapshot(
+            tasks: tasks, journal: journal, settings: settings,
+            thoughts: ThoughtsStore.shared.entries,
+            appointments: AppointmentHistory.shared.records,
+            calendarEntries: CalendarStore.shared.entries
+        ))
+        guard data.count <= 25 * 1024 * 1024 else { throw BackupImportError.fileTooLarge }
+        return data
     }
 
     // Alle Kontrollen laufen vor der ersten Änderung am laufenden Datenbestand.
@@ -198,7 +361,31 @@ struct SettingsData: Codable {
         for field in ["tasks", "journal", "settings"] where root[field] == nil || root[field] is NSNull {
             throw BackupImportError.missingRequiredField(field)
         }
+        // Zusätzliche A2-Struktur ist optional, aber wenn vorhanden niemals still ignorieren.
+        if let version = root["backupFormatVersion"] {
+            guard let n = version as? Int, n == 2 else {
+                throw BackupImportError.invalidData("Unbekannte Backup-Formatversion")
+            }
+        }
+        if let chats = root["aiChats"] {
+            guard let chatObject = chats as? [String: Any] else {
+                throw BackupImportError.invalidData("KI-Chatbereich ist kein Objekt")
+            }
+            for field in ["groq", "gemini", "lokal", "legacyLokal"] where chatObject[field] is NSNull {
+                throw BackupImportError.invalidData("Nullwert im KI-Chat \(field)")
+            }
+        }
+        if let provider = root["aiProvider"], provider is NSNull {
+            throw BackupImportError.invalidData("KI-Anbieter ist ungültig")
+        }
+        if let preferences = root["displayPreferences"], preferences is NSNull {
+            throw BackupImportError.invalidData("Anzeigeeinstellungen sind ungültig")
+        }
         let value = try JSONDecoder().decode(Snapshot.self, from: data)
+        if let provider = value.aiProvider, !["Groq", "Gemini", "Lokal"].contains(provider) {
+            throw BackupImportError.invalidData("Unbekannter KI-Anbieter im Backup")
+        }
+        if let preferences = value.displayPreferences { try validatePreferences(preferences) }
         func unique<T: Identifiable>(_ entries: [T], name: String) throws where T.ID == UUID {
             guard Set(entries.map(\.id)).count == entries.count else {
                 throw BackupImportError.invalidData("Doppelte Kennungen in ‚\(name)‘")
@@ -209,6 +396,12 @@ struct SettingsData: Codable {
         if let entries = value.thoughts { try unique(entries, name: "Gedanken") }
         if let entries = value.appointments { try unique(entries, name: "Arztgespräche") }
         if let entries = value.calendarEntries { try unique(entries, name: "Termine") }
+        if let chats = value.aiChats {
+            if let entries = chats.groq { try unique(entries, name: "Groq-Nachrichten") }
+            if let entries = chats.gemini { try unique(entries, name: "Gemini-Nachrichten") }
+            if let entries = chats.lokal { try unique(entries, name: "Lokale KI-Nachrichten") }
+            if let entries = chats.legacyLokal { try unique(entries, name: "Alte lokale KI-Nachrichten") }
+        }
         guard (0...23).contains(value.settings.reminderHour),
               (0...59).contains(value.settings.reminderMinute),
               value.settings.stock >= 0,
@@ -240,6 +433,10 @@ struct SettingsData: Codable {
 
     func previewBackup(_ data: Data) throws -> BackupPreview {
         let value = try validatedSnapshot(data)
+        let currentChats = try currentAIChats()
+        let existingProvider = try currentAIProvider()
+        let isExtended = value.backupFormatVersion != nil || value.aiChats != nil ||
+                         value.aiProvider != nil || value.displayPreferences != nil
         var warnings: [String] = []
         if !tasks.isEmpty && value.tasks.isEmpty {
             warnings.append("Dieses Backup enthält 0 Aufgaben. Alle derzeitigen Aufgaben und Routinen würden entfernt.")
@@ -259,13 +456,27 @@ struct SettingsData: Codable {
         if value.thoughts == nil || value.appointments == nil || value.calendarEntries == nil {
             warnings.append("Manche Bereiche fehlen in der Datei. Sie werden beim Import nicht ersetzt und bleiben unverändert.")
         }
-        warnings.append("KI-Chats, KI-Anbieterwahl und weitere individuelle App-Einstellungen werden von diesem Backupformat nicht gesichert oder wiederhergestellt.")
+        if isExtended {
+            warnings.append("A2.1 ist nur Export und Vorschau: Dieses erweiterte Backup kann noch NICHT wiederhergestellt werden. Der Import wird bis A2.2 gesperrt.")
+            warnings.append("Deine Chatverläufe und weiteren Einstellungen werden exportiert, aber derzeit noch nicht importiert. Bewahre dieses JSON geschützt auf: Chattexte liegen unverschlüsselt vor.")
+        } else {
+            warnings.append("Altes A1-Backup: KI-Chats, Anbieterwahl und weitere Anzeigeeinstellungen fehlen. Ein Import lässt diese Bereiche unverändert.")
+        }
+        warnings.append("API-Schlüssel sind nicht im Backup enthalten und bleiben im iPhone-Schlüsselbund.")
         return BackupPreview(
             tasksBefore: tasks.count, tasksAfter: value.tasks.count,
             journalBefore: journal.count, journalAfter: value.journal.count,
             thoughtsBefore: ThoughtsStore.shared.entries.count, thoughtsAfter: value.thoughts?.count,
             historyBefore: AppointmentHistory.shared.records.count, historyAfter: value.appointments?.count,
             calendarBefore: CalendarStore.shared.entries.count, calendarAfter: value.calendarEntries?.count,
+            groqBefore: currentChats.groq?.count ?? 0, groqAfter: value.aiChats?.groq?.count,
+            geminiBefore: currentChats.gemini?.count ?? 0, geminiAfter: value.aiChats?.gemini?.count,
+            lokalBefore: currentChats.lokal?.count ?? 0, lokalAfter: value.aiChats?.lokal?.count,
+            legacyLokalBefore: currentChats.legacyLokal?.count ?? 0,
+            legacyLokalAfter: value.aiChats?.legacyLokal?.count,
+            providerBefore: existingProvider, providerAfter: value.aiProvider,
+            displayPreferencesPresent: value.displayPreferences != nil,
+            restoreAvailable: !isExtended,
             warnings: warnings
         )
     }
@@ -279,9 +490,12 @@ struct SettingsData: Codable {
     }
 
     private func saveSafetyCopy() throws {
-        // Vor dem Überschreiben eine eigenständige, app-interne JSON-Rückfallkopie ablegen.
-        // Jede Kopie erhält einen eigenen Namen und überschreibt niemals ältere Kopien.
-        let data = try exportBackup()
+        // Solange A2.2 nicht umgesetzt ist, muss die interne Rückfallkopie bewusst
+        // im wiederherstellbaren A1-Format bleiben! Der externe A2.1-Export darf
+        // NICHT als Rückfallkopie für einen A1-Import benutzt werden.
+        // KI-Chats werden beim A1-Import nie verändert und müssen hier nicht
+        // zurückgespielt werden. Keine bestehende Kopie wird überschrieben.
+        let data = try exportA1Backup()
         let folder = try safetyBackupDirectory()
         let formatter = DateFormatter()
         formatter.dateFormat = "yyyyMMdd-HHmmss"
@@ -312,6 +526,12 @@ struct SettingsData: Codable {
 
     func importBackup(_ data: Data) throws {
         let value = try validatedSnapshot(data)
+        // A2.1 hat noch KEINE KI-/AppStorage-Restore-Logik. Auch direkte Aufrufe
+        // dürfen erweiterte Backups nicht teilweise einspielen oder als erfolgreich melden.
+        guard value.backupFormatVersion == nil, value.aiChats == nil,
+              value.aiProvider == nil, value.displayPreferences == nil else {
+            throw BackupImportError.restoreRequiresA22
+        }
         // Erst sämtliche für die Wiederherstellung benötigten JSON-Bereiche kodieren.
         // Bei einem Kodierungsfehler beginnt der Import gar nicht erst.
         _ = try JSONEncoder().encode(Snapshot(tasks: value.tasks, journal: value.journal,
