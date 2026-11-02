@@ -27,7 +27,7 @@ struct BackupView: View {
             Section("Sicherung") {
                 Text("Das JSON-Backup enthält Aufgaben, Routinen, Gedanken, Arzt-Notizen, Journal, Termine, Medikation sowie jetzt auch KI-Chats, KI-Anbieterwahl und persönliche Anzeigeeinstellungen.")
                     .font(.footnote)
-                Text("A2.1: Erweiterte Backups können derzeit exportiert und geprüft, aber erst ab A2.2 wiederhergestellt werden. Bestehende A1-Backups bleiben importierbar. API-Schlüssel werden nicht exportiert.")
+                Text("A2.2: Erweiterte A2- und ältere A1-Backups können nach Vorschau und Bestätigung wiederhergestellt werden. API-Schlüssel werden nicht exportiert.")
                     .font(.footnote)
                     .foregroundStyle(.secondary)
                 Button("Erweitertes A2-Backup exportieren") {
@@ -48,7 +48,7 @@ struct BackupView: View {
                         message = "Export fehlgeschlagen: \(error.localizedDescription)"
                     }
                 }
-                Text("Das A1-Sicherheitsbackup ist mit dem bisherigen Import wiederherstellbar, enthält jedoch keine KI-Chats und Zusatz-Einstellungen. Sichere möglichst beide Dateien extern.")
+                Text("Das A1-Sicherheitsbackup enthält keine KI-Chats und Zusatz-Einstellungen. Sichere möglichst beide Dateien extern.")
                     .font(.footnote)
                     .foregroundStyle(.secondary)
             }
@@ -65,12 +65,12 @@ struct BackupView: View {
                         }
                     }
                 }
-                Text("Der bestehende A1-Import bleibt für ältere Backups verfügbar. Erweiterte A2-Backups sind bis zur Implementierung von A2.2 gesperrt. Vor einem A1-Import wird eine interne JSON-Rückfallkopie angelegt.")
+                Text("A1- und A2-Importe sind verfügbar. Vor jedem Import wird eine vollständige interne A2-Rückfallkopie angelegt.")
                     .font(.footnote)
                     .foregroundStyle(.secondary)
             }
             Section {
-                Text("Bewahre eine exportierte Sicherung zusätzlich außerhalb der App und geschützt auf: KI-Chats stehen derzeit im JSON-Klartext. Interne Rückfallkopien können beim Löschen der App verloren gehen. Das neue Format ist bis A2.2 noch nicht wiederherstellbar.")
+                Text("Bewahre eine exportierte Sicherung zusätzlich außerhalb der App und geschützt auf: KI-Chats stehen derzeit im JSON-Klartext. Interne Rückfallkopien können beim Löschen der App verloren gehen. Auch eine geprüfte Wiederherstellung ist nicht vollständig transaktionssicher.")
                     .font(.footnote)
                     .foregroundStyle(.secondary)
             }
@@ -108,7 +108,7 @@ struct BackupView: View {
                                     .foregroundStyle(.secondary)
                             }
                         }
-                        Section("KI-Verläufe im Backup – nur Vorschau") {
+                        Section("KI-Verläufe im Backup") {
                             countRow("Groq", current: preview.groqBefore, incoming: preview.groqAfter)
                             countRow("Gemini", current: preview.geminiBefore, incoming: preview.geminiAfter)
                             countRow("Lokal", current: preview.lokalBefore, incoming: preview.lokalAfter)
@@ -125,7 +125,7 @@ struct BackupView: View {
                                 Text(preview.displayPreferencesPresent ? "im Backup" : "fehlen")
                                     .foregroundStyle(.secondary)
                             }
-                            Text("Diese A2-Angaben werden aktuell nur angezeigt, nicht zurückgespielt. 'Bleibt' bedeutet: Bereich fehlt im Backup.")
+                            Text("Vorhandene A2-Angaben werden wiederhergestellt. 'Bleibt' bedeutet: Bereich fehlt im Backup.")
                                 .font(.footnote)
                                 .foregroundStyle(.secondary)
                         }
@@ -140,11 +140,11 @@ struct BackupView: View {
                         }
                         Section {
                             if preview.restoreAvailable {
-                                Button("Geprüftes A1-Backup wiederherstellen", role: .destructive) {
+                                Button("Geprüftes Backup wiederherstellen", role: .destructive) {
                                     confirmImport = true
                                 }
                             } else {
-                                Label("Wiederherstellung dieses A2-Backups erst ab A2.2", systemImage: "lock.shield")
+                                Label("Wiederherstellung nicht verfügbar", systemImage: "lock.shield")
                                     .font(.subheadline)
                                     .foregroundStyle(.secondary)
                             }
