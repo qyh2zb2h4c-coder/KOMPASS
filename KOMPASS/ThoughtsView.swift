@@ -201,6 +201,7 @@ struct ThoughtsView: View {
     @State private var quickEntry = false
     @State private var showArchive = false
     @State private var showAppointmentMode = false
+    @State private var showMedicalSpecialties = false
 
     private var inbox: [CapturedThought] { store.entries.filter { !$0.archived && !$0.forAppointment } }
     private var appointment: [CapturedThought] {
@@ -232,6 +233,14 @@ struct ThoughtsView: View {
                 }
             } footer: {
                 Text("Gesprächsthemen abhaken und anschließend den Termin abschließen. Offene Themen bleiben erhalten.")
+            }
+            Section {
+                Button { showMedicalSpecialties = true } label: {
+                    Label("Fachrichtungen & dauerhafte Gesprächspunkte", systemImage: "cross.case")
+                        .font(.headline)
+                }
+            } footer: {
+                Text("Getrennte Sammlungen für verschiedene Fachrichtungen. Bisherige Arzt-Notizen bleiben erhalten.")
             }
             Section("Für meinen nächsten Termin · \(appointment.filter { !$0.discussed }.count) offen") {
                 if appointment.isEmpty {
@@ -266,6 +275,7 @@ struct ThoughtsView: View {
         .toolbar { Button { quickEntry = true } label: { Image(systemName: "square.and.pencil") } }
         .sheet(isPresented: $quickEntry) { QuickThoughtSheet() }
         .sheet(isPresented: $showAppointmentMode) { AppointmentModeView() }
+        .sheet(isPresented: $showMedicalSpecialties) { MedicalSpecialtiesView() }
     }
 
     private func thoughtRow(_ entry: CapturedThought) -> some View {

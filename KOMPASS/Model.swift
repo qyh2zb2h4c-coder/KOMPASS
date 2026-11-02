@@ -153,6 +153,8 @@ struct SettingsData: Codable {
         var thoughts: [CapturedThought]?
         var appointments: [AppointmentRecord]?
         var calendarEntries: [KAppointment]?
+        var medicalSpecialties: [MedicalSpecialty]? = nil
+        var medicalTopics: [MedicalTopic]? = nil
         // Zusätzliche optionale Felder: bestehende A1-Backups bleiben lesbar.
         var backupFormatVersion: Int? = nil
         var aiChats: BackupAIChats? = nil
@@ -363,6 +365,8 @@ struct SettingsData: Codable {
             thoughts: ThoughtsStore.shared.entries,
             appointments: AppointmentHistory.shared.records,
             calendarEntries: CalendarStore.shared.entries,
+            medicalSpecialties: MedicalSpecialtyStore.shared.specialties,
+            medicalTopics: MedicalSpecialtyStore.shared.topics,
             backupFormatVersion: 2,
             aiChats: currentAIChats(),
             aiProvider: currentAIProvider(),
@@ -433,6 +437,14 @@ struct SettingsData: Codable {
         if let entries = value.thoughts { try unique(entries, name: "Gedanken") }
         if let entries = value.appointments { try unique(entries, name: "Arztgespräche") }
         if let entries = value.calendarEntries { try unique(entries, name: "Termine") }
+        if let entries = value.medicalSpecialties { try unique(entries, name: "Fachrichtungen") }
+        if let entries = value.medicalTopics { try unique(entries, name: "Arztgesprächspunkte") }
+        if let specialties = value.medicalSpecialties, let topics = value.medicalTopics {
+            let ids = Set(specialties.map(\.id))
+            guard topics.allSatisfy({ ids.contains($0.specialtyID) }) else {
+                throw BackupImportError.invalidData("Gesprächspunkt ohne Fachrichtung")
+            }
+        }
         if let chats = value.aiChats {
             if let entries = chats.groq { try unique(entries, name: "Groq-Nachrichten") }
             if let entries = chats.gemini { try unique(entries, name: "Gemini-Nachrichten") }
@@ -577,6 +589,9 @@ struct SettingsData: Codable {
         settings = value.settings
         if let thoughts = value.thoughts { ThoughtsStore.shared.restore(thoughts) }
         if let appointments = value.appointments { AppointmentHistory.shared.restore(appointments) }
+        if let specialties = value.medicalSpecialties, let topics = value.medicalTopics {
+            MedicalSpecialtyStore.shared.restore(specialties: specialties, topics: topics)
+        }
         if let calendarEntries = value.calendarEntries {
             CalendarStore.shared.restore(calendarEntries, syncReminders: false)
         }
@@ -604,6 +619,14 @@ struct SettingsData: Codable {
         if let entries = value.appointments,
            try JSONEncoder().encode(AppointmentHistory.shared.records) != JSONEncoder().encode(entries) {
             throw BackupImportError.invalidData("Arztgespräche nach Import abweichend")
+        }
+        if let entries = value.medicalSpecialties,
+           try JSONEncoder().encode(MedicalSpecialtyStore.shared.specialties) != JSONEncoder().encode(entries) {
+            throw BackupImportError.invalidData("Fachrichtungen nach Import abweichend")
+        }
+        if let entries = value.medicalTopics,
+           try JSONEncoder().encode(MedicalSpecialtyStore.shared.topics) != JSONEncoder().encode(entries) {
+            throw BackupImportError.invalidData("Arztgesprächspunkte nach Import abweichend")
         }
         if let entries = value.calendarEntries,
            try JSONEncoder().encode(CalendarStore.shared.entries) != JSONEncoder().encode(entries) {
