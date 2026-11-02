@@ -188,22 +188,12 @@ struct KExperienceHome: View {
 
     private var focusContent: some View {
         VStack(alignment: .leading, spacing: 17) {
-            heroMission
-            energyStrip
-            quickActions
-            if activeEnergy == "high", chosenTasks.count > 1 {
-                Button { chooseAnother() } label: {
-                    Label("Noch Lust auf etwas anderes? Nächsten Schritt ansehen", systemImage: "sparkles")
-                        .font(.system(size: 12, weight: .semibold))
-                        .foregroundStyle(world.accent)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .padding(.horizontal, 6)
-                }
-                .buttonStyle(.plain)
-            }
             if let upcoming = nextAppointment {
                 nextEvent(upcoming)
             }
+            heroMission
+            quickActions
+            energyStrip
             if todayWins > 0 { accomplishment }
         }
     }
@@ -427,7 +417,7 @@ struct KExperienceHome: View {
     private var overviewContent: some View {
         VStack(alignment: .leading, spacing: 16) {
             overviewHeader
-            energyStrip
+            quickActions
             if !todayAppointments.isEmpty {
                 overviewSectionTitle("Termine", count: todayAppointments.count, icon: "calendar")
                 ForEach(todayAppointments.prefix(3)) { item in
@@ -487,7 +477,7 @@ struct KExperienceHome: View {
                 .background(world.surface, in: RoundedRectangle(cornerRadius: 17))
             }
             .buttonStyle(.plain)
-            quickActions
+            energyStrip
             Button { showFocusPicker = true } label: {
                 Label("Mein Jetzt selbst auswählen", systemImage: "scope")
                     .font(.subheadline.weight(.semibold))
@@ -500,31 +490,21 @@ struct KExperienceHome: View {
     }
 
     private var overviewHeader: some View {
-        VStack(alignment: .leading, spacing: 11) {
+        VStack(alignment: .leading, spacing: 9) {
             Text("DEIN TAG AUF EINEN BLICK")
                 .font(.system(size: 10, weight: .heavy, design: .rounded))
                 .tracking(1.8).foregroundStyle(world.accent)
-            Text("Alles da. Nichts drängt.")
+            Text("Was heute wichtig ist")
                 .font(.system(size: 22, weight: .bold, design: .rounded))
                 .foregroundStyle(world.ink)
-            HStack(spacing: 0) {
-                overviewMetric("\(availableTasks.count)", "Aufgaben", "circle.dotted")
-                Spacer(minLength: 5)
-                overviewMetric("\(availableRoutines.count)", "Routinen", "arrow.triangle.2.circlepath")
-                Spacer(minLength: 5)
-                overviewMetric("\(todayAppointments.count)", "Termine", "calendar")
-            }
+            Text("Termine, Routinen und Aufgaben – in deinem Tempo. Du kannst alles Weitere unten ansehen.")
+                .font(.subheadline)
+                .foregroundStyle(world.muted)
+                .fixedSize(horizontal: false, vertical: true)
         }
+        .frame(maxWidth: .infinity, alignment: .leading)
         .padding(19)
         .background(world.surface, in: RoundedRectangle(cornerRadius: 24))
-    }
-
-    private func overviewMetric(_ value: String, _ title: String, _ symbol: String) -> some View {
-        VStack(alignment: .leading, spacing: 6) {
-            Image(systemName: symbol).foregroundStyle(world.accent)
-            Text(value).font(.system(size: 29, weight: .bold, design: .rounded)).foregroundStyle(world.ink)
-            Text(title).font(.system(size: 11, weight: .medium)).foregroundStyle(world.muted)
-        }
     }
 
     private func overviewSectionTitle(_ text: String, count: Int, icon: String) -> some View {
