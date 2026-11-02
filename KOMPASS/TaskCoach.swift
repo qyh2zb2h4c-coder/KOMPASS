@@ -16,6 +16,8 @@ struct TaskCoachView: View {
     @State private var newStep = ""
     @State private var editingStepID: UUID?
     @State private var editStepText = ""
+    @State private var editWaitMinutes = 0
+    @State private var newWaitMinutes = 0
     @State private var showingStepEditor = false
     @State private var planMessage = ""
     @State private var planSaved = false
@@ -84,11 +86,18 @@ struct TaskCoachView: View {
                                     } label: {
                                         Image(systemName: step.done ? "checkmark.circle.fill" : "circle")
                                     }.buttonStyle(.borderless)
-                                    Text(step.text).strikethrough(step.done)
+                                    VStack(alignment: .leading, spacing: 3) {
+                                        Text(step.text).strikethrough(step.done)
+                                        if let wait = step.waitMinutes, wait > 0 {
+                                            Label("Einwirkzeit: \(wait) Min.", systemImage: "hourglass")
+                                                .font(.caption2).foregroundStyle(.secondary)
+                                        }
+                                    }
                                     Spacer()
                                     Button {
                                         editingStepID = step.id
                                         editStepText = step.text
+                                        editWaitMinutes = step.waitMinutes ?? 0
                                         showingStepEditor = true
                                     } label: { Image(systemName: "pencil") }
                                     .buttonStyle(.borderless)
@@ -116,6 +125,7 @@ struct TaskCoachView: View {
                         }
                         TextField("Neuen Schritt hinzufügen", text: $newStep)
                             .textFieldStyle(.roundedBorder)
+                        StepWaitPicker(minutes: $newWaitMinutes)
                         Button {
                             addStep()
                         } label: { Label("Schritt hinzufügen", systemImage: "plus.circle.fill") }
@@ -204,12 +214,24 @@ struct TaskCoachView: View {
         .navigationBarTitleDisplayMode(.inline)
         .onAppear { loadPlan() }
         .sheet(isPresented: $showingHelp) { BlockadeHelpView() }
-        .alert("Schritt bearbeiten", isPresented: $showingStepEditor) {
-            TextField("Schritt", text: $editStepText)
-            Button("Abbrechen", role: .cancel) { }
-            Button("Speichern") { saveEditedStep() }
-        } message: {
-            Text("Der bestehende Fortschritt dieses Schritts bleibt erhalten.")
+        .sheet(isPresented: $showingStepEditor) {
+            NavigationStack {
+                Form {
+                    TextField("Schritt", text: $editStepText)
+                    StepWaitPicker(minutes: $editWaitMinutes)
+                    Text("Eine Einwirkzeit startet erst, wenn du sie im Fokusmodus aktivierst.")
+                        .font(.footnote).foregroundStyle(.secondary)
+                }
+                .navigationTitle("Schritt bearbeiten")
+                .toolbar {
+                    ToolbarItem(placement: .cancellationAction) { Button("Abbrechen") { showingStepEditor = false } }
+                    ToolbarItem(placement: .confirmationAction) {
+                        Button("Speichern") { saveEditedStep(); showingStepEditor = false }
+                            .disabled(editStepText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                    }
+                }
+            }
+            .presentationDetents([.medium])
         }
             .kompassKeyboardDone()
     }
@@ -223,6 +245,7 @@ struct TaskCoachView: View {
         var updated = state.tasks[ti]
         let oldText = updated.steps[si].text
         updated.steps[si].text = text
+        updated.steps[si].waitMinutes = editWaitMinutes > 0 ? editWaitMinutes : nil
         if updated.firstStep == oldText {
             updated.firstStep = text
             firstStep = text
@@ -241,7 +264,8 @@ struct TaskCoachView: View {
     private func addStep() {
         let text = newStep.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !text.isEmpty, let index = state.tasks.firstIndex(where: { $0.id == taskID }) else { return }
-        state.tasks[index].steps.append(CoachStep(text: text))
+        state.tasks[index].steps.append(CoachStep(text: text, waitMinutes: newWaitMinutes > 0 ? newWaitMinutes : nil))
+        newWaitMinutes = 0
         newStep = ""
     }
     private func suggestSteps() {

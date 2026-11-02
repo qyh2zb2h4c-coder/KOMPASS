@@ -6,6 +6,19 @@ struct CoachStep: Identifiable, Codable {
     var id: UUID = UUID()
     var text: String
     var done: Bool = false
+    var waitMinutes: Int? = nil
+
+    enum CodingKeys: String, CodingKey { case id, text, done, waitMinutes }
+    init(id: UUID = UUID(), text: String, done: Bool = false, waitMinutes: Int? = nil) {
+        self.id = id; self.text = text; self.done = done; self.waitMinutes = waitMinutes
+    }
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        id = try c.decodeIfPresent(UUID.self, forKey: .id) ?? UUID()
+        text = try c.decode(String.self, forKey: .text)
+        done = try c.decodeIfPresent(Bool.self, forKey: .done) ?? false
+        waitMinutes = try c.decodeIfPresent(Int.self, forKey: .waitMinutes)
+    }
 }
 
 struct TaskItem: Identifiable, Codable {

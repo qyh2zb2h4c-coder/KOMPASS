@@ -18,12 +18,18 @@ struct KImmersiveFocusView: View {
     @State private var showPlanner = false
     @State private var showComplete = false
     @State private var sessionFinished = false
+    @State private var waitRevision = 0
+    @State private var notificationNotice = ""
     let taskID: UUID
 
     private var world: KWorld { KWorld(state.settings.theme) }
     private var task: TaskItem? { state.tasks.first { $0.id == taskID } }
     private var steps: [CoachStep] { task?.steps ?? [] }
-    private var pendingStep: CoachStep? { steps.first { !$0.done } }
+    private var pendingStep: CoachStep? {
+        steps.first { step in
+            !step.done && !(KTimerStore.record("step." + step.id.uuidString).map { $0.endsAt > Date() } ?? false)
+        } ?? steps.first { !$0.done }
+    }
     private var finishedSteps: Int { steps.filter(\.done).count }
     private var taskProgress: Double { steps.isEmpty ? 0 : Double(finishedSteps) / Double(steps.count) }
     private var active: Bool { deadline != nil }
@@ -54,6 +60,23 @@ struct KImmersiveFocusView: View {
                             Text(next.text)
                                 .font(.system(size: 21, weight: .semibold, design: .rounded))
                                 .foregroundStyle(world.ink)
+                            if let wait = next.waitMinutes, wait > 0 {
+                                let running = KTimerStore.record("step." + next.id.uuidString)
+                                if let running, running.endsAt > Date() {
+                                    Text("Einwirkzeit läuft bis \(running.endsAt.formatted(date: .omitted, time: .shortened)). Du kannst andere Schritte erledigen.")
+                                        .font(.caption).foregroundStyle(world.muted)
+                                } else {
+                                    Button {
+                                        Task {
+                                            let granted = await KTimerStore.start(id: "step." + next.id.uuidString,
+                                                title: "Einwirkzeit: " + next.text, minutes: wait)
+                                            waitRevision += 1
+                                            if !granted { notificationNotice = "Timer gespeichert – für eine Erinnerung bitte iOS-Benachrichtigungen erlauben." }
+                                        }
+                                    } label: { Label("Einwirkzeit starten (\(wait) Min.)", systemImage: "hourglass") }
+                                        .buttonStyle(.bordered)
+                                }
+                            }
                             Button { markStep(next) } label: {
                                 Label("Diesen Schritt geschafft", systemImage: "checkmark")
                             }
@@ -76,6 +99,22 @@ struct KImmersiveFocusView: View {
                                 .font(.headline).foregroundStyle(world.ink)
                             Text(task?.firstStep ?? "Du kannst unten in der Schrittplanung einen ganz kleinen Anfang festlegen.")
                                 .font(.subheadline).foregroundStyle(world.muted)
+                        }
+                    }
+                    if !notificationNotice.isEmpty {
+                        Text(notificationNotice).font(.caption).foregroundStyle(world.muted)
+                    }
+                    if steps.contains(where: { step in
+                        KTimerStore.record("step." + step.id.uuidString).map { $0.endsAt > Date() } ?? false
+                    }) {
+                        KGlassCard(world: world) {
+                            Label("Einwirkzeit läuft", systemImage: "hourglass")
+                            ForEach(steps) { step in
+                                if let record = KTimerStore.record("step." + step.id.uuidString), record.endsAt > Date() {
+                                    Text("\(step.text): bis \(record.endsAt.formatted(date: .omitted, time: .shortened))")
+                                        .font(.caption)
+                                }
+                            }
                         }
                     }
                     sessionControls
@@ -221,6 +260,8 @@ struct KImmersiveFocusView: View {
         if !reduceMotion {
             withAnimation(.spring(response: 0.40, dampingFraction: 0.84)) { state.tasks[ti].steps[si].done = true }
         } else { state.tasks[ti].steps[si].done = true }
+        KTimerStore.stop(id: "step." + step.id.uuidString)
+        waitRevision += 1
         UIImpactFeedbackGenerator(style: .light).impactOccurred()
     }
 }
