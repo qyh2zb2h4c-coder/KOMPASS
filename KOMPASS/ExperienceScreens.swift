@@ -22,6 +22,8 @@ struct KExperienceRoot: View {
     @EnvironmentObject private var state: AppState
     @State private var tab: KTab = .today
     @State private var showThought = false
+    @State private var showNewTask = false
+    @State private var showQuickAddChoices = false
     @State private var showOpening = true
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var reward: KRewardMoment?
@@ -71,6 +73,12 @@ struct KExperienceRoot: View {
         .preferredColorScheme(world.theme.colorScheme)
         .tint(world.accent)
         .sheet(isPresented: $showThought) { QuickThoughtSheet() }
+        .sheet(isPresented: $showNewTask) { AddTaskSheet() }
+        .confirmationDialog("Was möchtest du festhalten?", isPresented: $showQuickAddChoices, titleVisibility: .visible) {
+            Button("Neue Aufgabe") { showNewTask = true }
+            Button("Gedanke festhalten") { showThought = true }
+            Button("Abbrechen", role: .cancel) { }
+        }
         .task {
             await KOMPASSReminders.syncAllAppointments(CalendarStore.shared.entries)
             await KOMPASSReminders.syncAllTasks(state.tasks)
@@ -99,7 +107,7 @@ struct KExperienceRoot: View {
             dockButton(.tasks)
             Button {
                 UIImpactFeedbackGenerator(style: .light).impactOccurred()
-                showThought = true
+                showQuickAddChoices = true
             } label: {
                 Image(systemName: "plus")
                     .font(.system(size: 26, weight: .semibold))
@@ -110,7 +118,7 @@ struct KExperienceRoot: View {
                     .shadow(color: world.accent.opacity(0.38), radius: 18, y: 5)
             }
             .buttonStyle(.plain)
-            .accessibilityLabel("Gedanken sofort festhalten")
+            .accessibilityLabel("Aufgabe oder Gedanken schnell hinzufügen")
             .frame(maxWidth: .infinity)
             .offset(y: -6)
             dockButton(.calendar)

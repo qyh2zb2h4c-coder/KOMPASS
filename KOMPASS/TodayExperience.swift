@@ -24,6 +24,8 @@ struct KExperienceHome: View {
     @State private var refreshToken = 0
     @State private var showAllTasks = false
     @State private var showAllRoutines = false
+    @State private var planningFocusTaskID: UUID?
+    @State private var showFocusPlanning = false
 
     private var world: KWorld { KWorld(state.settings.theme) }
     private var day: Calendar { Calendar.current }
@@ -110,6 +112,16 @@ struct KExperienceHome: View {
         .sheet(isPresented: $showNewTask) { AddTaskSheet() }
         .sheet(isPresented: $showThoughtCapture) { QuickThoughtSheet() }
         .sheet(isPresented: $showFocusPicker) { KFocusChooser() }
+        .sheet(isPresented: $showFocusPlanning) {
+            if let id = planningFocusTaskID,
+               let task = state.tasks.first(where: { $0.id == id }) {
+                if task.repeatEveryDays == nil {
+                    PlanOneTimeTaskSheet(taskID: id)
+                } else {
+                    PostponeRoutineSheet(taskID: id)
+                }
+            }
+        }
         .fullScreenCover(item: $focusRequest) { request in
             KImmersiveFocusView(taskID: request.id)
         }
@@ -298,6 +310,19 @@ struct KExperienceHome: View {
                     .buttonStyle(.plain)
                     .accessibilityLabel("\(currentTask?.title ?? "Aufgabe") als erledigt markieren")
                 }
+                // B4: Die vorgeschlagene Aufgabe direkt hier umplanen, ohne Tab-Wechsel.
+                Button {
+                    if let task = currentTask {
+                        planningFocusTaskID = task.id
+                        showFocusPlanning = true
+                    }
+                } label: {
+                    Label(currentTask?.repeatEveryDays == nil ? "Auf morgen / anderen Tag verschieben" : "Routine verschieben", systemImage: "calendar.badge.clock")
+                        .font(.system(size: 12, weight: .semibold))
+                        .foregroundStyle(world.accent)
+                }
+                .buttonStyle(.plain)
+                .accessibilityHint("Öffnet die Datumsplanung für den aktuellen Fokus")
                 HStack {
                     if chosenTasks.count > 1 {
                         Button { chooseAnother() } label: {
