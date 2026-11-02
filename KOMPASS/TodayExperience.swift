@@ -31,11 +31,36 @@ struct KExperienceHome: View {
     private var availableTasks: [TaskItem] { state.tasks.filter { $0.isAvailable && $0.repeatEveryDays == nil } }
     private var availableRoutines: [TaskItem] { state.tasks.filter { $0.isAvailable && $0.repeatEveryDays != nil } }
     private var allAvailable: [TaskItem] { availableTasks + availableRoutines }
-    private var chosenTasks: [TaskItem] {
-        guard usesManualFocus else { return allAvailable }
+    // B2: Nur bereits vorhandene Informationen verwenden. Kein künstlicher Dringlichkeits-Score.
+    // Eine manuelle Auswahl hat immer Vorrang und behält die vom Nutzer festgelegte Reihenfolge.
+    private var suggestedTasks: [TaskItem] {
+        allAvailable.sorted { lhs, rhs in
+            let lhsDue = lhs.nextDueDate != nil && lhs.nextDueDate! <= Date()
+            let rhsDue = rhs.nextDueDate != nil && rhs.nextDueDate! <= Date()
+            if lhsDue != rhsDue { return lhsDue }
+            let lhsHasStep = lhs.steps.contains(where: { !$0.done }) || !(lhs.firstStep ?? "").trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+            let rhsHasStep = rhs.steps.contains(where: { !$0.done }) || !(rhs.firstStep ?? "").trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+            if lhsHasStep != rhsHasStep { return lhsHasStep }
+            if lhs.created != rhs.created { return lhs.created < rhs.created }
+            return lhs.id.uuidString < rhs.id.uuidString
+        }
+    }
+    private var manualChoices: [TaskItem] {
         let ids = savedFocusIDs.split(separator: ",").compactMap { UUID(uuidString: String($0)) }
-        let selected = ids.compactMap { id in allAvailable.first(where: { $0.id == id }) }
-        return selected.isEmpty ? allAvailable : selected
+        return ids.compactMap { id in allAvailable.first(where: { $0.id == id }) }
+    }
+    private var chosenTasks: [TaskItem] {
+        if usesManualFocus && !manualChoices.isEmpty { return manualChoices }
+        return suggestedTasks
+    }
+    private var focusReason: String? {
+        guard let task = currentTask else { return nil }
+        if usesManualFocus && !manualChoices.isEmpty { return "Von dir für den Fokus ausgewählt" }
+        if let due = task.nextDueDate, due <= Date() { return "Jetzt fällige Aufgabe oder Routine" }
+        if task.steps.contains(where: { !$0.done }) || !(task.firstStep ?? "").trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            return "Mit einem konkreten ersten Schritt"
+        }
+        return "Verfügbare Aufgabe – du kannst jederzeit wechseln"
     }
     private var currentTask: TaskItem? {
         guard !chosenTasks.isEmpty else { return nil }
@@ -224,6 +249,13 @@ struct KExperienceHome: View {
                         .font(.system(size: 12, weight: .medium))
                         .foregroundStyle(world.muted)
                         .fixedSize(horizontal: false, vertical: true)
+                    if let reason = focusReason {
+                        Label(reason, systemImage: "info.circle")
+                            .font(.system(size: 11, weight: .medium))
+                            .foregroundStyle(world.accent)
+                            .fixedSize(horizontal: false, vertical: true)
+                            .accessibilityLabel("Warum vorgeschlagen: \(reason)")
+                    }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
                 KTodayCompass(world: world, progress: focusProgress, enabled: currentTask != nil) {
