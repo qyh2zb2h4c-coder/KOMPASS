@@ -846,6 +846,8 @@ struct WellbeingView: View {
     @State private var title = ""
     @State private var note = ""
     @State private var showSaved = false
+    // J1: Nur der ausdrücklich ausgewählte Journaleintrag darf gelöscht werden.
+    @State private var journalEntryToDelete: JournalEntry? = nil
     private let icons = ["😞", "😕", "😐", "🙂", "😊"]
     var body: some View {
         ScrollView {
@@ -890,7 +892,24 @@ struct WellbeingView: View {
                     Text("Dein Journal").font(.headline)
                     ForEach(state.journal) { entry in
                         Panel {
-                            HStack { Text(icons[max(0, min(4, entry.mood - 1))]); Text(entry.date, style: .date).font(.caption); Spacer() }
+                            HStack {
+                                Text(icons[max(0, min(4, entry.mood - 1))])
+                                Text(entry.date, style: .date).font(.caption)
+                                Spacer()
+                                Menu {
+                                    Button(role: .destructive) {
+                                        journalEntryToDelete = entry
+                                    } label: {
+                                        Label("Eintrag löschen", systemImage: "trash")
+                                    }
+                                } label: {
+                                    Image(systemName: "ellipsis.circle")
+                                        .font(.title3)
+                                        .frame(minWidth: 44, minHeight: 44)
+                                        .contentShape(Rectangle())
+                                }
+                                .accessibilityLabel("Optionen für Journaleintrag vom \(entry.date.formatted(date: .abbreviated, time: .omitted))")
+                            }
                             if !entry.title.isEmpty { Text(entry.title).font(.headline) }
                             if !entry.body.isEmpty { Text(entry.body) }
                         }
@@ -901,6 +920,26 @@ struct WellbeingView: View {
             .navigationTitle("Wohlbefinden")
         .kompassCanvas()
             .alert("Gespeichert", isPresented: $showSaved) { Button("Okay", role: .cancel) {} }
+            .alert("Journaleintrag löschen?", isPresented: Binding(
+                get: { journalEntryToDelete != nil },
+                set: { if !$0 { journalEntryToDelete = nil } }
+            )) {
+                Button("Eintrag löschen", role: .destructive) {
+                    if let id = journalEntryToDelete?.id,
+                       let index = state.journal.firstIndex(where: { $0.id == id }) {
+                        // Die bestehende @Published-Speicherung übernimmt den Persistenzschritt.
+                        state.journal.remove(at: index)
+                    }
+                    journalEntryToDelete = nil
+                }
+                Button("Abbrechen", role: .cancel) {
+                    journalEntryToDelete = nil
+                }
+            } message: {
+                if let entry = journalEntryToDelete {
+                    Text("Der Eintrag vom \(entry.date.formatted(date: .abbreviated, time: .omitted)) wird aus deinem aktuellen Journal entfernt. Das lässt sich in KOMPASS nicht rückgängig machen. Vorhandene externe Backups bleiben unverändert.")
+                }
+            }
             .kompassKeyboardDone()
     }
 }
