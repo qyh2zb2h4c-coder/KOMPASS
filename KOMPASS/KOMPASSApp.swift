@@ -848,6 +848,9 @@ struct WellbeingView: View {
     @State private var showSaved = false
     // J1: Nur der ausdrücklich ausgewählte Journaleintrag darf gelöscht werden.
     @State private var journalEntryToDelete: JournalEntry? = nil
+    @ObservedObject private var calendarStore = CalendarStore.shared
+    @State private var journalEntryToLink: UUID? = nil
+
     private let icons = ["😞", "😕", "😐", "🙂", "😊"]
     var body: some View {
         ScrollView {
@@ -897,6 +900,24 @@ struct WellbeingView: View {
                                 Text(entry.date, style: .date).font(.caption)
                                 Spacer()
                                 Menu {
+                                    Button {
+                                        updateJournal(entry.id) { $0.markedForDoctor.toggle() }
+                                    } label: {
+                                        Label(entry.markedForDoctor ? "Vormerkung entfernen" : "Für Arztgespräch vormerken", systemImage: "bookmark")
+                                    }
+                                    Button {
+                                        journalEntryToLink = entry.id
+                                    } label: {
+                                        Label("Mit Termin verknüpfen", systemImage: "calendar.badge.plus")
+                                    }
+                                    if entry.linkedAppointmentID != nil {
+                                        Button {
+                                            updateJournal(entry.id) { $0.linkedAppointmentID = nil }
+                                        } label: {
+                                            Label("Terminverknüpfung lösen", systemImage: "link.badge.minus")
+                                        }
+                                    }
+                                    Divider()
                                     Button(role: .destructive) {
                                         journalEntryToDelete = entry
                                     } label: {
@@ -909,6 +930,19 @@ struct WellbeingView: View {
                                         .contentShape(Rectangle())
                                 }
                                 .accessibilityLabel("Optionen für Journaleintrag vom \(entry.date.formatted(date: .abbreviated, time: .omitted))")
+                            }
+                            if entry.markedForDoctor {
+                                Label("Für Arztgespräch vorgemerkt", systemImage: "bookmark.fill")
+                                    .font(.caption).foregroundStyle(.secondary)
+                            }
+                            if let appointmentID = entry.linkedAppointmentID {
+                                if let appointment = calendarStore.entries.first(where: { $0.id == appointmentID }) {
+                                    Label("Termin: \(appointment.title) · \(appointment.start.formatted(date: .abbreviated, time: .shortened))", systemImage: "calendar")
+                                        .font(.caption).foregroundStyle(.secondary)
+                                } else {
+                                    Label("Zugeordneter Termin nicht mehr vorhanden", systemImage: "calendar.badge.exclamationmark")
+                                        .font(.caption).foregroundStyle(.secondary)
+                                }
                             }
                             if !entry.title.isEmpty { Text(entry.title).font(.headline) }
                             if !entry.body.isEmpty { Text(entry.body) }
@@ -940,7 +974,54 @@ struct WellbeingView: View {
                     Text("Der Eintrag vom \(entry.date.formatted(date: .abbreviated, time: .omitted)) wird aus deinem aktuellen Journal entfernt. Das lässt sich in KOMPASS nicht rückgängig machen. Vorhandene externe Backups bleiben unverändert.")
                 }
             }
+            .sheet(isPresented: Binding(
+                get: { journalEntryToLink != nil },
+                set: { if !$0 { journalEntryToLink = nil } }
+            )) {
+                NavigationStack {
+                    List {
+                        Section {
+                            if calendarStore.entries.isEmpty {
+                                Text("Noch keine Termine vorhanden. Du kannst den Eintrag stattdessen für ein Arztgespräch vormerken.")
+                                    .foregroundStyle(.secondary)
+                            }
+                            ForEach(calendarStore.entries.sorted { $0.start < $1.start }) { appointment in
+                                Button {
+                                    if let id = journalEntryToLink {
+                                        updateJournal(id) { $0.linkedAppointmentID = appointment.id }
+                                    }
+                                    journalEntryToLink = nil
+                                } label: {
+                                    VStack(alignment: .leading, spacing: 4) {
+                                        Text(appointment.title)
+                                        Text(appointment.start.formatted(date: .abbreviated, time: .shortened))
+                                            .font(.caption).foregroundStyle(.secondary)
+                                    }
+                                }
+                            }
+                        } header: {
+                            Text("Termin bewusst auswählen")
+                        } footer: {
+                            Text("KOMPASS erkennt nicht automatisch, welche Termine Arzttermine sind. Der Journaleintrag wird nicht in den Termin kopiert.")
+                        }
+                    }
+                    .navigationTitle("Termin verknüpfen")
+                    .navigationBarTitleDisplayMode(.inline)
+                    .toolbar {
+                        ToolbarItem(placement: .cancellationAction) {
+                            Button("Abbrechen") { journalEntryToLink = nil }
+                        }
+                    }
+                }
+            }
             .kompassKeyboardDone()
+    }
+
+    private func updateJournal(_ id: UUID, change: (inout JournalEntry) -> Void) {
+        guard let index = state.journal.firstIndex(where: { $0.id == id }) else { return }
+        var updated = state.journal[index]
+        change(&updated)
+        state.journal[index] = updated
     }
 }
 

@@ -73,6 +73,29 @@ struct JournalEntry: Identifiable, Codable {
     var mood: Int
     var title: String
     var body: String
+    // J2: Nur eine lokale Referenz, keine Kopie des Journaltextes im Termin.
+    var markedForDoctor: Bool = false
+    var linkedAppointmentID: UUID? = nil
+
+    enum CodingKeys: String, CodingKey {
+        case id, date, mood, title, body, markedForDoctor, linkedAppointmentID
+    }
+    init(id: UUID = UUID(), date: Date = Date(), mood: Int, title: String, body: String,
+         markedForDoctor: Bool = false, linkedAppointmentID: UUID? = nil) {
+        self.id = id; self.date = date; self.mood = mood
+        self.title = title; self.body = body
+        self.markedForDoctor = markedForDoctor; self.linkedAppointmentID = linkedAppointmentID
+    }
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        id = try c.decode(UUID.self, forKey: .id)
+        date = try c.decode(Date.self, forKey: .date)
+        mood = try c.decode(Int.self, forKey: .mood)
+        title = try c.decode(String.self, forKey: .title)
+        body = try c.decode(String.self, forKey: .body)
+        markedForDoctor = try c.decodeIfPresent(Bool.self, forKey: .markedForDoctor) ?? false
+        linkedAppointmentID = try c.decodeIfPresent(UUID.self, forKey: .linkedAppointmentID)
+    }
 }
 
 struct SettingsData: Codable {
