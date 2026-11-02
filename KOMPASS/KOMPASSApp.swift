@@ -447,6 +447,8 @@ struct TasksView: View {
     @State private var showingEditor = false
     @State private var schedulingRoutineID: UUID?
     @State private var showingSchedule = false
+    @State private var schedulingTaskID: UUID?
+    @State private var showingTaskSchedule = false
     @State private var skipCandidateID: UUID?
     @State private var showingSkipConfirmation = false
     @State private var reminderTaskID: UUID?
@@ -466,7 +468,7 @@ struct TasksView: View {
                             Image(systemName: task.done ? "checkmark.circle.fill" : (task.isAvailable ? "circle" : "clock")).font(.title3)
                         }.buttonStyle(.plain)
                         .disabled(!task.isAvailable && !task.done)
-                        .accessibilityLabel(task.done ? "Als offen markieren" : (task.isAvailable ? "Als erledigt markieren" : "Routine noch nicht fällig"))
+                        .accessibilityLabel(task.done ? "Als offen markieren" : (task.isAvailable ? "Als erledigt markieren" : "Noch nicht geplant"))
                         NavigationLink {
                             TaskCoachView(taskID: task.id)
                         } label: {
@@ -483,6 +485,10 @@ struct TasksView: View {
                                         Text("Wieder fällig: \(due.formatted(date: .abbreviated, time: .omitted))")
                                             .font(.caption).foregroundStyle(.secondary)
                                     }
+                                }
+                                if task.repeatEveryDays == nil, let due = task.nextDueDate, !task.done {
+                                    Text("Geplant: \(due.formatted(date: .abbreviated, time: .omitted))")
+                                        .font(.caption).foregroundStyle(.secondary)
                                 }
                                 if let step = task.firstStep, !step.isEmpty {
                                     Text("Erster Schritt: " + step).font(.caption).foregroundStyle(.secondary).lineLimit(2)
@@ -507,6 +513,16 @@ struct TasksView: View {
                             } label: {
                                 Label((task.repeatEveryDays != nil ? task.routineReminderHour != nil : task.reminderAt != nil) ? "Erinnerung ändern" : "Erinnerung einstellen", systemImage: "bell")
                                     .font(.subheadline)
+                            }
+                            .buttonStyle(.bordered)
+                            .controlSize(.small)
+                        }
+                        if task.repeatEveryDays == nil && !task.done {
+                            Button {
+                                schedulingTaskID = task.id
+                                showingTaskSchedule = true
+                            } label: {
+                                Label(task.nextDueDate == nil ? "Tag festlegen" : "Verschieben / Planung", systemImage: "calendar.badge.clock")
                             }
                             .buttonStyle(.bordered)
                             .controlSize(.small)
@@ -547,6 +563,9 @@ struct TasksView: View {
         .sheet(isPresented: $showingEditor) {
             if let id = editingTaskID { EditTaskSheet(taskID: id) }
         }
+        .sheet(isPresented: $showingTaskSchedule) {
+            if let id = schedulingTaskID { PlanOneTimeTaskSheet(taskID: id) }
+        }
         .sheet(isPresented: $showingSchedule) {
             if let id = schedulingRoutineID {
                 PostponeRoutineSheet(taskID: id)
@@ -561,6 +580,56 @@ struct TasksView: View {
         } message: {
             Text("Es wird nichts als erledigt gezählt. Der nächste Durchgang wird ab heute geplant; vorhandene Teilschritt-Häkchen werden zurückgesetzt.")
         }
+    }
+}
+
+// Einmalige Aufgaben nutzen das vorhandene optionale nextDueDate-Feld.
+// Kein neues Backupfeld und keine Änderung an Routinen erforderlich.
+struct PlanOneTimeTaskSheet: View {
+    @EnvironmentObject private var state: AppState
+    @Environment(\.dismiss) private var dismiss
+    let taskID: UUID
+    @State private var date = Calendar.current.startOfDay(for: Date())
+    @State private var hasDate = true
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                Section("Wann passt es?") {
+                    Toggle("Für einen Tag planen", isOn: $hasDate)
+                    if hasDate {
+                        DatePicker("Geplant für", selection: $date, in: Calendar.current.startOfDay(for: Date())..., displayedComponents: .date)
+                        HStack {
+                            Button("Heute") { date = Calendar.current.startOfDay(for: Date()) }
+                            Spacer()
+                            Button("Morgen") { date = Calendar.current.date(byAdding: .day, value: 1, to: Calendar.current.startOfDay(for: Date())) ?? Date() }
+                        }
+                    }
+                    Text("Ohne Datum bleibt die Aufgabe jederzeit verfügbar. Eine spätere Planung blendet sie bis zu diesem Tag aus dem Tagesfokus aus.")
+                        .font(.footnote).foregroundStyle(.secondary)
+                }
+            }
+            .navigationTitle("Aufgabe planen")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) { Button("Abbrechen") { dismiss() } }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Speichern") {
+                        guard let i = state.tasks.firstIndex(where: { $0.id == taskID }),
+                              state.tasks[i].repeatEveryDays == nil, !state.tasks[i].done else { return }
+                        state.tasks[i].nextDueDate = hasDate ? Calendar.current.startOfDay(for: date) : nil
+                        dismiss()
+                    }
+                }
+            }
+            .onAppear {
+                if let item = state.tasks.first(where: { $0.id == taskID }) {
+                    hasDate = item.nextDueDate != nil
+                    date = max(Calendar.current.startOfDay(for: Date()), item.nextDueDate ?? Date())
+                }
+            }
+        }
+        .presentationDetents([.medium])
     }
 }
 
@@ -616,6 +685,8 @@ struct EditTaskSheet: View {
     @State private var paused = false
     @State private var loaded = false
     @State private var showPostponeSheet = false
+    @State private var hasPlannedDay = false
+    @State private var plannedDay = Calendar.current.startOfDay(for: Date())
     private let intervals = [0, 1, 2, 3, 7, 14, 28]
 
     var body: some View {
@@ -641,6 +712,16 @@ struct EditTaskSheet: View {
                     }
                     Text("Beim Ändern des Rhythmus bleibt ein bereits geplanter nächster Termin erhalten. Der neue Abstand gilt nach dem nächsten Abschluss.")
                         .font(.footnote).foregroundStyle(.secondary)
+                }
+                if repeatDays == 0 {
+                    Section("Einmalige Aufgabe planen") {
+                        Toggle("Für einen Tag planen", isOn: $hasPlannedDay)
+                        if hasPlannedDay {
+                            DatePicker("Geplant für", selection: $plannedDay, in: Calendar.current.startOfDay(for: Date())..., displayedComponents: .date)
+                        }
+                        Text("Ohne Datum ist die Aufgabe jederzeit verfügbar. Ein zukünftiger Tag hält sie bis dahin aus dem Tagesfokus heraus.")
+                            .font(.footnote).foregroundStyle(.secondary)
+                    }
                 }
                 if repeatDays > 0 {
                     Section("Nächste Fälligkeit") {
@@ -689,6 +770,8 @@ struct EditTaskSheet: View {
         title = item.title
         repeatDays = item.repeatEveryDays ?? 0
         paused = item.routinePaused
+        hasPlannedDay = item.nextDueDate != nil
+        plannedDay = max(Calendar.current.startOfDay(for: Date()), item.nextDueDate ?? Date())
     }
 
     private func save() {
@@ -700,7 +783,7 @@ struct EditTaskSheet: View {
         }
         item.repeatEveryDays = repeatDays == 0 ? nil : repeatDays
         item.routinePaused = repeatDays > 0 && paused
-        if repeatDays == 0 { item.nextDueDate = nil }
+        if repeatDays == 0 { item.nextDueDate = hasPlannedDay ? Calendar.current.startOfDay(for: plannedDay) : nil }
         state.tasks[index] = item
         dismiss()
     }
@@ -711,6 +794,8 @@ struct AddTaskSheet: View {
     @Environment(\.dismiss) private var dismiss
     @State private var title = ""
     @State private var repeatDays = 0
+    @State private var hasPlannedDay = false
+    @State private var plannedDay = Calendar.current.startOfDay(for: Date())
     var body: some View {
         NavigationStack {
             Form {
@@ -723,6 +808,12 @@ struct AddTaskSheet: View {
                     Text("Wöchentlich").tag(7)
                     Text("Alle 2 Wochen").tag(14)
                     Text("Alle 4 Wochen").tag(28)
+                }
+                if repeatDays == 0 {
+                    Toggle("Für einen Tag planen", isOn: $hasPlannedDay)
+                    if hasPlannedDay {
+                        DatePicker("Geplant für", selection: $plannedDay, in: Calendar.current.startOfDay(for: Date())..., displayedComponents: .date)
+                    }
                 }
                 Text("Wiederkehrende Aufgaben erscheinen nach Erledigung erst zum nächsten Termin. Verpasste Durchgänge werden nicht angesammelt.")
                     .font(.footnote).foregroundStyle(.secondary)
@@ -737,6 +828,7 @@ struct AddTaskSheet: View {
                     Button("Speichern") {
                         var item = TaskItem(title: title.trimmingCharacters(in: .whitespacesAndNewlines))
                         item.repeatEveryDays = repeatDays == 0 ? nil : repeatDays
+                        if repeatDays == 0 && hasPlannedDay { item.nextDueDate = Calendar.current.startOfDay(for: plannedDay) }
                         state.tasks.insert(item, at: 0)
                         dismiss()
                     }
