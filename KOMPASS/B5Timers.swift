@@ -70,47 +70,103 @@ struct StepWaitPicker: View {
     }
 }
 
+// Gemeinsame, sekundengenau aktualisierte Anzeige. Kein laufender Hintergrund-Timer nötig.
+struct KLiveTimerCard: View {
+    let record: KTimerRecord
+    var compact = false
+    var onStop: (() -> Void)? = nil
+
+    var body: some View {
+        TimelineView(.periodic(from: .now, by: 1)) { context in
+            let seconds = max(0, Int(ceil(record.endsAt.timeIntervalSince(context.date))))
+            let total = max(1, record.minutes * 60)
+            let elapsed = max(0, min(1, 1 - Double(seconds) / Double(total)))
+            VStack(alignment: .leading, spacing: compact ? 7 : 13) {
+                HStack {
+                    Label(record.title, systemImage: record.id.hasPrefix("appliance.") ? "washer" : "hourglass")
+                        .font(.headline)
+                    Spacer()
+                    Text(seconds == 0 ? "Abgelaufen" : "Läuft")
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(seconds == 0 ? Color.secondary : Color.green)
+                }
+                Text(String(format: "%02d:%02d:%02d", seconds / 3600, (seconds % 3600) / 60, seconds % 60))
+                    .font(.system(size: compact ? 25 : 39, weight: .bold, design: .rounded))
+                    .monospacedDigit()
+                    .contentTransition(.numericText())
+                    .accessibilityLabel("Verbleibende Zeit")
+                ProgressView(value: elapsed)
+                    .tint(.green)
+                HStack {
+                    Text("Fertig um " + record.endsAt.formatted(date: .omitted, time: .shortened))
+                        .font(.caption).foregroundStyle(.secondary)
+                    Spacer()
+                    if let onStop {
+                        Button("Beenden", role: .destructive, action: onStop)
+                            .font(.caption.weight(.medium))
+                    }
+                }
+            }
+            .padding(compact ? 13 : 18)
+            .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 18))
+        }
+    }
+}
+
 struct KHouseholdTimerView: View {
     @Environment(\.dismiss) private var dismiss
     @State private var selected = "Waschmaschine"
     @State private var minutes = 90
     @State private var revision = 0
     @State private var notice = ""
+    @State private var isStarting = false
+
     var body: some View {
         NavigationStack {
-            Form {
-                Section("Haushaltsgerät") {
-                    Picker("Gerät", selection: $selected) {
-                        ForEach(KTimerStore.appliances, id: \.self) { Text($0).tag($0) }
-                    }
-                    .onChange(of: selected) { _, value in minutes = KTimerStore.defaultMinutes(value); notice = "" }
-                    Stepper("Laufzeit: \(minutes) Minuten", value: $minutes, in: 1...1440)
-                    Button("Timer starten oder aktualisieren") {
-                        KTimerStore.setDefault(minutes, for: selected)
-                        Task {
-                            let granted = await KTimerStore.start(id: "appliance." + selected, title: selected, minutes: minutes)
-                            revision += 1
-                            notice = granted ? "Timer läuft. Du wirst benachrichtigt." : "Timer gespeichert. Bitte Benachrichtigungen in iOS erlauben, damit eine Erinnerung erscheint."
-                        }
-                    }
-                }
-                Section("Aktuelle Timer") {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 18) {
                     let _ = revision
-                    ForEach(KTimerStore.records().filter { $0.id.hasPrefix("appliance.") && $0.endsAt > Date() }) { record in
-                        VStack(alignment: .leading, spacing: 6) {
-                            Text(record.title).font(.headline)
-                            Text("Voraussichtlich fertig: \(record.endsAt.formatted(date: .omitted, time: .shortened))")
-                            Button("Timer beenden", role: .destructive) {
-                                KTimerStore.stop(id: record.id); revision += 1
+                    let active = KTimerStore.records().filter { $0.id.hasPrefix("appliance.") && $0.endsAt > Date() }
+                    if !active.isEmpty {
+                        Text("Aktive Timer").font(.title2.bold())
+                        ForEach(active) { record in
+                            KLiveTimerCard(record: record) {
+                                KTimerStore.stop(id: record.id)
+                                revision += 1
                             }
                         }
                     }
-                }
-                if !notice.isEmpty { Section { Text(notice).font(.footnote) } }
-                Section {
+                    VStack(alignment: .leading, spacing: 14) {
+                        Text("Timer starten oder ändern").font(.headline)
+                        Picker("Gerät", selection: $selected) {
+                            ForEach(KTimerStore.appliances, id: \.self) { Text($0).tag($0) }
+                        }
+                        .onChange(of: selected) { _, value in minutes = KTimerStore.defaultMinutes(value); notice = "" }
+                        Stepper("Laufzeit: \(minutes) Minuten", value: $minutes, in: 1...1440)
+                        Button {
+                            guard !isStarting else { return }
+                            isStarting = true
+                            KTimerStore.setDefault(minutes, for: selected)
+                            Task {
+                                let granted = await KTimerStore.start(id: "appliance." + selected, title: selected, minutes: minutes)
+                                revision += 1
+                                isStarting = false
+                                notice = granted ? "Timer gestartet." : "Timer gespeichert. Bitte iOS-Mitteilungen erlauben."
+                            }
+                        } label: {
+                            Label(isStarting ? "Timer wird gestartet …" : "Timer starten oder aktualisieren", systemImage: "play.fill")
+                                .frame(maxWidth: .infinity)
+                        }
+                        .buttonStyle(.borderedProminent)
+                        .disabled(isStarting)
+                    }
+                    .padding(18)
+                    .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 18))
+                    if !notice.isEmpty { Text(notice).font(.footnote) }
                     Text("NFC: In Apple Kurzbefehle eine persönliche NFC-Automation anlegen und die KOMPASS-Aktion ‚Haushaltstimer starten‘ mit dem passenden Gerät wählen. Der Sticker erkennt nicht die echte Restlaufzeit des Geräts.")
                         .font(.footnote).foregroundStyle(.secondary)
                 }
+                .padding()
             }
             .navigationTitle("Haushaltstimer")
             .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Fertig") { dismiss() } } }

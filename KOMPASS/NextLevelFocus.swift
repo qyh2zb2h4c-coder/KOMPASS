@@ -19,6 +19,7 @@ struct KImmersiveFocusView: View {
     @State private var showComplete = false
     @State private var sessionFinished = false
     @State private var waitRevision = 0
+    @State private var waitStarting = false
     @State private var notificationNotice = ""
     let taskID: UUID
 
@@ -67,14 +68,18 @@ struct KImmersiveFocusView: View {
                                         .font(.caption).foregroundStyle(world.muted)
                                 } else {
                                     Button {
+                                        guard !waitStarting else { return }
+                                        waitStarting = true
                                         Task {
                                             let granted = await KTimerStore.start(id: "step." + next.id.uuidString,
                                                 title: "Einwirkzeit: " + next.text, minutes: wait)
                                             waitRevision += 1
+                                            waitStarting = false
                                             if !granted { notificationNotice = "Timer gespeichert – für eine Erinnerung bitte iOS-Benachrichtigungen erlauben." }
                                         }
-                                    } label: { Label("Einwirkzeit starten (\(wait) Min.)", systemImage: "hourglass") }
+                                    } label: { Label(waitStarting ? "Einwirkzeit wird gestartet …" : "Einwirkzeit starten (\(wait) Min.)", systemImage: "hourglass") }
                                         .buttonStyle(.bordered)
+                                        .disabled(waitStarting)
                                 }
                             }
                             Button { markStep(next) } label: {
@@ -104,15 +109,18 @@ struct KImmersiveFocusView: View {
                     if !notificationNotice.isEmpty {
                         Text(notificationNotice).font(.caption).foregroundStyle(world.muted)
                     }
-                    if steps.contains(where: { step in
-                        KTimerStore.record("step." + step.id.uuidString).map { $0.endsAt > Date() } ?? false
-                    }) {
-                        KGlassCard(world: world) {
-                            Label("Einwirkzeit läuft", systemImage: "hourglass")
-                            ForEach(steps) { step in
-                                if let record = KTimerStore.record("step." + step.id.uuidString), record.endsAt > Date() {
-                                    Text("\(step.text): bis \(record.endsAt.formatted(date: .omitted, time: .shortened))")
-                                        .font(.caption)
+                    let _ = waitRevision
+                    let runningWaits = steps.compactMap { step -> KTimerRecord? in
+                        guard let record = KTimerStore.record("step." + step.id.uuidString), record.endsAt > Date() else { return nil }
+                        return record
+                    }
+                    if !runningWaits.isEmpty {
+                        VStack(alignment: .leading, spacing: 10) {
+                            Text("Aktive Einwirkzeiten").font(.headline).foregroundStyle(world.ink)
+                            ForEach(runningWaits) { record in
+                                KLiveTimerCard(record: record, compact: true) {
+                                    KTimerStore.stop(id: record.id)
+                                    waitRevision += 1
                                 }
                             }
                         }

@@ -26,6 +26,7 @@ struct KExperienceHome: View {
     @State private var showAllRoutines = false
     @State private var planningFocusTaskID: UUID?
     @State private var showFocusPlanning = false
+    @State private var showActiveTimers = false
 
     private var world: KWorld { KWorld(state.settings.theme) }
     private var day: Calendar { Calendar.current }
@@ -95,6 +96,7 @@ struct KExperienceHome: View {
         ScrollView(showsIndicators: false) {
             VStack(alignment: .leading, spacing: 19) {
                 header
+                activeTimersPreview
                 modeSwitch
                 if homeMode == "focus" {
                     focusContent
@@ -109,6 +111,7 @@ struct KExperienceHome: View {
             .padding(.top, 8)
             .padding(.bottom, 34)
         }
+        .sheet(isPresented: $showActiveTimers) { KHouseholdTimerView() }
         .sheet(isPresented: $showNewTask) { AddTaskSheet() }
         .sheet(isPresented: $showThoughtCapture) { QuickThoughtSheet() }
         .sheet(isPresented: $showFocusPicker) { KFocusChooser() }
@@ -189,6 +192,48 @@ struct KExperienceHome: View {
                     .padding(.horizontal, 10).padding(.vertical, 8)
                     .background(world.accent.opacity(0.12), in: Capsule())
                     .accessibilityLabel("Heute \(todayWins) Aufgaben oder Routinen erledigt")
+                }
+            }
+        }
+    }
+
+    private var activeTimersPreview: some View {
+        TimelineView(.periodic(from: .now, by: 1)) { context in
+            let _ = refreshToken
+            let active = KTimerStore.records().filter { $0.endsAt > context.date }
+            if !active.isEmpty {
+                VStack(alignment: .leading, spacing: 9) {
+                    HStack {
+                        Label("Aktive Timer", systemImage: "timer")
+                            .font(.subheadline.weight(.bold)).foregroundStyle(world.ink)
+                        Spacer()
+                        Button("Alle anzeigen") { showActiveTimers = true }
+                            .font(.caption.weight(.semibold))
+                    }
+                    ForEach(active.prefix(3)) { record in
+                        Button {
+                            if record.id.hasPrefix("appliance.") { showActiveTimers = true }
+                            else if let task = state.tasks.first(where: { $0.steps.contains(where: { "step." + $0.id.uuidString == record.id }) }) {
+                                focusRequest = KFocusRequest(id: task.id)
+                            }
+                        } label: {
+                            HStack {
+                                Text(record.title).lineLimit(1)
+                                Spacer()
+                                let secs = max(0, Int(ceil(record.endsAt.timeIntervalSince(context.date))))
+                                Text(String(format: "%02d:%02d:%02d", secs / 3600, (secs % 3600) / 60, secs % 60))
+                                    .monospacedDigit()
+                            }
+                            .font(.subheadline)
+                            .foregroundStyle(world.ink)
+                            .padding(11)
+                            .background(world.surface, in: RoundedRectangle(cornerRadius: 12))
+                        }
+                        .buttonStyle(.plain)
+                    }
+                    if active.count > 3 {
+                        Text("Weitere \(active.count - 3) Timer aktiv").font(.caption).foregroundStyle(world.muted)
+                    }
                 }
             }
         }
