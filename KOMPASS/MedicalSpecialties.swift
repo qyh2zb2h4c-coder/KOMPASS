@@ -66,11 +66,18 @@ struct MedicalTopic: Identifiable, Codable {
 
 struct MedicalSpecialtiesView: View {
     @ObservedObject private var store = MedicalSpecialtyStore.shared
+    @ObservedObject private var thoughts = ThoughtsStore.shared
+    @State private var showAppointmentMode = false
     @State private var showNew = false
     @State private var newName = ""
     var body: some View {
         NavigationStack {
             List {
+                Section {
+                    Button { showAppointmentMode = true } label: {
+                        Label("Arztterminmodus öffnen", systemImage: "stethoscope")
+                    }
+                } footer: { Text("Fachrichtung und vorhandenen Kalendertermin auswählen, dann Gesprächspunkte abhaken.") }
                 if store.specialties.isEmpty {
                     ContentUnavailableView("Noch keine Fachrichtungen", systemImage: "stethoscope",
                                            description: Text("Lege zum Beispiel Psychiatrie oder Hausarzt an. Deine bisherigen Arzt-Notizen bleiben unverändert."))
@@ -81,13 +88,15 @@ struct MedicalSpecialtiesView: View {
                     } label: {
                         VStack(alignment: .leading, spacing: 4) {
                             Text(specialty.name)
-                            Text("\(store.topics.filter { $0.specialtyID == specialty.id && !$0.discussed }.count) offene Gesprächspunkte")
+                            Text("\(thoughts.entries.filter { $0.forAppointment && !$0.archived && $0.specialtyID == specialty.id && !$0.discussed }.count) offene Gesprächspunkte")
                                 .font(.caption).foregroundStyle(.secondary)
                         }
                     }
                 }
             }
-            .navigationTitle("Meine Fachrichtungen")
+            .navigationTitle("Meine Arztgespräche")
+            .sheet(isPresented: $showAppointmentMode) { AppointmentModeView() }
+            .onAppear { thoughts.migrateLegacyMedicalTopics(store.topics) }
             .toolbar {
                 ToolbarItem(placement: .primaryAction) {
                     Button { newName = ""; showNew = true } label: { Image(systemName: "plus") }
@@ -105,42 +114,55 @@ struct MedicalSpecialtiesView: View {
 struct MedicalSpecialtyDetailView: View {
     let specialtyID: UUID
     @ObservedObject private var store = MedicalSpecialtyStore.shared
+    @ObservedObject private var thoughts = ThoughtsStore.shared
     @State private var newTopic = ""
     @State private var renameText = ""
     @State private var showRename = false
     private var specialty: MedicalSpecialty? { store.specialties.first { $0.id == specialtyID } }
-    private var points: [MedicalTopic] { store.topics.filter { $0.specialtyID == specialtyID } }
+    private var points: [CapturedThought] { thoughts.entries.filter { $0.forAppointment && $0.specialtyID == specialtyID } }
     var body: some View {
         List {
             Section("Gesprächspunkt hinzufügen") {
                 TextField("Was möchtest du ansprechen?", text: $newTopic, axis: .vertical)
                     .lineLimit(2...5)
                 Button("Gesprächspunkt speichern") {
-                    store.addTopic(newTopic, specialtyID: specialtyID)
+                    var thought = CapturedThought(text: newTopic, forAppointment: true)
+                    thought.specialtyID = specialtyID
+                    thoughts.updateOrInsert(thought)
                     newTopic = ""
                 }
                 .disabled(newTopic.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
             }
             Section("Offene Punkte") {
-                let open = points.filter { !$0.discussed }
+                let open = points.filter { !$0.discussed && !$0.archived }
                 if open.isEmpty { Text("Keine offenen Punkte").foregroundStyle(.secondary) }
                 ForEach(open) { point in
-                    Button { store.toggleDiscussed(point.id) } label: {
+                    Button { if point.archived { thoughts.reopen(thoughtID: point.id) }
+                        else {
+                            var changed = point
+                            changed.discussed.toggle()
+                            thoughts.update(changed)
+                        } } label: {
                         Label(point.text, systemImage: "circle").foregroundStyle(.primary)
                     }
                 }
             }
-            if points.contains(where: { $0.discussed }) {
+            if points.contains(where: { $0.discussed || $0.archived }) {
                 Section("Besprochen") {
-                    ForEach(points.filter(\.discussed)) { point in
-                        Button { store.toggleDiscussed(point.id) } label: {
+                    ForEach(points.filter { $0.discussed || $0.archived }) { point in
+                        Button { if point.archived { thoughts.reopen(thoughtID: point.id) }
+                        else {
+                            var changed = point
+                            changed.discussed.toggle()
+                            thoughts.update(changed)
+                        } } label: {
                             Label(point.text, systemImage: "checkmark.circle.fill").foregroundStyle(.secondary)
                         }
                     }
                 }
             }
             Section {
-                Text("Offene Punkte bleiben dauerhaft erhalten. Die Zuordnung zu einzelnen Kalenderterminen folgt in J2.2.")
+                Text("Offene Punkte bleiben erhalten. Besprochene Punkte können erneut geöffnet werden. Arzttermine wählst du im bestehenden Terminmodus aus.")
                     .font(.footnote).foregroundStyle(.secondary)
             }
         }

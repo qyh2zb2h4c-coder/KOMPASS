@@ -12,10 +12,11 @@ struct CapturedThought: Identifiable, Codable {
     var archived: Bool = false
     var priority: Int = 1 // 0 = Wichtig, 1 = Normal, 2 = Später
     var linkedTaskID: UUID? = nil
+    var specialtyID: UUID? = nil
     var archivedAt: Date? = nil
 
     enum CodingKeys: String, CodingKey {
-        case id, createdAt, updatedAt, text, forAppointment, category, discussed, archived, priority, linkedTaskID, archivedAt
+        case id, createdAt, updatedAt, text, forAppointment, category, discussed, archived, priority, linkedTaskID, archivedAt, specialtyID
     }
     init(text: String, forAppointment: Bool = false, category: String = "Ohne Kategorie") {
         self.text = text
@@ -34,6 +35,7 @@ struct CapturedThought: Identifiable, Codable {
         archived = try c.decodeIfPresent(Bool.self, forKey: .archived) ?? false
         priority = try c.decodeIfPresent(Int.self, forKey: .priority) ?? 1
         linkedTaskID = try c.decodeIfPresent(UUID.self, forKey: .linkedTaskID)
+        specialtyID = try c.decodeIfPresent(UUID.self, forKey: .specialtyID)
         archivedAt = try c.decodeIfPresent(Date.self, forKey: .archivedAt)
     }
 }
@@ -92,6 +94,39 @@ struct CapturedThought: Identifiable, Codable {
         return finished
     }
 
+    // J2.1 migration is additive: legacy MedicalTopic data remains intact for rollback.
+    // Reusing the original UUID prevents duplicates on repeated launches.
+    func migrateLegacyMedicalTopics(_ topics: [MedicalTopic]) {
+        var changed = false
+        for topic in topics where !entries.contains(where: { $0.id == topic.id }) {
+            var thought = CapturedThought(text: topic.text, forAppointment: true)
+            thought.id = topic.id
+            thought.specialtyID = topic.specialtyID
+            thought.discussed = topic.discussed
+            thought.createdAt = topic.createdAt
+            entries.append(thought)
+            changed = true
+        }
+        if changed { persist() }
+    }
+
+    func assignSpecialty(thoughtID: UUID, specialtyID: UUID?) {
+        guard let index = entries.firstIndex(where: { $0.id == thoughtID }) else { return }
+        entries[index].specialtyID = specialtyID
+        entries[index].forAppointment = true
+        entries[index].updatedAt = Date()
+        persist()
+    }
+
+    func reopen(thoughtID: UUID) {
+        guard let index = entries.firstIndex(where: { $0.id == thoughtID }) else { return }
+        entries[index].discussed = false
+        entries[index].archived = false
+        entries[index].archivedAt = nil
+        entries[index].updatedAt = Date()
+        persist()
+    }
+
     func archiveDiscussed() {
         entries = entries.map { entry in
             var copy = entry
@@ -127,6 +162,8 @@ struct AppointmentRecord: Identifiable, Codable {
     var id: UUID = UUID()
     var date: Date
     var topics: [String]
+    var specialtyID: UUID? = nil
+    var calendarAppointmentID: UUID? = nil
 }
 
 @MainActor final class AppointmentHistory: ObservableObject {
@@ -148,9 +185,9 @@ struct AppointmentRecord: Identifiable, Codable {
             UserDefaults.standard.set(data, forKey: key)
         }
     }
-    func record(date: Date, topics: [String]) {
+    func record(date: Date, topics: [String], specialtyID: UUID? = nil, calendarAppointmentID: UUID? = nil) {
         guard !topics.isEmpty else { return }
-        records.insert(AppointmentRecord(date: date, topics: topics), at: 0)
+        records.insert(AppointmentRecord(date: date, topics: topics, specialtyID: specialtyID, calendarAppointmentID: calendarAppointmentID), at: 0)
         persist()
     }
 }
@@ -202,6 +239,7 @@ struct ThoughtsView: View {
     @State private var showArchive = false
     @State private var showAppointmentMode = false
     @State private var showMedicalSpecialties = false
+    @ObservedObject private var specialties = MedicalSpecialtyStore.shared
 
     private var inbox: [CapturedThought] { store.entries.filter { !$0.archived && !$0.forAppointment } }
     private var appointment: [CapturedThought] {
@@ -227,20 +265,12 @@ struct ThoughtsView: View {
             } footer: { Text("Nur auf diesem Gerät gespeichert. Keine automatische Weitergabe an KI-Anbieter.") }
 
             Section {
-                Button { showAppointmentMode = true } label: {
-                    Label("Arztterminmodus öffnen", systemImage: "stethoscope")
-                        .font(.headline)
-                }
-            } footer: {
-                Text("Gesprächsthemen abhaken und anschließend den Termin abschließen. Offene Themen bleiben erhalten.")
-            }
-            Section {
                 Button { showMedicalSpecialties = true } label: {
-                    Label("Fachrichtungen & dauerhafte Gesprächspunkte", systemImage: "cross.case")
+                    Label("Meine Arztgespräche & Fachrichtungen", systemImage: "cross.case")
                         .font(.headline)
                 }
             } footer: {
-                Text("Getrennte Sammlungen für verschiedene Fachrichtungen. Bisherige Arzt-Notizen bleiben erhalten.")
+                Text("Gesprächspunkte sammeln, Fachrichtungen verwalten und den vorhandenen Arztterminmodus starten.")
             }
             Section("Für meinen nächsten Termin · \(appointment.filter { !$0.discussed }.count) offen") {
                 if appointment.isEmpty {
@@ -276,6 +306,7 @@ struct ThoughtsView: View {
         .sheet(isPresented: $quickEntry) { QuickThoughtSheet() }
         .sheet(isPresented: $showAppointmentMode) { AppointmentModeView() }
         .sheet(isPresented: $showMedicalSpecialties) { MedicalSpecialtiesView() }
+        .onAppear { store.migrateLegacyMedicalTopics(specialties.topics) }
     }
 
     private func thoughtRow(_ entry: CapturedThought) -> some View {
@@ -331,6 +362,12 @@ struct ThoughtEditorView: View {
                             Text("Wichtig").tag(0)
                             Text("Normal").tag(1)
                             Text("Später").tag(2)
+                        }
+                        Picker("Fachrichtung", selection: binding.specialtyID) {
+                            Text("Noch nicht zugeordnet").tag(nil as UUID?)
+                            ForEach(MedicalSpecialtyStore.shared.specialties) { specialty in
+                                Text(specialty.name).tag(Optional(specialty.id))
+                            }
                         }
                         Toggle("Beim Termin besprochen", isOn: binding.discussed)
                     }
@@ -419,14 +456,19 @@ struct ThoughtEditorView: View {
 // Kein Pflichtfragebogen: Der Terminmodus zeigt ausschließlich bereits gesammelte Themen.
 struct AppointmentModeView: View {
     @Environment(\.dismiss) private var dismiss
+    @EnvironmentObject private var appState: AppState
     @ObservedObject private var store = ThoughtsStore.shared
+    @ObservedObject private var specialties = MedicalSpecialtyStore.shared
     @ObservedObject private var history = AppointmentHistory.shared
+    @ObservedObject private var calendar = CalendarStore.shared
+    @State private var selectedSpecialtyID: UUID? = nil
+    @State private var selectedAppointmentID: UUID? = nil
     @State private var appointmentDate = Date()
     @State private var confirmFinish = false
     @State private var showHistory = false
 
     private var active: [CapturedThought] {
-        store.entries.filter { $0.forAppointment && !$0.archived }
+        store.entries.filter { $0.forAppointment && !$0.archived && $0.specialtyID == selectedSpecialtyID }
             .sorted { a, b in
                 if a.discussed != b.discussed { return !a.discussed }
                 if a.priority != b.priority { return a.priority < b.priority }
@@ -435,18 +477,48 @@ struct AppointmentModeView: View {
     }
     private var discussedCount: Int { active.filter(\.discussed).count }
     private var openCount: Int { active.filter { !$0.discussed }.count }
-
+    private var selectedAppointment: KAppointment? {
+        calendar.entries.first { $0.id == selectedAppointmentID }
+    }
     var body: some View {
         NavigationStack {
             List {
-                Section {
-                    DatePicker("Datum des Termins", selection: $appointmentDate, displayedComponents: .date)
+                Section("Gespräch vorbereiten") {
+                    Picker("Fachrichtung", selection: $selectedSpecialtyID) {
+                        Text("Noch nicht zugeordnet").tag(nil as UUID?)
+                        ForEach(specialties.specialties) { specialty in
+                            Text(specialty.name).tag(Optional(specialty.id))
+                        }
+                    }
+                    Picker("Kalendertermin", selection: $selectedAppointmentID) {
+                        Text("Ohne Kalendertermin").tag(nil as UUID?)
+                        ForEach(calendar.entries.sorted { $0.start < $1.start }) { item in
+                            Text("\(item.title) · \(item.start.formatted(date: .abbreviated, time: .shortened))")
+                                .tag(Optional(item.id))
+                        }
+                    }
+                    if selectedAppointmentID == nil {
+                        DatePicker("Datum des Termins", selection: $appointmentDate, displayedComponents: .date)
+                    }
                     Text("\(openCount) offen · \(discussedCount) besprochen")
                         .font(.subheadline).foregroundStyle(.secondary)
                 }
-                Section("Gesprächsthemen") {
+                if let appointmentID = selectedAppointmentID {
+                    let linkedJournal = appState.journal.filter { $0.linkedAppointmentID == appointmentID }
+                    if !linkedJournal.isEmpty {
+                        Section("Verknüpfte Journaleinträge") {
+                            ForEach(linkedJournal) { entry in
+                                VStack(alignment: .leading, spacing: 4) {
+                                    Text(entry.title.isEmpty ? "Journaleintrag" : entry.title).font(.headline)
+                                    Text(entry.body).font(.subheadline).lineLimit(6)
+                                }
+                            }
+                        }
+                    }
+                }
+                Section("Gesprächspunkte") {
                     if active.isEmpty {
-                        Text("Noch keine offenen Arzt-Notizen. Erfasse sie im Gedankenfänger.")
+                        Text("Für diese Fachrichtung sind noch keine offenen Gesprächspunkte vorhanden.")
                             .foregroundStyle(.secondary)
                     }
                     ForEach(active) { entry in
@@ -455,66 +527,69 @@ struct AppointmentModeView: View {
                             changed.discussed.toggle()
                             store.update(changed)
                         } label: {
-                            HStack(alignment: .top, spacing: 12) {
-                                Image(systemName: entry.discussed ? "checkmark.circle.fill" : "circle")
-                                    .foregroundColor(entry.discussed ? .green : .gray)
-                                VStack(alignment: .leading, spacing: 4) {
-                                    Text(entry.text).foregroundStyle(.primary)
-                                    HStack {
-                                        if entry.priority == 0 { Text("Wichtig") }
-                                        else if entry.priority == 2 { Text("Später") }
-                                        else { Text("Normal") }
-                                        if entry.category != "Ohne Kategorie" { Text("· \(entry.category)") }
-                                    }
-                                    .font(.caption).foregroundStyle(.secondary)
-                                }
-                            }
+                            Label(entry.text, systemImage: entry.discussed ? "checkmark.circle.fill" : "circle")
+                                .foregroundStyle(.primary)
                         }
                         .buttonStyle(.plain)
                     }
                 }
                 Section {
-                    Button("Termin abschließen und besprochene Themen archivieren") {
-                        confirmFinish = true
-                    }
-                    .disabled(discussedCount == 0)
+                    Button("Termin abschließen und besprochene Punkte archivieren") { confirmFinish = true }
+                        .disabled(discussedCount == 0)
                 } footer: {
-                    Text("Nur abgehakte Themen werden archiviert. Alles Unbesprochene bleibt für den nächsten Termin offen.")
+                    Text("Nur besprochene Punkte dieser Fachrichtung werden archiviert. Andere Fachrichtungen bleiben unverändert.")
                 }
                 if !history.records.isEmpty {
                     Section {
-                        Button("Vergangene Termine anzeigen (\(history.records.count))") {
-                            showHistory = true
-                        }
+                        Button("Vergangene Termine anzeigen (\(history.records.count))") { showHistory = true }
                     }
                 }
             }
             .navigationTitle("Mein Arzttermin")
-        .kompassCanvas()
+            .kompassCanvas()
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Schließen") { dismiss() } } }
             .confirmationDialog("Termin abschließen?", isPresented: $confirmFinish, titleVisibility: .visible) {
-                Button("\(discussedCount) Themen archivieren") {
-                    let finished = store.finishAppointment()
-                    history.record(date: appointmentDate, topics: finished.map(\.text))
+                Button("\(discussedCount) Punkte archivieren") {
+                    let finished = active.filter(\.discussed)
+                    let now = Date()
+                    for item in finished {
+                        var changed = item
+                        changed.archived = true
+                        changed.archivedAt = now
+                        store.update(changed)
+                    }
+                    history.record(date: selectedAppointment?.start ?? appointmentDate,
+                                   topics: finished.map(\.text), specialtyID: selectedSpecialtyID,
+                                   calendarAppointmentID: selectedAppointmentID)
                 }
                 Button("Abbrechen", role: .cancel) { }
             } message: {
-                Text("Besprochene Themen werden mit dem Termin archiviert. Offene Themen bleiben sichtbar.")
+                Text("Besprochene Punkte werden dokumentiert. Nicht besprochene bleiben für den nächsten Besuch offen.")
             }
             .sheet(isPresented: $showHistory) {
                 NavigationStack {
                     List {
                         ForEach(history.records.sorted { $0.date > $1.date }) { record in
-                            Section(record.date.formatted(date: .long, time: .omitted)) {
+                            Section {
                                 ForEach(record.topics.indices, id: \.self) { index in
                                     Text(record.topics[index])
+                                }
+                            } header: {
+                                VStack(alignment: .leading) {
+                                    Text(record.date.formatted(date: .long, time: .omitted))
+                                    if let specialty = specialties.specialties.first(where: { $0.id == record.specialtyID }) {
+                                        Text(specialty.name)
+                                    }
+                                    if let appointment = calendar.entries.first(where: { $0.id == record.calendarAppointmentID }) {
+                                        Text(appointment.title)
+                                    }
                                 }
                             }
                         }
                     }
                     .navigationTitle("Vergangene Termine")
-        .kompassCanvas()
+                    .kompassCanvas()
                     .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Fertig") { showHistory = false } } }
                 }
             }
