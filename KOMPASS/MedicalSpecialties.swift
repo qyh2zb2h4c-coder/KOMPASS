@@ -78,6 +78,31 @@ struct MedicalSpecialtiesView: View {
                         Label("Arztterminmodus öffnen", systemImage: "stethoscope")
                     }
                 } footer: { Text("Fachrichtung und vorhandenen Kalendertermin auswählen, dann Gesprächspunkte abhaken.") }
+                let unassigned = thoughts.entries.filter { $0.forAppointment && !$0.archived && $0.specialtyID == nil }
+                if !unassigned.isEmpty {
+                    Section("Noch nicht zugeordnet · \(unassigned.count)") {
+                        ForEach(unassigned) { entry in
+                            VStack(alignment: .leading, spacing: 8) {
+                                Text(entry.text).font(.body)
+                                Picker("Fachrichtung zuweisen", selection: Binding<UUID?>(
+                                    get: { thoughts.entries.first(where: { $0.id == entry.id })?.specialtyID },
+                                    set: { newID in
+                                        guard let newID = newID else { return }
+                                        thoughts.assignSpecialty(thoughtID: entry.id, specialtyID: newID)
+                                    }
+                                )) {
+                                    Text("Bitte auswählen").tag(nil as UUID?)
+                                    ForEach(store.specialties) { specialty in
+                                        Text(specialty.name).tag(Optional(specialty.id))
+                                    }
+                                }
+                                .disabled(store.specialties.isEmpty)
+                            }
+                        }
+                    } footer: {
+                        Text("Bestehende Notizen werden nur zugeordnet, nicht kopiert oder gelöscht. Fehlt die passende Fachrichtung, lege sie zuerst über + an.")
+                    }
+                }
                 if store.specialties.isEmpty {
                     ContentUnavailableView("Noch keine Fachrichtungen", systemImage: "stethoscope",
                                            description: Text("Lege zum Beispiel Psychiatrie oder Hausarzt an. Deine bisherigen Arzt-Notizen bleiben unverändert."))

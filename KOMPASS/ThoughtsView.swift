@@ -516,6 +516,23 @@ struct AppointmentModeView: View {
                         }
                     }
                 }
+                if selectedSpecialtyID != nil {
+                    let unassigned = store.entries.filter { $0.forAppointment && !$0.archived && $0.specialtyID == nil }
+                    if !unassigned.isEmpty {
+                        Section("Nicht zugeordnete Punkte übernehmen") {
+                            ForEach(unassigned) { entry in
+                                Button {
+                                    store.assignSpecialty(thoughtID: entry.id, specialtyID: selectedSpecialtyID)
+                                } label: {
+                                    Label(entry.text, systemImage: "arrow.right.circle")
+                                        .foregroundStyle(.primary)
+                                }
+                            }
+                            Text("Antippen ordnet den Punkt der ausgewählten Fachrichtung zu. Der Originaleintrag bleibt erhalten.")
+                                .font(.footnote).foregroundStyle(.secondary)
+                        }
+                    }
+                }
                 Section("Gesprächspunkte") {
                     if active.isEmpty {
                         Text("Für diese Fachrichtung sind noch keine offenen Gesprächspunkte vorhanden.")
