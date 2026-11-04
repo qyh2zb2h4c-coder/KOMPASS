@@ -70,70 +70,136 @@ struct MedicalSpecialtiesView: View {
     @State private var showAppointmentMode = false
     @State private var showNew = false
     @State private var newName = ""
+    private var unassignedEntries: [CapturedThought] {
+        thoughts.entries.filter { $0.forAppointment && !$0.archived && $0.specialtyID == nil }
+    }
+
     var body: some View {
         NavigationStack {
             List {
-                Section {
-                    Button { showAppointmentMode = true } label: {
-                        Label("Arztterminmodus öffnen", systemImage: "stethoscope")
-                    }
-                } footer: { Text("Fachrichtung und vorhandenen Kalendertermin auswählen, dann Gesprächspunkte abhaken.") }
-                let unassigned = thoughts.entries.filter { $0.forAppointment && !$0.archived && $0.specialtyID == nil }
-                if !unassigned.isEmpty {
-                    Section("Noch nicht zugeordnet · \(unassigned.count)") {
-                        ForEach(unassigned) { entry in
-                            VStack(alignment: .leading, spacing: 8) {
-                                Text(entry.text).font(.body)
-                                Picker("Fachrichtung zuweisen", selection: Binding<UUID?>(
-                                    get: { thoughts.entries.first(where: { $0.id == entry.id })?.specialtyID },
-                                    set: { newID in
-                                        guard let newID = newID else { return }
-                                        thoughts.assignSpecialty(thoughtID: entry.id, specialtyID: newID)
-                                    }
-                                )) {
-                                    Text("Bitte auswählen").tag(nil as UUID?)
-                                    ForEach(store.specialties) { specialty in
-                                        Text(specialty.name).tag(Optional(specialty.id))
-                                    }
-                                }
-                                .disabled(store.specialties.isEmpty)
-                            }
-                        }
-                    } footer: {
-                        Text("Bestehende Notizen werden nur zugeordnet, nicht kopiert oder gelöscht. Fehlt die passende Fachrichtung, lege sie zuerst über + an.")
-                    }
+                appointmentSection
+                if !unassignedEntries.isEmpty {
+                    UnassignedMedicalThoughtsSection(entries: unassignedEntries)
                 }
-                if store.specialties.isEmpty {
-                    ContentUnavailableView("Noch keine Fachrichtungen", systemImage: "stethoscope",
-                                           description: Text("Lege zum Beispiel Psychiatrie oder Hausarzt an. Deine bisherigen Arzt-Notizen bleiben unverändert."))
-                }
-                ForEach(store.specialties) { specialty in
-                    NavigationLink {
-                        MedicalSpecialtyDetailView(specialtyID: specialty.id)
-                    } label: {
-                        VStack(alignment: .leading, spacing: 4) {
-                            Text(specialty.name)
-                            Text("\(thoughts.entries.filter { $0.forAppointment && !$0.archived && $0.specialtyID == specialty.id && !$0.discussed }.count) offene Gesprächspunkte")
-                                .font(.caption).foregroundStyle(.secondary)
-                        }
-                    }
-                }
+                specialtiesSection
             }
             .navigationTitle("Meine Arztgespräche")
             .sheet(isPresented: $showAppointmentMode) { AppointmentModeView() }
             .onAppear { thoughts.migrateLegacyMedicalTopics(store.topics) }
             .toolbar {
                 ToolbarItem(placement: .primaryAction) {
-                    Button { newName = ""; showNew = true } label: { Image(systemName: "plus") }
+                    Button {
+                        newName = ""
+                        showNew = true
+                    } label: {
+                        Image(systemName: "plus")
+                    }
                 }
             }
             .alert("Fachrichtung hinzufügen", isPresented: $showNew) {
                 TextField("Name", text: $newName)
                 Button("Hinzufügen") { store.addSpecialty(newName) }
                 Button("Abbrechen", role: .cancel) {}
-            } message: { Text("Deine Fachrichtungen bleiben dauerhaft gespeichert.") }
+            } message: {
+                Text("Deine Fachrichtungen bleiben dauerhaft gespeichert.")
+            }
         }
     }
+
+    private var appointmentSection: some View {
+        Section {
+            Button {
+                showAppointmentMode = true
+            } label: {
+                Label("Arztterminmodus öffnen", systemImage: "stethoscope")
+            }
+        } footer: {
+            Text("Fachrichtung und vorhandenen Kalendertermin auswählen, dann Gesprächspunkte abhaken.")
+        }
+    }
+
+    @ViewBuilder private var specialtiesSection: some View {
+        if store.specialties.isEmpty {
+            ContentUnavailableView(
+                "Noch keine Fachrichtungen",
+                systemImage: "stethoscope",
+                description: Text("Lege zum Beispiel Psychiatrie oder Hausarzt an. Deine bisherigen Arzt-Notizen bleiben unverändert.")
+            )
+        }
+        ForEach(store.specialties) { specialty in
+            MedicalSpecialtyRow(specialty: specialty)
+        }
+    }
+}
+
+private struct UnassignedMedicalThoughtsSection: View {
+    let entries: [CapturedThought]
+
+    var body: some View {
+        Section {
+            ForEach(entries) { entry in
+                UnassignedMedicalThoughtRow(entry: entry)
+            }
+        } header: {
+            Text("Noch nicht zugeordnet · \(entries.count)")
+        } footer: {
+            Text("Bestehende Notizen werden nur zugeordnet, nicht kopiert oder gelöscht. Fehlt die passende Fachrichtung, lege sie zuerst über + an.")
+        }
+    }
+}
+
+private struct UnassignedMedicalThoughtRow: View {
+    let entry: CapturedThought
+    @ObservedObject private var thoughts = ThoughtsStore.shared
+    @ObservedObject private var specialties = MedicalSpecialtyStore.shared
+
+    private var selectedSpecialty: Binding<UUID?> {
+        Binding<UUID?>(
+            get: { thoughts.entries.first(where: { $0.id == entry.id })?.specialtyID },
+            set: { newID in
+                guard let newID else { return }
+                thoughts.assignSpecialty(thoughtID: entry.id, specialtyID: newID)
+            }
+        )
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text(entry.text).font(.body)
+            Picker("Fachrichtung zuweisen", selection: selectedSpecialty) {
+                Text("Bitte auswählen").tag(nil as UUID?)
+                ForEach(specialties.specialties) { specialty in
+                    Text(specialty.name).tag(Optional(specialty.id))
+                }
+            }
+            .disabled(specialties.specialties.isEmpty)
+        }
+    }
+}
+
+private struct MedicalSpecialtyRow: View {
+    let specialty: MedicalSpecialty
+    @ObservedObject private var thoughts = ThoughtsStore.shared
+
+    private var openCount: Int {
+        thoughts.entries.filter {
+            $0.forAppointment && !$0.archived && $0.specialtyID == specialty.id && !$0.discussed
+        }.count
+    }
+
+    var body: some View {
+        NavigationLink {
+            MedicalSpecialtyDetailView(specialtyID: specialty.id)
+        } label: {
+            VStack(alignment: .leading, spacing: 4) {
+                Text(specialty.name)
+                Text("\(openCount) offene Gesprächspunkte")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+        }
+    }
+
 }
 
 struct MedicalSpecialtyDetailView: View {
