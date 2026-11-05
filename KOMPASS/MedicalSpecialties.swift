@@ -211,16 +211,20 @@ struct MedicalSpecialtyDetailView: View {
     @State private var showRename = false
     private var specialty: MedicalSpecialty? { store.specialties.first { $0.id == specialtyID } }
     private var points: [CapturedThought] { thoughts.entries.filter { $0.forAppointment && $0.specialtyID == specialtyID } }
+    @State private var makeRecurring = false
     var body: some View {
         List {
             Section("Gesprächspunkt hinzufügen") {
                 TextField("Was möchtest du ansprechen?", text: $newTopic, axis: .vertical)
                     .lineLimit(2...5)
+                Toggle("Dauerhaftes Thema (bei jedem Termin)", isOn: $makeRecurring)
                 Button("Gesprächspunkt speichern") {
                     var thought = CapturedThought(text: newTopic, forAppointment: true)
                     thought.specialtyID = specialtyID
+                    thought.recurringMedicalTopic = makeRecurring
                     thoughts.updateOrInsert(thought)
                     newTopic = ""
+                    makeRecurring = false
                 }
                 .disabled(newTopic.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
             }
@@ -236,6 +240,13 @@ struct MedicalSpecialtyDetailView: View {
                         } } label: {
                         Label(point.text, systemImage: "circle").foregroundStyle(.primary)
                     }
+                    Button(point.recurringMedicalTopic ? "Dauerthema entfernen" : "Als Dauerthema markieren") {
+                        var changed = point
+                        changed.recurringMedicalTopic.toggle()
+                        if changed.recurringMedicalTopic { changed.medicalAppointmentID = nil }
+                        thoughts.update(changed)
+                    }
+                    .font(.caption)
                 }
             }
             if points.contains(where: { $0.discussed || $0.archived }) {
