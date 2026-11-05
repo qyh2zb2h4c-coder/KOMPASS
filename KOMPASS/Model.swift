@@ -155,6 +155,7 @@ struct SettingsData: Codable {
         var calendarEntries: [KAppointment]?
         var medicalSpecialties: [MedicalSpecialty]? = nil
         var medicalTopics: [MedicalTopic]? = nil
+        var medicalVisitObservations: [MedicalVisitObservation]? = nil
         // Zusätzliche optionale Felder: bestehende A1-Backups bleiben lesbar.
         var backupFormatVersion: Int? = nil
         var aiChats: BackupAIChats? = nil
@@ -367,6 +368,7 @@ struct SettingsData: Codable {
             calendarEntries: CalendarStore.shared.entries,
             medicalSpecialties: MedicalSpecialtyStore.shared.specialties,
             medicalTopics: MedicalSpecialtyStore.shared.topics,
+            medicalVisitObservations: MedicalVisitObservationStore.shared.entries,
             backupFormatVersion: 2,
             aiChats: currentAIChats(),
             aiProvider: currentAIProvider(),
@@ -439,6 +441,7 @@ struct SettingsData: Codable {
         if let entries = value.calendarEntries { try unique(entries, name: "Termine") }
         if let entries = value.medicalSpecialties { try unique(entries, name: "Fachrichtungen") }
         if let entries = value.medicalTopics { try unique(entries, name: "Arztgesprächspunkte") }
+        if let entries = value.medicalVisitObservations { try unique(entries, name: "Arzt-Beobachtungen") }
         if let specialties = value.medicalSpecialties, let topics = value.medicalTopics {
             let ids = Set(specialties.map(\.id))
             guard topics.allSatisfy({ ids.contains($0.specialtyID) }) else {
@@ -595,6 +598,9 @@ struct SettingsData: Codable {
         if let calendarEntries = value.calendarEntries {
             CalendarStore.shared.restore(calendarEntries, syncReminders: false)
         }
+        if let observations = value.medicalVisitObservations {
+            MedicalVisitObservationStore.shared.restore(observations)
+        }
         try applyAIChats(value.aiChats)
         if let provider = value.aiProvider {
             UserDefaults.standard.set(provider, forKey: "kompass.companion.provider.v2")
@@ -627,6 +633,10 @@ struct SettingsData: Codable {
         if let entries = value.medicalTopics,
            try JSONEncoder().encode(MedicalSpecialtyStore.shared.topics) != JSONEncoder().encode(entries) {
             throw BackupImportError.invalidData("Arztgesprächspunkte nach Import abweichend")
+        }
+        if let entries = value.medicalVisitObservations,
+           try JSONEncoder().encode(MedicalVisitObservationStore.shared.entries) != JSONEncoder().encode(entries) {
+            throw BackupImportError.invalidData("Arzt-Beobachtungen nach Import abweichend")
         }
         if let entries = value.calendarEntries,
            try JSONEncoder().encode(CalendarStore.shared.entries) != JSONEncoder().encode(entries) {
