@@ -840,9 +840,74 @@ struct AddTaskSheet: View {
     }
 }
 
+struct JournalEditSheet: View {
+    @Environment(\.dismiss) private var dismiss
+    let entry: JournalEntry
+    let onSave: (JournalEntry) -> Void
+    @State private var title: String
+    @State private var bodyText: String
+    @State private var mood: Int?
+    private let icons = ["😞", "😕", "😐", "🙂", "😊"]
+
+    init(entry: JournalEntry, onSave: @escaping (JournalEntry) -> Void) {
+        self.entry = entry
+        self.onSave = onSave
+        _title = State(initialValue: entry.title)
+        _bodyText = State(initialValue: entry.body)
+        _mood = State(initialValue: entry.mood)
+    }
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                Section("Dein Eintrag") {
+                    TextField("Überschrift (optional)", text: $title)
+                    TextField("Deine Gedanken", text: $bodyText, axis: .vertical)
+                        .lineLimit(5...12)
+                }
+                Section("Stimmung (optional)") {
+                    HStack(spacing: 4) {
+                        ForEach(1...5, id: \.self) { n in
+                            Button { mood = mood == n ? nil : n } label: {
+                                Text(icons[n - 1]).font(.largeTitle)
+                                    .frame(maxWidth: .infinity).padding(.vertical, 8)
+                                    .background(mood == n ? Color.accentColor.opacity(0.17) : Color.clear, in: RoundedRectangle(cornerRadius: 12))
+                            }.buttonStyle(.plain)
+                                .accessibilityLabel("Stimmung \(n) von 5")
+                        }
+                    }
+                    if mood != nil {
+                        Button("Stimmung entfernen") { mood = nil }
+                    }
+                }
+            }
+            .navigationTitle("Eintrag bearbeiten")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("Abbrechen") { dismiss() }
+                }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Speichern") {
+                        var changed = entry
+                        changed.title = title.trimmingCharacters(in: .whitespacesAndNewlines)
+                        changed.body = bodyText.trimmingCharacters(in: .whitespacesAndNewlines)
+                        changed.mood = mood
+                        onSave(changed)
+                        dismiss()
+                    }
+                    .disabled(title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && bodyText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                }
+            }
+        }
+    }
+}
+
 struct WellbeingView: View {
     @EnvironmentObject private var state: AppState
-    @State private var selectedMood = 3
+    @State private var selectedMood: Int? = nil
+    @State private var searchText = ""
+    @State private var entryToEdit: JournalEntry? = nil
     @State private var title = ""
     @State private var note = ""
     @State private var showSaved = false
@@ -857,10 +922,12 @@ struct WellbeingView: View {
             VStack(alignment: .leading, spacing: 17) {
                 KWorldHeader(kicker: "WIE GEHT ES DIR?", title: "Raum für dich.", subtitle: "Hier zählt dein Gefühl. Nicht deine Leistung.", icon: "heart.text.square", world: KWorld(state.settings.theme))
                 Panel {
-                    Text("Wie geht es dir gerade?").font(.title3.bold())
+                    Text("Wie geht es dir gerade? (optional)").font(.title3.bold())
+                    Text("Du kannst auch einfach schreiben, ohne eine Stimmung auszuwählen.")
+                        .font(.caption).foregroundStyle(.secondary)
                     HStack(spacing: 4) {
                         ForEach(1...5, id: \.self) { n in
-                            Button { selectedMood = n } label: {
+                            Button { selectedMood = selectedMood == n ? nil : n } label: {
                                 Text(icons[n - 1]).font(.largeTitle)
                                     .frame(maxWidth: .infinity).padding(.vertical, 10)
                                     .background(selectedMood == n ? Color.accentColor.opacity(0.17) : Color.clear, in: RoundedRectangle(cornerRadius: 12))
@@ -872,9 +939,11 @@ struct WellbeingView: View {
                     TextField("Was beschäftigt dich?", text: $note, axis: .vertical)
                         .lineLimit(4...8).textFieldStyle(.roundedBorder)
                     Button("Eintrag speichern") {
-                        state.journal.insert(JournalEntry(mood: selectedMood, title: title, body: note), at: 0)
-                        title = ""; note = ""; showSaved = true
-                    }.buttonStyle(.borderedProminent)
+                        state.journal.insert(JournalEntry(mood: selectedMood, title: title.trimmingCharacters(in: .whitespacesAndNewlines), body: note.trimmingCharacters(in: .whitespacesAndNewlines)), at: 0)
+                        title = ""; note = ""; selectedMood = nil; showSaved = true
+                    }
+                    .buttonStyle(.borderedProminent)
+                    .disabled(title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && note.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                 }
                 Panel {
                     Label("Gedanken & nächster Termin", systemImage: "square.and.pencil")
@@ -893,10 +962,18 @@ struct WellbeingView: View {
                 }
                 if !state.journal.isEmpty {
                     Text("Dein Journal").font(.headline)
-                    ForEach(state.journal) { entry in
+                    TextField("Einträge durchsuchen", text: $searchText)
+                        .textFieldStyle(.roundedBorder)
+                    ForEach(state.journal.filter { entry in
+                        searchText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ||
+                        entry.title.localizedCaseInsensitiveContains(searchText) ||
+                        entry.body.localizedCaseInsensitiveContains(searchText)
+                    }.sorted { $0.date > $1.date }) { entry in
                         Panel {
                             HStack {
-                                Text(icons[max(0, min(4, entry.mood - 1))])
+                                if let mood = entry.mood, (1...5).contains(mood) {
+                                    Text(icons[mood - 1])
+                                }
                                 Text(entry.date, style: .date).font(.caption)
                                 Spacer()
                                 Menu {
@@ -918,6 +995,11 @@ struct WellbeingView: View {
                                         }
                                     }
                                     Divider()
+                                    Button {
+                                        entryToEdit = entry
+                                    } label: {
+                                        Label("Eintrag bearbeiten", systemImage: "pencil")
+                                    }
                                     Button(role: .destructive) {
                                         journalEntryToDelete = entry
                                     } label: {
@@ -1014,6 +1096,15 @@ struct WellbeingView: View {
                     }
                 }
             }
+            .sheet(item: $entryToEdit) { entry in
+                JournalEditSheet(entry: entry) { updated in
+                    updateJournal(entry.id) { existing in
+                        existing.title = updated.title
+                        existing.body = updated.body
+                        existing.mood = updated.mood
+                    }
+                }
+            }
             .kompassKeyboardDone()
     }
 
@@ -1106,6 +1197,9 @@ struct PreferencesView: View {
         .kompassCanvas()
     }
     private var exportText: String {
-        state.journal.map { "\($0.date.formatted(date: .numeric, time: .shortened)) · Stimmung \($0.mood)/5\n\($0.title)\n\($0.body)" }.joined(separator: "\n\n---\n\n")
+        state.journal.map { entry in
+            let moodLabel = entry.mood.map { "Stimmung \($0)/5" } ?? "Keine Stimmung angegeben"
+            return "\(entry.date.formatted(date: .numeric, time: .shortened)) · \(moodLabel)\n\(entry.title)\n\(entry.body)"
+        }.joined(separator: "\n\n---\n\n")
     }
 }
