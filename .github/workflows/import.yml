@@ -1,14 +1,18 @@
-
 name: KOMPASS ZIP automatisch importieren
 
 on:
+  # Startet direkt, sobald eine ZIP ins Repository-Hauptverzeichnis hochgeladen wird.
+  push:
+    paths:
+      - '*.zip'
+  # Kann zusätzlich jederzeit manuell gestartet werden.
   workflow_dispatch:
 
 permissions:
   contents: write
 
 concurrency:
-  group: kompass-import
+  group: kompass-zip-import-${{ github.ref }}
   cancel-in-progress: false
 
 jobs:
@@ -16,161 +20,202 @@ jobs:
     runs-on: ubuntu-latest
 
     steps:
-      - name: Repository laden
+      - name: Repository vollständig laden
         uses: actions/checkout@v4
         with:
           fetch-depth: 0
+          persist-credentials: true
 
-      - name: Neueste KOMPASS ZIP auswählen und importieren
+      - name: Zuletzt hochgeladene ZIP ermitteln und sicher importieren
         shell: bash
         run: |
           set -euo pipefail
 
-          echo "Suche nach KOMPASS ZIP-Dateien ..."
-
-          ZIP=$(python3 <<'PY'
-          import glob
+          python3 <<'PY'
+          import pathlib
           import re
+          import shutil
+          import stat
           import subprocess
           import sys
-
-          pattern = re.compile(
-              r"^KOMPASS-(\d+(?:\.\d+){1,3})(?:-.+)?\.zip$"
-          )
-
-          history = subprocess.check_output(
-              ["git", "rev-list", "HEAD"],
-              text=True
-          ).splitlines()
-          positions = {
-              sha: len(history) - index
-              for index, sha in enumerate(history)
-          }
-
-          candidates = []
-
-          for filename in glob.glob("KOMPASS-*.zip"):
-              match = pattern.fullmatch(filename)
-              if not match:
-                  continue
-
-              version = tuple(
-                  int(x) for x in match.group(1).split(".")
-              )
-              version = version + (0,) * (4 - len(version))
-
-              commit = subprocess.check_output(
-                  [
-                      "git", "log", "-1",
-                      "--format=%H", "--", filename
-                  ],
-                  text=True
-              ).strip()
-
-              position = positions.get(commit, 0)
-              candidates.append(
-                  (version, position, filename)
-              )
-
-          if not candidates:
-              sys.exit("FEHLER: Keine KOMPASS ZIP gefunden!")
-
-          highest = max(
-              (v, p) for v, p, f in candidates
-          )
-
-          winners = [
-              f for v, p, f in candidates
-              if (v, p) == highest
-          ]
-
-          if len(winners) != 1:
-              sys.exit(
-                  "FEHLER: Mehrere ZIPs derselben Version "
-                  "wurden im selben Commit geändert: "
-                  + ", ".join(winners)
-              )
-
-          print(winners[0])
-          PY
-          )
-
-          echo "Ausgewählte ZIP: $ZIP"
-
-          unzip -tq "$ZIP"
-
-          TEMP_DIR=$(mktemp -d)
-          trap 'rm -rf "$TEMP_DIR"' EXIT
-
-          python3 - "$ZIP" "$TEMP_DIR" <<'PY'
-          import pathlib
-          import sys
+          import tempfile
           import zipfile
 
-          archive, destination = sys.argv[1:]
-          root = pathlib.Path(destination).resolve()
+          repository = pathlib.Path.cwd().resolve()
 
-          with zipfile.ZipFile(archive) as z:
-              for item in z.infolist():
-                  target = (root / item.filename).resolve()
+          def fail(message):
+              sys.exit('FEHLER: ' + message)
 
-                  if not target.is_relative_to(root):
-                      sys.exit("Unsicherer ZIP-Pfad!")
+          # Git-Reihenfolge statt Dateinamen oder unzuverlässigen Dateizeitstempeln.
+          # Nur ZIP-Dateien direkt im Hauptverzeichnis sind Importkandidaten.
+          log = subprocess.check_output(
+              ['git', 'log', '--first-parent', '--format=COMMIT:%H',
+               '--name-only', '--diff-filter=AMR', '--', '*.zip'],
+              text=True,
+          ).splitlines()
+          newest = None
+          current_commit = None
+          in_commit = []
 
-                  mode = (item.external_attr >> 16) & 0o170000
-                  if mode == 0o120000:
-                      sys.exit("Symbolische Links nicht erlaubt!")
+          def finish_commit():
+              if not in_commit:
+                  return None
+              if len(in_commit) != 1:
+                  fail('Im neuesten ZIP-Commit wurden mehrere ZIPs geändert: '
+                       + ', '.join(in_commit)
+                       + '. Bitte die gewünschte ZIP separat hochladen.')
+              return (current_commit, in_commit[0])
 
-              z.extractall(root)
+          for line in log + ['COMMIT:END']:
+              if line.startswith('COMMIT:'):
+                  if current_commit is not None:
+                      newest = finish_commit()
+                      if newest:
+                          break
+                  current_commit = line.removeprefix('COMMIT:')
+                  in_commit = []
+              else:
+                  filename = line.strip()
+                  if (filename and '/' not in filename
+                      and filename.lower().endswith('.zip')
+                      and (repository / filename).is_file()):
+                      in_commit.append(filename)
+
+          if newest is None:
+              fail('Keine hochgeladene ZIP im Git-Verlauf gefunden.')
+
+          commit, zip_name = newest
+          archive = repository / zip_name
+          changed_at = subprocess.check_output(
+              ['git', 'show', '-s', '--format=%cI', commit], text=True,
+          ).strip()
+          print(f'Neueste hochgeladene ZIP: {zip_name}')
+          print(f'Letzter ZIP-Commit: {commit} ({changed_at})')
+
+          if not zipfile.is_zipfile(archive):
+              fail('Datei ist kein gueltiges ZIP-Archiv.')
+
+          with tempfile.TemporaryDirectory(prefix='kompass-import-') as scratch:
+              scratch = pathlib.Path(scratch)
+              with zipfile.ZipFile(archive) as zipped:
+                  entries = zipped.infolist()
+                  if len(entries) > 6000:
+                      fail('ZIP enthält zu viele Einträge.')
+
+                  seen = set()
+                  total_size = 0
+                  for entry in entries:
+                      name = entry.filename
+                      if (not name or '\\' in name or '\x00' in name
+                          or name.startswith('/') or ':' in name):
+                          fail('Ungültiger oder unsicherer Pfad in ZIP: ' + repr(name))
+                      path = pathlib.PurePosixPath(name)
+                      if '..' in path.parts or '.' in path.parts:
+                          fail('Unsicherer ZIP-Pfad: ' + repr(name))
+                      if name in seen:
+                          fail('Doppelter ZIP-Eintrag: ' + repr(name))
+                      seen.add(name)
+                      file_type = (entry.external_attr >> 16) & 0o170000
+                      if file_type not in (0, stat.S_IFREG, stat.S_IFDIR):
+                          fail('Links oder spezielle Dateien sind nicht erlaubt: '
+                               + repr(name))
+                      total_size += entry.file_size
+                      if total_size > 350 * 1024 * 1024:
+                          fail('ZIP ist entpackt zu groß.')
+
+                  # Eine ZIP kann direkt KOMPASS/ enthalten oder einen einzigen
+                  # äußeren Ordner wie ADHS-App-main/KOMPASS/ verwenden.
+                  roots = set()
+                  for entry in entries:
+                      parts = pathlib.PurePosixPath(entry.filename).parts
+                      for index, part in enumerate(parts[:-1]):
+                          if part == 'KOMPASS':
+                              roots.add(tuple(parts[:index]))
+
+                  if len(roots) != 1:
+                      fail('Dies ist keine eindeutige KOMPASS-Projekt-ZIP. '
+                           'Die R1Preview-ZIP gehört NICHT in die produktive App. '
+                           'Erwartet: KOMPASS/ oder ORDNER/KOMPASS/.')
+                  prefix = next(iter(roots))
+                  if len(prefix) > 2:
+                      fail('ZIP enthält eine unerwartet tiefe Projektstruktur.')
+
+                  expected_root = pathlib.PurePosixPath(*prefix) if prefix else pathlib.PurePosixPath('.')
+                  source_dir = expected_root / 'KOMPASS'
+                  asset_count = 0
+                  swift_count = 0
+                  files_to_import = []
+                  for entry in entries:
+                      if entry.is_dir():
+                          continue
+                      path = pathlib.PurePosixPath(entry.filename)
+                      try:
+                          relative = path.relative_to(source_dir)
+                      except ValueError:
+                          continue
+                      if not relative.parts or any(
+                          part in ('.git', '.github', '__MACOSX')
+                          for part in relative.parts
+                      ):
+                          fail('Ungültige KOMPASS-Datei im ZIP.')
+                      if relative.suffix.lower() == '.swift':
+                          swift_count += 1
+                      if 'Assets.xcassets' in relative.parts:
+                          asset_count += 1
+                      files_to_import.append((entry.filename, relative))
+
+                  if not files_to_import or not (swift_count or asset_count):
+                      fail('Keine Swift-Dateien oder Assets unter KOMPASS/ gefunden.')
+
+                  project_path = str(expected_root / 'project.yml')
+                  if project_path.startswith('./'):
+                      project_path = project_path[2:]
+                  project_exists = project_path in seen
+
+                  # Nur KOMPASS/ und optional project.yml werden übernommen.
+                  # Keine automatische Löschung bestehender Dateien/Assets.
+                  for entry_name, _ in files_to_import:
+                      zipped.extract(entry_name, scratch)
+                  if project_exists:
+                      zipped.extract(project_path, scratch)
+
+                  if project_exists:
+                      project_text = (scratch / project_path).read_text('utf-8')
+                      if not re.search(r'(?m)^\s*PRODUCT_BUNDLE_IDENTIFIER:\s*[\'\"]?de\.kompass\.privat\.app[\'\"]?\s*$', project_text):
+                          fail('Projekt-Update muss die produktive Bundle-ID '
+                               'de.kompass.privat.app beibehalten.')
+                      if not re.search(r'(?m)^\s*name:\s*KOMPASS\s*$', project_text):
+                          fail('project.yml beschreibt nicht das Hauptprojekt KOMPASS.')
+
+                  for entry_name, relative in files_to_import:
+                      source = scratch / entry_name
+                      dest = repository / 'KOMPASS' / pathlib.Path(*relative.parts)
+                      dest.parent.mkdir(parents=True, exist_ok=True)
+                      shutil.copyfile(source, dest)
+
+                  if project_exists:
+                      shutil.copyfile(scratch / project_path, repository / 'project.yml')
+
+                  print(f'Import abgeschlossen: {len(files_to_import)} KOMPASS-Dateien '
+                        f'({swift_count} Swift, {asset_count} Asset-Dateien), '
+                        f'project.yml: {"ja" if project_exists else "nein"}.')
+                  print('Bestehende, nicht gelieferte Assets und Quelldateien bleiben erhalten.')
           PY
 
-          PROJECT=$(find "$TEMP_DIR" \
-            -type f -name project.yml -print -quit)
-
-          if [ -z "$PROJECT" ]; then
-            echo "FEHLER: project.yml fehlt!"
-            exit 1
-          fi
-
-          ROOT=$(dirname "$PROJECT")
-
-          if [ ! -d "$ROOT/KOMPASS" ]; then
-            echo "FEHLER: KOMPASS-Ordner fehlt!"
-            exit 1
-          fi
-
-          if ! find "$ROOT/KOMPASS" -type f \
-              -name "*.swift" | grep -q .; then
-            echo "FEHLER: Keine Swift-Dateien gefunden!"
-            exit 1
-          fi
-
-          echo "Importiere geänderte Dateien ..."
-
-          mkdir -p KOMPASS
-
-          cp -a "$ROOT/KOMPASS/." ./KOMPASS/
-          cp "$ROOT/project.yml" ./project.yml
-
-          echo "Import abgeschlossen: $ZIP"
-
-      - name: Projektdateien speichern
+      - name: Importierte Projektdateien committen
         shell: bash
         run: |
           set -euo pipefail
-
           git config user.name "github-actions[bot]"
-          git config user.email \
-            "41898282+github-actions[bot]@users.noreply.github.com"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
 
           git add -A -- KOMPASS project.yml
 
           if git diff --cached --quiet; then
-            echo "Keine Änderungen notwendig."
+            echo "Keine Projektänderungen notwendig."
             exit 0
           fi
 
-          git commit -m "Update KOMPASS source automatically"
-          git push
-
-          echo "Neue KOMPASS-Version gespeichert."
+          git commit -m "Import latest uploaded KOMPASS ZIP"
+          git push origin "HEAD:${GITHUB_REF_NAME}"
+          echo "KOMPASS-Quellstand aktualisiert. IPA kann separat gebaut werden."
