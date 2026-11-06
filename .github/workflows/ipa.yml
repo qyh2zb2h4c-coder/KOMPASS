@@ -24,18 +24,15 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-
           xcodebuild -version
           xcodebuild -showsdks
 
           XCODE_MAJOR=$(xcodebuild -version | awk '/^Xcode / {split($2, v, "."); print v[1]}')
 
           if [ -z "$XCODE_MAJOR" ] || [ "$XCODE_MAJOR" -lt 26 ]; then
-            echo "FEHLER: Foundation Models benötigt Xcode 26 oder neuer."
+            echo "FEHLER: Xcode 26 oder neuer benötigt."
             exit 1
           fi
-
-          echo "Xcode ist für Foundation Models geeignet."
 
       - name: XcodeGen installieren
         shell: bash
@@ -43,7 +40,6 @@ jobs:
           if ! command -v xcodegen >/dev/null 2>&1; then
             brew install xcodegen
           fi
-
           xcodegen --version
 
       - name: Xcode Projekt erstellen
@@ -75,17 +71,19 @@ jobs:
             -maxdepth 1 -name '*.app' -print -quit)
 
           if [ -z "$APP" ]; then
-            echo "FEHLER: Keine kompilierte App gefunden."
+            echo "FEHLER: Keine App gefunden."
             exit 1
           fi
 
           cp -R "$APP" Payload/
-
           zip -qry KOMPASS.ipa Payload
 
           test -s KOMPASS.ipa
+          unzip -t KOMPASS.ipa
 
-          echo "KOMPASS.ipa wurde erstellt."
+          echo "IPA erfolgreich erstellt und geprüft."
+          ls -lh KOMPASS.ipa
+          shasum -a 256 KOMPASS.ipa
 
       - name: IPA bereitstellen
         uses: actions/upload-artifact@v4
@@ -94,3 +92,4 @@ jobs:
           path: KOMPASS.ipa
           if-no-files-found: error
           retention-days: 30
+          compression-level: 0
