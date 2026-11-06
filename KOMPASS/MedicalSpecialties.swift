@@ -77,6 +77,25 @@ struct MedicalSpecialtiesView: View {
     var body: some View {
         NavigationStack {
             List {
+                Section {
+                    KR1HeroFrame {
+                        HStack(spacing: 12) {
+                            VStack(alignment: .leading, spacing: 7) {
+                                KR1Brow(text: "DEINE ARZTGESPRÄCHE")
+                                Text("Gut vorbereitet. In deinem Tempo.")
+                                    .font(.system(size: 23, weight: .bold, design: .rounded))
+                                    .foregroundStyle(.white)
+                                Text("Notizen bleiben bei dir und sind für jeden Termin griffbereit.")
+                                    .font(.subheadline).foregroundStyle(KR1Palette.silver)
+                            }
+                            Spacer(minLength: 0)
+                            Image(systemName: "stethoscope")
+                                .font(.system(size: 34))
+                                .foregroundStyle(KR1Palette.cyan)
+                        }
+                    }
+                    .listRowBackground(Color.clear)
+                }
                 appointmentSection
                 if !unassignedEntries.isEmpty {
                     UnassignedMedicalThoughtsSection(entries: unassignedEntries)
@@ -84,6 +103,7 @@ struct MedicalSpecialtiesView: View {
                 specialtiesSection
             }
             .navigationTitle("Meine Arztgespräche")
+            .kompassCanvas()
             .sheet(isPresented: $showAppointmentMode) { AppointmentModeView() }
             .onAppear { thoughts.migrateLegacyMedicalTopics(store.topics) }
             .toolbar {
@@ -214,6 +234,25 @@ struct MedicalSpecialtyDetailView: View {
     @State private var makeRecurring = false
     var body: some View {
         List {
+            Section {
+                KR1HeroFrame {
+                    HStack(spacing: 12) {
+                        VStack(alignment: .leading, spacing: 9) {
+                            KR1Brow(text: "DEIN ÄRZTLICHER GESPRÄCHSRAUM")
+                            Text(specialty?.name ?? "Meine Fachrichtung")
+                                .font(.system(size: 26, weight: .bold, design: .rounded))
+                                .foregroundStyle(.white)
+                            Text("Fragen sammeln. Vorbereitet sein.")
+                                .font(.subheadline).foregroundStyle(KR1Palette.silver)
+                        }
+                        Spacer(minLength: 0)
+                        Image(systemName: "cross.case")
+                            .font(.system(size: 27))
+                            .foregroundStyle(KR1Palette.cyan)
+                    }
+                }
+                .listRowBackground(Color.clear)
+            }
             Section("Gesprächspunkt hinzufügen") {
                 TextField("Was möchtest du ansprechen?", text: $newTopic, axis: .vertical)
                     .lineLimit(2...5)
@@ -269,6 +308,7 @@ struct MedicalSpecialtyDetailView: View {
             }
         }
         .navigationTitle(specialty?.name ?? "Fachrichtung")
+        .kompassCanvas()
         .toolbar {
             ToolbarItem(placement: .primaryAction) {
                 Button("Umbenennen") {

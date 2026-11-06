@@ -9,6 +9,8 @@ struct KExperienceHome: View {
     @ObservedObject private var calendar = CalendarStore.shared
     @ObservedObject private var thoughts = ThoughtsStore.shared
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @AppStorage(KR1Motion.key) private var r1Motion = "lebendig"
+    @Namespace private var modeNamespace
 
     @AppStorage("kompass.today.energy.v1") private var energy = ""
     @AppStorage("kompass.today.energyDay.v1") private var energyDay = ""
@@ -95,13 +97,13 @@ struct KExperienceHome: View {
     var body: some View {
         ScrollView(showsIndicators: false) {
             VStack(alignment: .leading, spacing: 19) {
-                header
+                header.r1Arrival(0.02)
                 activeTimersPreview
-                modeSwitch
+                modeSwitch.r1Arrival(0.08)
                 if homeMode == "focus" {
-                    focusContent
+                    focusContent.r1Arrival(0.13)
                 } else {
-                    overviewContent
+                    overviewContent.r1Arrival(0.13)
                 }
                 footer
             }
@@ -136,63 +138,41 @@ struct KExperienceHome: View {
     }
 
     private var header: some View {
-        VStack(alignment: .leading, spacing: 13) {
-            HStack(spacing: 11) {
-                Image(systemName: "safari.fill")
-                    .font(.system(size: 17, weight: .bold))
-                    .foregroundStyle(world.accent)
-                    .frame(width: 40, height: 40)
-                    .background(world.surface, in: RoundedRectangle(cornerRadius: 13))
-                VStack(alignment: .leading, spacing: 2) {
-                    Text("KOMPASS / HEUTE")
-                        .font(.system(size: 10, weight: .heavy, design: .rounded))
-                        .tracking(2.1)
-                        .foregroundStyle(world.accent)
+        VStack(alignment: .leading, spacing: 17) {
+            HStack(spacing: 12) {
+                KR1Emblem(size: 48, progress: 0.72)
+                VStack(alignment: .leading, spacing: 4) {
+                    KR1Brow(text: "KOMPASS / MEIN JETZT")
                     Text(Date().formatted(.dateTime.weekday(.wide).day().month(.wide)))
-                        .font(.system(size: 12, weight: .medium))
+                        .font(.caption.weight(.medium))
                         .foregroundStyle(world.muted)
                 }
                 Spacer()
-                NavigationLink { KOMPASSThemeGallery() } label: {
-                    Image(systemName: "paintpalette.fill")
-                        .font(.system(size: 17))
-                        .foregroundStyle(world.ink)
-                        .frame(width: 43, height: 43)
-                        .background(world.surface, in: Circle())
-                }
-                .accessibilityLabel("Designwelt wechseln")
                 NavigationLink { KExperienceHub() } label: {
-                    Image(systemName: "square.grid.2x2.fill")
-                        .font(.system(size: 16))
+                    Image(systemName: "square.grid.2x2")
+                        .font(.system(size: 19, weight: .medium))
                         .foregroundStyle(world.ink)
-                        .frame(width: 43, height: 43)
+                        .frame(width: 48, height: 48)
                         .background(world.surface, in: Circle())
+                        .overlay(Circle().strokeBorder(world.accent.opacity(0.24)))
                 }
-                .accessibilityLabel("Mein Raum")
+                .buttonStyle(KR1PressStyle())
+                .accessibilityLabel("Mein Raum öffnen")
             }
-            HStack(alignment: .bottom, spacing: 8) {
-                VStack(alignment: .leading, spacing: 3) {
-                    Text("\(timeGreeting).")
-                        .font(.system(size: 31, weight: .bold, design: .rounded))
-                        .tracking(-1)
-                        .foregroundStyle(world.ink)
-                        .minimumScaleFactor(0.7)
-                    Text("Du bestimmst, was heute zählt.")
-                        .font(.subheadline)
-                        .foregroundStyle(world.muted)
-                }
-                Spacer(minLength: 0)
-                if todayWins > 0 {
-                    HStack(spacing: 5) {
-                        Image(systemName: "sparkles")
-                        Text("\(todayWins) geschafft")
-                    }
-                    .font(.system(size: 11, weight: .bold))
-                    .foregroundStyle(world.accent)
-                    .padding(.horizontal, 10).padding(.vertical, 8)
-                    .background(world.accent.opacity(0.12), in: Capsule())
-                    .accessibilityLabel("Heute \(todayWins) Aufgaben oder Routinen erledigt")
-                }
+            VStack(alignment: .leading, spacing: 5) {
+                Text("\(timeGreeting).")
+                    .font(.system(size: 38, weight: .bold, design: .rounded))
+                    .tracking(-1.5).foregroundStyle(world.ink)
+                    .minimumScaleFactor(0.75)
+                Text("Nicht alles. Nur das, was jetzt zählt.")
+                    .font(.subheadline).foregroundStyle(world.muted)
+            }
+            if todayWins > 0 {
+                Label("\(todayWins) heute geschafft", systemImage: "sparkles")
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(world.secondary)
+                    .padding(.horizontal, 12).padding(.vertical, 8)
+                    .background(world.secondary.opacity(0.11), in: Capsule())
             }
         }
     }
@@ -240,173 +220,151 @@ struct KExperienceHome: View {
     }
 
     private var modeSwitch: some View {
-        HStack(spacing: 4) {
-            modeButton("focus", title: "Mein Jetzt", icon: "scope")
-            modeButton("overview", title: "Tagesüberblick", icon: "square.grid.2x2")
+        HStack(spacing: 5) {
+            modeButton("focus", title: "Ein Schritt", icon: "scope")
+            modeButton("overview", title: "Mein Überblick", icon: "square.grid.2x2")
         }
-        .padding(5)
-        .background(world.surface, in: RoundedRectangle(cornerRadius: 19))
-        .overlay(RoundedRectangle(cornerRadius: 19).strokeBorder(world.ink.opacity(0.065), lineWidth: 1))
+        .padding(6)
+        .background(world.surface.opacity(0.78), in: Capsule())
+        .overlay(Capsule().strokeBorder(world.accent.opacity(0.22)))
         .accessibilityElement(children: .contain)
     }
 
     private func modeButton(_ key: String, title: String, icon: String) -> some View {
         Button {
-            homeMode = key
+            withAnimation(KR1Motion.spring(reduceMotion: reduceMotion, mode: r1Motion)) { homeMode = key }
             UISelectionFeedbackGenerator().selectionChanged()
         } label: {
             Label(title, systemImage: icon)
-                .font(.system(size: 13, weight: .bold, design: .rounded))
-                .lineLimit(1)
-                .minimumScaleFactor(0.8)
-                .frame(maxWidth: .infinity)
-                .padding(.vertical, 12)
-                .foregroundStyle(homeMode == key ? (world.dark ? Color.black : Color.white) : world.muted)
-                .background(homeMode == key ? world.accent : Color.clear, in: RoundedRectangle(cornerRadius: 14))
+                .font(.system(size: 12, weight: .bold, design: .rounded))
+                .lineLimit(1).minimumScaleFactor(0.8)
+                .frame(maxWidth: .infinity).padding(.vertical, 13)
+                .foregroundStyle(homeMode == key ? world.ink : world.muted)
+                .background {
+                    if homeMode == key {
+                        Capsule()
+                            .fill(world.accent.opacity(world.dark ? 0.32 : 0.20))
+                            .overlay(Capsule().strokeBorder(world.accent.opacity(0.45)))
+                            .matchedGeometryEffect(id: "selectedMode", in: modeNamespace)
+                    }
+                }
         }
-        .buttonStyle(.plain)
+        .buttonStyle(KR1PressStyle())
         .accessibilityAddTraits(homeMode == key ? .isSelected : [])
     }
 
     private var focusContent: some View {
         VStack(alignment: .leading, spacing: 17) {
-            if let upcoming = nextAppointment {
-                nextEvent(upcoming)
-            }
             heroMission
-            quickActions
             energyStrip
+            if let upcoming = nextAppointment { nextEvent(upcoming) }
+            quickActions
             if todayWins > 0 { accomplishment }
         }
     }
 
     private var heroMission: some View {
-        VStack(alignment: .leading, spacing: 17) {
-            HStack {
-                Label(currentTask == nil ? "DEIN FREIRAUM" : "DEIN NÄCHSTER SCHRITT", systemImage: "smallcircle.filled.circle")
-                    .font(.system(size: 10, weight: .heavy, design: .rounded))
-                    .tracking(1.3)
-                    .foregroundStyle(world.accent)
-                Spacer()
-                Text("JETZT")
-                    .font(.system(size: 10, weight: .heavy, design: .rounded))
-                    .tracking(2)
-                    .foregroundStyle(world.muted)
-            }
-            HStack(alignment: .center, spacing: 5) {
-                VStack(alignment: .leading, spacing: 9) {
-                    Text(currentTask?.title ?? "Du hast gerade Raum für dich.")
-                        .font(.system(size: 25, weight: .bold, design: .rounded))
-                        .tracking(-0.6)
-                        .foregroundStyle(world.ink)
-                        .fixedSize(horizontal: false, vertical: true)
-                        .lineLimit(4)
-                        .minimumScaleFactor(0.8)
-                    Text(currentTask == nil ? "Notiere etwas Neues – oder genieße deinen freien Moment." : "Nicht alles auf einmal. Nur diesen Anfang.")
-                        .font(.system(size: 12, weight: .medium))
-                        .foregroundStyle(world.muted)
-                        .fixedSize(horizontal: false, vertical: true)
-                    if let reason = focusReason {
-                        Label(reason, systemImage: "info.circle")
-                            .font(.system(size: 11, weight: .medium))
-                            .foregroundStyle(world.accent)
+        KR1HeroFrame {
+            VStack(alignment: .leading, spacing: 19) {
+                HStack(alignment: .center) {
+                    KR1Brow(text: currentTask == nil ? "DEIN RAUM" : "NÄCHSTER SCHRITT")
+                    Spacer()
+                    Text("01 / JETZT")
+                        .font(.system(size: 10, weight: .heavy, design: .rounded))
+                        .tracking(1.2).foregroundStyle(world.muted)
+                }
+                HStack(alignment: .center, spacing: 17) {
+                    VStack(alignment: .leading, spacing: 11) {
+                        Text(currentTask?.title ?? "Der Moment gehört dir.")
+                            .font(.system(size: 29, weight: .bold, design: .rounded))
+                            .tracking(-1.0).foregroundStyle(world.ink)
                             .fixedSize(horizontal: false, vertical: true)
-                            .accessibilityLabel("Warum vorgeschlagen: \(reason)")
-                    }
-                }
-                .frame(maxWidth: .infinity, alignment: .leading)
-                KTodayCompass(world: world, progress: focusProgress, enabled: currentTask != nil) {
-                    beginFocus()
-                }
-                .frame(width: 123, height: 137)
-            }
-            if let task = currentTask, let first = suggestedFirstStep(for: task),
-               !first.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-                HStack(alignment: .top, spacing: 9) {
-                    Image(systemName: "arrow.turn.down.right")
-                        .foregroundStyle(world.accent)
-                    VStack(alignment: .leading, spacing: 3) {
-                        Text("SO KANNST DU ANFANGEN")
-                            .font(.system(size: 9, weight: .heavy, design: .rounded))
-                            .tracking(1.4).foregroundStyle(world.muted)
-                        Text(first).font(.subheadline.weight(.semibold)).foregroundStyle(world.ink)
+                            .minimumScaleFactor(0.80)
+                        Text(currentTask == nil ? "Heute darf auch Raum zum Atmen sein." : "Ein Anfang reicht. Alles Weitere kommt später.")
+                            .font(.subheadline).foregroundStyle(world.muted)
                             .fixedSize(horizontal: false, vertical: true)
                     }
-                }
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(13)
-                .background(world.accent.opacity(0.10), in: RoundedRectangle(cornerRadius: 14))
-            }
-            if currentTask != nil {
-                HStack(spacing: 10) {
-                    Button { beginFocus() } label: {
-                        Label("Jetzt anfangen", systemImage: "play.fill")
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    Button { if currentTask != nil { beginFocus() } } label: {
+                        KR1Emblem(size: 119, progress: focusProgress)
                     }
-                    .buttonStyle(KLuminousButtonStyle(world: world))
-                    Button {
-                        if let task = currentTask { state.completeTask(id: task.id) }
-                    } label: {
-                        Image(systemName: "checkmark")
-                            .font(.system(size: 20, weight: .bold))
-                            .foregroundStyle(world.accent)
-                            .frame(width: 53, height: 53)
-                            .background(world.accent.opacity(0.14), in: RoundedRectangle(cornerRadius: 17))
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityLabel("\(currentTask?.title ?? "Aufgabe") als erledigt markieren")
+                    .buttonStyle(KR1PressStyle())
+                    .disabled(currentTask == nil)
+                    .accessibilityLabel("Fokus auf aktuelle Aufgabe beginnen")
                 }
-                // B4: Die vorgeschlagene Aufgabe direkt hier umplanen, ohne Tab-Wechsel.
-                Button {
-                    if let task = currentTask {
-                        planningFocusTaskID = task.id
-                        showFocusPlanning = true
-                    }
-                } label: {
-                    Label(currentTask?.repeatEveryDays == nil ? "Auf morgen / anderen Tag verschieben" : "Routine verschieben", systemImage: "calendar.badge.clock")
-                        .font(.system(size: 12, weight: .semibold))
-                        .foregroundStyle(world.accent)
-                }
-                .buttonStyle(.plain)
-                .accessibilityHint("Öffnet die Datumsplanung für den aktuellen Fokus")
-                HStack {
-                    if chosenTasks.count > 1 {
-                        Button { chooseAnother() } label: {
-                            Label("Lieber etwas anderes", systemImage: "shuffle")
+                if let task = currentTask, let first = suggestedFirstStep(for: task),
+                   !first.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                    HStack(alignment: .top, spacing: 12) {
+                        Image(systemName: "arrow.turn.down.right")
+                            .font(.system(size: 18, weight: .medium)).foregroundStyle(KR1Palette.cyan)
+                        VStack(alignment: .leading, spacing: 5) {
+                            KR1Brow(text: "SO KÖNNTE ES LOSGEHEN")
+                            Text(first).font(.subheadline.weight(.semibold)).foregroundStyle(world.ink)
+                                .fixedSize(horizontal: false, vertical: true)
                         }
                     }
-                    Spacer()
-                    Button { showFocusPicker = true } label: {
-                        Label("Fokus wählen", systemImage: "slider.horizontal.3")
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(15)
+                    .background(world.background.opacity(0.45), in: RoundedRectangle(cornerRadius: 18))
+                    .overlay(RoundedRectangle(cornerRadius: 18).strokeBorder(world.accent.opacity(0.20)))
+                }
+                if currentTask != nil {
+                    HStack(spacing: 11) {
+                        Button { beginFocus() } label: {
+                            Label("In den Fokus", systemImage: "arrow.up.right")
+                        }
+                        .buttonStyle(KLuminousButtonStyle(world: world))
+                        Button {
+                            if let task = currentTask { state.completeTask(id: task.id) }
+                        } label: {
+                            Image(systemName: "checkmark")
+                                .font(.system(size: 20, weight: .semibold))
+                                .foregroundStyle(world.ink)
+                                .frame(width: 53, height: 53)
+                                .background(world.accent.opacity(0.16), in: RoundedRectangle(cornerRadius: 18))
+                                .overlay(RoundedRectangle(cornerRadius: 18).strokeBorder(world.accent.opacity(0.34)))
+                        }
+                        .buttonStyle(KR1PressStyle())
+                        .accessibilityLabel("Aktuelle Aufgabe als erledigt markieren")
                     }
+                    HStack(spacing: 13) {
+                        Button {
+                            if let task = currentTask {
+                                planningFocusTaskID = task.id
+                                showFocusPlanning = true
+                            }
+                        } label: {
+                            Label("Verschieben", systemImage: "calendar.badge.clock")
+                        }
+                        if chosenTasks.count > 1 {
+                            Button { chooseAnother() } label: {
+                                Label("Wechseln", systemImage: "shuffle")
+                            }
+                        }
+                        Spacer(minLength: 0)
+                        Button { showFocusPicker = true } label: {
+                            Image(systemName: "slider.horizontal.3")
+                        }
+                        .accessibilityLabel("Eigenen Fokus wählen")
+                    }
+                    .font(.caption.weight(.semibold)).foregroundStyle(world.muted)
+                    .buttonStyle(.plain)
+                } else {
+                    Button { showNewTask = true } label: {
+                        Label("Etwas hinzufügen", systemImage: "plus")
+                    }
+                    .buttonStyle(KLuminousButtonStyle(world: world))
                 }
-                .font(.system(size: 12, weight: .semibold))
-                .foregroundStyle(world.muted)
-                .buttonStyle(.plain)
-            } else {
-                Button { showNewTask = true } label: {
-                    Label("Einen Schritt hinzufügen", systemImage: "plus")
+                if let reason = focusReason {
+                    Text(reason)
+                        .font(.caption2).foregroundStyle(world.muted)
+                        .accessibilityLabel("Warum vorgeschlagen: \(reason)")
                 }
-                .buttonStyle(KLuminousButtonStyle(world: world))
             }
         }
-        .padding(21)
-        .background {
-            RoundedRectangle(cornerRadius: 29, style: .continuous)
-                .fill(world.strongSurface.opacity(world.dark ? 0.86 : 0.92))
-                .overlay(alignment: .topTrailing) {
-                    Image(world.artName)
-                        .resizable().scaledToFill()
-                        .frame(width: 255, height: 235)
-                        .opacity(world.dark ? 0.26 : 0.16)
-                        .mask(LinearGradient(colors: [.white, .white.opacity(0.3), .clear], startPoint: .topTrailing, endPoint: .bottomLeading))
-                        .clipShape(RoundedRectangle(cornerRadius: 29))
-                }
-                .overlay {
-                    RoundedRectangle(cornerRadius: 29, style: .continuous)
-                        .strokeBorder(LinearGradient(colors: [world.accent.opacity(0.58), world.secondary.opacity(0.22), world.ink.opacity(0.06)], startPoint: .topLeading, endPoint: .bottomTrailing), lineWidth: 1.3)
-                }
-                .shadow(color: world.accent.opacity(world.dark ? 0.19 : 0.10), radius: 24, y: 12)
-        }
+        .id(currentTask?.id)
+        .transition(reduceMotion || r1Motion == "ruhig" ? .opacity : .opacity.combined(with: .scale(scale: 0.97)))
+        .animation(KR1Motion.spring(reduceMotion: reduceMotion, mode: r1Motion), value: focusOffset)
     }
 
     // Nur tatsächlich ausführbare Schritte als Einstieg anzeigen. Ein abhängiger

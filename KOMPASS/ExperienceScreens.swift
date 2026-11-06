@@ -20,97 +20,64 @@ private enum KTab: String, CaseIterable {
 // eigene Screens statt bloß einen farbigen Rahmen um alte Listen.
 struct KExperienceRoot: View {
     @EnvironmentObject private var state: AppState
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @AppStorage(KR1Motion.key) private var r1Motion = "lebendig"
+    @AppStorage("kompass.rewards.enabled.v1") private var rewardsEnabled = true
+    @AppStorage("kompass.rewards.haptics.v1") private var rewardHaptics = true
+    @Namespace private var dockNamespace
     @State private var tab: KTab = .today
     @State private var showThought = false
     @State private var showNewTask = false
     @State private var showQuickAddChoices = false
-    @State private var showOpening = true
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var reward: KRewardMoment?
-    @AppStorage("kompass.rewards.enabled.v1") private var rewardsEnabled = true
-    @AppStorage("kompass.rewards.haptics.v1") private var rewardHaptics = true
     private var world: KWorld { KWorld(state.settings.theme) }
+    private var motion: Animation? { KR1Motion.spring(reduceMotion: reduceMotion, mode: r1Motion) }
 
     var body: some View {
         ZStack {
             KWorldBackground(world: world)
-            VStack(spacing: 0) {
-                NavigationStack {
-                    ZStack {
-                        Color.clear
-                        currentPage
-                    }
-                    .toolbar(.hidden, for: .navigationBar)
+            NavigationStack {
+                ZStack {
+                    currentPage
+                        .id(tab)
+                        .transition(reduceMotion || r1Motion == "ruhig" ? .opacity : .asymmetric(
+                            insertion: .opacity.combined(with: .offset(x: 27, y: 0)),
+                            removal: .opacity.combined(with: .offset(x: -20, y: 0))
+                        ))
                 }
-                .id(tab)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .toolbar(.hidden, for: .navigationBar)
+            }
+            .id(tab)
+            .transition(reduceMotion || r1Motion == "ruhig" ? .opacity : .opacity.combined(with: .scale(scale: 0.984)))
+            .safeAreaInset(edge: .bottom, spacing: 0) {
                 dock
             }
-            if showQuickAddChoices {
-                Color.black.opacity(0.12).ignoresSafeArea()
-                    .onTapGesture { withAnimation(.easeOut(duration: 0.18)) { showQuickAddChoices = false } }
-                    .zIndex(1)
-                VStack {
-                    Spacer()
-                    VStack(spacing: 0) {
-                        Button { showQuickAddChoices = false; showNewTask = true } label: {
-                            Label("Neue Aufgabe", systemImage: "checkmark.circle")
-                                .frame(maxWidth: .infinity, alignment: .leading).padding(15)
-                        }
-                        Divider()
-                        Button { showQuickAddChoices = false; showThought = true } label: {
-                            Label("Gedanke festhalten", systemImage: "brain.head.profile")
-                                .frame(maxWidth: .infinity, alignment: .leading).padding(15)
-                        }
-                    }
-                    .font(.subheadline.weight(.semibold))
-                    .foregroundStyle(world.ink)
-                    .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 18))
-                    .frame(width: 235)
-                    .shadow(radius: 15)
-                    .padding(.bottom, 94)
-                }
-                .transition(.move(edge: .bottom).combined(with: .opacity))
-                .zIndex(1.5)
-            }
-            if showOpening {
-                KOpening(world: world) { showOpening = false }
-                    .transition(.opacity)
-                    .zIndex(2)
-            }
+            if showQuickAddChoices { quickAddOverlay.transition(.opacity.combined(with: .scale(scale: 0.96, anchor: .bottom))) }
             if let reward {
                 KCompletionBurst(world: world, title: reward.taskTitle)
-                    .id(reward.id)
-                    .transition(.opacity)
-                    .zIndex(3)
+                    .id(reward.id).transition(.opacity).zIndex(4)
             }
         }
         .onReceive(NotificationCenter.default.publisher(for: .kompassTaskCompleted)) { message in
             guard rewardsEnabled else { return }
-            let title = message.userInfo?["taskTitle"] as? String ?? "Deine Aufgabe"
+            let name = message.userInfo?["taskTitle"] as? String ?? "Deine Aufgabe"
             if rewardHaptics { UINotificationFeedbackGenerator().notificationOccurred(.success) }
-            withAnimation(.easeInOut(duration: 0.18)) { reward = KRewardMoment(taskTitle: title) }
+            withAnimation(motion) { reward = KRewardMoment(taskTitle: name) }
         }
         .task(id: reward?.id) {
             guard reward != nil else { return }
-            try? await Task.sleep(nanoseconds: 2_100_000_000)
-            if !Task.isCancelled {
-                withAnimation(.easeOut(duration: 0.24)) { reward = nil }
-            }
+            try? await Task.sleep(nanoseconds: 2_000_000_000)
+            if !Task.isCancelled { withAnimation(.easeOut(duration: 0.22)) { reward = nil } }
         }
-        .preferredColorScheme(world.theme.colorScheme)
-        .tint(world.accent)
         .sheet(isPresented: $showThought) { QuickThoughtSheet() }
         .sheet(isPresented: $showNewTask) { AddTaskSheet() }
         .task {
             await KOMPASSReminders.syncAllAppointments(CalendarStore.shared.entries)
             await KOMPASSReminders.syncAllTasks(state.tasks)
         }
-        .task(id: showOpening) {
-            if showOpening {
-                try? await Task.sleep(nanoseconds: 1_400_000_000)
-                if !Task.isCancelled { withAnimation(.easeOut(duration: 0.3)) { showOpening = false } }
-            }
-        }
+        .preferredColorScheme(world.theme.colorScheme)
+        .tint(world.accent)
         .background(KOMPASSKeyboardTapDismiss().frame(width: 0, height: 0))
     }
 
@@ -124,67 +91,115 @@ struct KExperienceRoot: View {
     }
 
     private var dock: some View {
-        HStack(alignment: .center, spacing: 1) {
+        HStack(alignment: .center, spacing: 0) {
             dockButton(.today)
             dockButton(.tasks)
             Button {
-                UIImpactFeedbackGenerator(style: .light).impactOccurred()
-                withAnimation(reduceMotion ? nil : .spring(response: 0.28, dampingFraction: 0.84)) { showQuickAddChoices.toggle() }
+                UIImpactFeedbackGenerator(style: .medium).impactOccurred()
+                withAnimation(motion) { showQuickAddChoices.toggle() }
             } label: {
-                Image(systemName: "plus")
-                    .font(.system(size: 26, weight: .semibold))
-                    .foregroundStyle(world.dark ? Color.black : Color.white)
-                    .frame(width: 58, height: 58)
-                    .background(LinearGradient(colors: [world.accent, world.secondary], startPoint: .topLeading, endPoint: .bottomTrailing), in: Circle())
-                    .overlay(Circle().strokeBorder(Color.white.opacity(0.18), lineWidth: 1))
-                    .shadow(color: world.accent.opacity(0.38), radius: 18, y: 5)
+                ZStack {
+                    Circle().fill(KR1Palette.violet.opacity(0.26)).frame(width: 74, height: 74).blur(radius: 10)
+                    Circle().fill(KR1Palette.shine).frame(width: 59, height: 59)
+                        .overlay(Circle().strokeBorder(Color.white.opacity(0.38)))
+                        .shadow(color: KR1Palette.violet.opacity(0.52), radius: 14, y: 5)
+                    Image(systemName: "plus")
+                        .font(.system(size: 25, weight: .medium))
+                        .foregroundStyle(.white)
+                        .rotationEffect(.degrees(showQuickAddChoices ? 45 : 0))
+                }
+                .frame(width: 67, height: 64)
             }
-            .buttonStyle(.plain)
-            .accessibilityLabel("Aufgabe oder Gedanken schnell hinzufügen")
+            .buttonStyle(KR1PressStyle())
+            .accessibilityLabel(showQuickAddChoices ? "Schnellaktion schließen" : "Schnell etwas hinzufügen")
             .frame(maxWidth: .infinity)
-            .offset(y: -6)
+            .offset(y: -13)
             dockButton(.calendar)
             dockButton(.thoughts)
         }
-        .padding(.horizontal, 12).padding(.top, 11).padding(.bottom, 4)
+        .padding(.horizontal, 10).padding(.top, 14).padding(.bottom, 4)
         .background {
-            RoundedRectangle(cornerRadius: 30, style: .continuous)
-                .fill(.ultraThinMaterial)
-                .overlay(RoundedRectangle(cornerRadius: 30).strokeBorder(world.ink.opacity(0.10), lineWidth: 1))
-                .shadow(color: .black.opacity(world.dark ? 0.26 : 0.10), radius: 19, y: -6)
+            RoundedRectangle(cornerRadius: 33, style: .continuous)
+                .fill(world.dark ? KR1Palette.night.opacity(0.93) : Color.white.opacity(0.94))
+                .overlay(KR1GradientBorder(corner: 33))
+                .shadow(color: world.accent.opacity(0.21), radius: 22, y: -4)
         }
-        .padding(.horizontal, 13).padding(.bottom, 4)
+        .padding(.horizontal, 15)
+        .padding(.top, 10)
+        .padding(.bottom, 6)
         .accessibilityElement(children: .contain)
     }
 
     private func dockButton(_ item: KTab) -> some View {
         Button {
-            if tab != item { UISelectionFeedbackGenerator().selectionChanged() }
-            if reduceMotion { tab = item }
-            else { withAnimation(.spring(response: 0.34, dampingFraction: 0.85)) { tab = item } }
+            guard tab != item else { return }
+            UISelectionFeedbackGenerator().selectionChanged()
+            withAnimation(motion) { tab = item; showQuickAddChoices = false }
         } label: {
             VStack(spacing: 5) {
-                Image(systemName: item.symbol)
-                    .font(.system(size: 19, weight: tab == item ? .bold : .regular))
-                    .frame(height: 23)
-                    .shadow(color: tab == item ? world.accent.opacity(0.52) : .clear, radius: 9)
-                Text(item.rawValue).font(.system(size: 10, weight: tab == item ? .bold : .medium))
+                ZStack {
+                    if tab == item {
+                        Capsule()
+                            .fill(world.accent.opacity(0.18))
+                            .overlay(Capsule().strokeBorder(world.accent.opacity(0.22)))
+                            .matchedGeometryEffect(id: "activeDock", in: dockNamespace)
+                    }
+                    Image(systemName: item.symbol)
+                        .font(.system(size: 19, weight: tab == item ? .semibold : .regular))
+                        .shadow(color: tab == item ? world.accent.opacity(0.48) : .clear, radius: 8)
+                }
+                .frame(width: 49, height: 32)
+                Text(item.rawValue)
+                    .font(.system(size: 10, weight: tab == item ? .bold : .medium))
                     .lineLimit(1).minimumScaleFactor(0.8)
             }
             .foregroundStyle(tab == item ? world.accent : world.muted)
-            .frame(maxWidth: .infinity).frame(height: 49)
+            .frame(maxWidth: .infinity)
             .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(KR1PressStyle())
         .accessibilityAddTraits(tab == item ? .isSelected : [])
+        .accessibilityLabel(item.rawValue)
+    }
+
+    private var quickAddOverlay: some View {
+        ZStack(alignment: .bottom) {
+            Color.black.opacity(0.46).ignoresSafeArea().onTapGesture { withAnimation(motion) { showQuickAddChoices = false } }
+            VStack(alignment: .leading, spacing: 14) {
+                KR1Brow(text: "Ein Gedanke genügt")
+                Text("Was möchtest du festhalten?")
+                    .font(.system(size: 24, weight: .bold, design: .rounded)).foregroundStyle(world.ink)
+                Button { showQuickAddChoices = false; showThought = true } label: {
+                    KActionTile(icon: "brain.head.profile", title: "Gedanke einfangen", subtitle: "Erst sammeln, später entscheiden", world: world)
+                }
+                Button { showQuickAddChoices = false; showNewTask = true } label: {
+                    KActionTile(icon: "checkmark.circle", title: "Aufgabe anlegen", subtitle: "Eine Sache auf den Weg bringen", world: world)
+                }
+                Text("Alles bleibt unter deiner Kontrolle.")
+                    .font(.caption).foregroundStyle(world.muted)
+            }
+            .buttonStyle(.plain)
+            .padding(23)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background {
+                RoundedRectangle(cornerRadius: 33, style: .continuous)
+                    .fill(world.dark ? KR1Palette.midnight : Color.white)
+                    .overlay(KR1GradientBorder(corner: 33))
+                    .shadow(color: world.accent.opacity(0.34), radius: 30)
+            }
+            .padding(.horizontal, 16).padding(.bottom, 101)
+        }
+        .zIndex(2)
     }
 }
 
-// Die neue Today-Experience befindet sich vollständig in TodayExperience.swift.
-
 struct KExperienceTasks: View {
     @EnvironmentObject private var state: AppState
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @AppStorage(KR1Motion.key) private var r1Motion = "lebendig"
+    @Namespace private var categoryNamespace
     @State private var category: Category = .now
+    @State private var showingAll = false
     @State private var addTask = false
     @State private var showHouseholdTimers = false
     @State private var editID: UUID?
@@ -193,7 +208,6 @@ struct KExperienceTasks: View {
     @State private var skipID: UUID?
     @State private var immersiveTask: KFocusRequest?
     private var world: KWorld { KWorld(state.settings.theme) }
-
     private enum Category: String, CaseIterable { case now = "Heute", routines = "Routinen", completed = "Erledigt" }
     private var selected: [TaskItem] {
         switch category {
@@ -202,63 +216,88 @@ struct KExperienceTasks: View {
         case .completed: return state.tasks.filter { $0.repeatEveryDays == nil && $0.done }
         }
     }
+    private var displayed: [TaskItem] { showingAll ? selected : Array(selected.prefix(3)) }
+
     var body: some View {
         ScrollView(showsIndicators: false) {
-            VStack(alignment: .leading, spacing: 21) {
-                KWorldHeader(kicker: "DEIN WORKSPACE", title: "Schritt für Schritt.", subtitle: "Nicht alles gleichzeitig. Nur das, was gerade passt.", icon: "checkmark.circle", world: world)
-                HStack(spacing: 11) {
-                    KGlassCard(world: world, padding: 18) {
-                        Text("\(state.tasks.filter { $0.isAvailable }.count)")
-                            .font(.system(size: 32, weight: .bold, design: .rounded)).foregroundStyle(world.accent)
-                        Text("Aktuell machbar").font(.caption).foregroundStyle(world.muted)
+            VStack(alignment: .leading, spacing: 22) {
+                KWorldHeader(kicker: "DEIN FLOW", title: "Ein Schritt reicht.", subtitle: "Du siehst zuerst nur drei Dinge. Der Rest wartet auf dich.", icon: "scope", world: world)
+                    .r1Arrival(0.02)
+                KR1HeroFrame {
+                    HStack(alignment: .center, spacing: 14) {
+                        VStack(alignment: .leading, spacing: 9) {
+                            KR1Brow(text: "DEIN PERSÖNLICHER WORKSPACE")
+                            Text("Wähle deinen nächsten Move.")
+                                .font(.system(size: 25, weight: .bold, design: .rounded))
+                                .foregroundStyle(world.ink)
+                                .fixedSize(horizontal: false, vertical: true)
+                            Text("Du bestimmst den Takt.")
+                                .font(.caption).foregroundStyle(world.muted)
+                        }
+                        Spacer(minLength: 0)
+                        KR1Emblem(size: 90, progress: 0.43)
                     }
-                    KGlassCard(world: world, padding: 18) {
-                        Text("\(state.tasks.filter { $0.repeatEveryDays != nil }.count)")
-                            .font(.system(size: 32, weight: .bold, design: .rounded)).foregroundStyle(world.accent)
-                        Text("Wiederkehrend").font(.caption).foregroundStyle(world.muted)
+                    Button { addTask = true } label: {
+                        Label("Neuen Schritt anlegen", systemImage: "plus")
                     }
+                    .buttonStyle(KLuminousButtonStyle(world: world))
                 }
-                Button { showHouseholdTimers = true } label: {
-                    Label("Haushaltstimer · Waschmaschine, Spülmaschine, Trockner", systemImage: "timer")
-                        .font(.subheadline.weight(.medium))
-                }
-                Button { addTask = true } label: {
-                    Label("Neue Aufgabe oder Routine", systemImage: "plus.circle.fill")
-                        .font(.subheadline.weight(.bold))
-                        .frame(maxWidth: .infinity).padding(.vertical, 17)
-                        .foregroundStyle(world.dark ? Color.black : Color.white)
-                        .background(world.accent, in: RoundedRectangle(cornerRadius: 18))
-                }
-                .buttonStyle(.plain)
                 HStack(spacing: 8) {
                     ForEach(Category.allCases, id: \.self) { item in
-                        Button { withAnimation(.easeOut(duration: 0.18)) { category = item } } label: {
+                        Button {
+                            withAnimation(KR1Motion.spring(reduceMotion: reduceMotion, mode: r1Motion)) {
+                                category = item
+                                showingAll = false
+                            }
+                            UISelectionFeedbackGenerator().selectionChanged()
+                        } label: {
                             Text(item.rawValue)
-                                .font(.subheadline.weight(.semibold))
-                                .frame(maxWidth: .infinity).padding(.vertical, 11)
-                                .foregroundStyle(category == item ? (world.dark ? Color.black : Color.white) : world.ink)
-                                .background(category == item ? world.accent : world.surface, in: Capsule())
-                        }.buttonStyle(.plain)
+                                .font(.system(size: 12, weight: .bold, design: .rounded))
+                                .frame(maxWidth: .infinity).padding(.vertical, 12)
+                                .foregroundStyle(category == item ? world.ink : world.muted)
+                                .background {
+                                    if category == item {
+                                        Capsule().fill(world.accent.opacity(0.27))
+                                            .overlay(Capsule().strokeBorder(world.accent.opacity(0.38)))
+                                            .matchedGeometryEffect(id: "taskFilter", in: categoryNamespace)
+                                    }
+                                }
+                        }.buttonStyle(KR1PressStyle())
                     }
                 }
-                KSectionHeading(category.rawValue, detail: "\(selected.count) EINTRÄGE")
+                .padding(6)
+                .background(world.surface, in: Capsule())
+                KSectionHeading(category.rawValue, detail: "\(selected.count) IM BEREICH")
                 if selected.isEmpty {
                     KGlassCard(world: world) {
-                        Image(systemName: "sparkles").font(.largeTitle).foregroundStyle(world.accent)
-                        Text("Hier ist gerade Platz.").font(.headline).foregroundStyle(world.ink)
-                        Text("Du kannst später etwas ergänzen. Es ist kein Rückstand.")
-                            .font(.subheadline).foregroundStyle(world.muted)
+                        KR1Emblem(size: 79, progress: 0.9)
+                        Text("Hier ist gerade Platz.").font(.title3.bold()).foregroundStyle(world.ink)
+                        Text("Du musst nicht immer etwas erledigen.").font(.subheadline).foregroundStyle(world.muted)
                     }
                 } else {
-                    ForEach(selected) { item in
-                        taskCard(item)
+                    ForEach(displayed) { item in taskCard(item) }
+                }
+                if selected.count > 3 {
+                    Button {
+                        withAnimation(KR1Motion.spring(reduceMotion: reduceMotion, mode: r1Motion)) { showingAll.toggle() }
+                    } label: {
+                        Label(showingAll ? "Weniger anzeigen" : "Alle \(selected.count) anzeigen", systemImage: showingAll ? "chevron.up" : "chevron.down")
+                            .font(.subheadline.weight(.semibold))
+                            .foregroundStyle(world.accent)
+                            .frame(maxWidth: .infinity).padding(.vertical, 13)
                     }
+                    .buttonStyle(KR1PressStyle())
                 }
+                KSectionHeading("Mehr Möglichkeiten")
+                Button { showHouseholdTimers = true } label: {
+                    KActionTile(icon: "hourglass", title: "Haushaltstimer", subtitle: "Waschmaschine, Spülmaschine und mehr", world: world)
+                }.buttonStyle(KR1PressStyle())
                 NavigationLink { TasksView() } label: {
-                    KActionTile(icon: "slider.horizontal.3", title: "Erweiterte Aufgabenverwaltung", subtitle: "Verschieben, Erinnerungen, Bearbeiten und Löschen", world: world)
-                }
-                .buttonStyle(.plain)
-            }.padding(.horizontal, 20).padding(.top, 12).padding(.bottom, 28)
+                    KActionTile(icon: "slider.horizontal.3", title: "Alle Aufgaben verwalten", subtitle: "Planen, erinnern, bearbeiten", world: world)
+                }.buttonStyle(KR1PressStyle())
+            }
+            .padding(.horizontal, 19).padding(.top, 11).padding(.bottom, 26)
+            .frame(maxWidth: 650).frame(maxWidth: .infinity)
         }
         .sheet(isPresented: $addTask) { AddTaskSheet() }
         .sheet(isPresented: $showHouseholdTimers) { KHouseholdTimerView() }
@@ -277,44 +316,45 @@ struct KExperienceTasks: View {
             Button("Abbrechen", role: .cancel) { skipID = nil }
         } message: { Text("Der nächste Durchgang wird neu geplant. Es wird nichts als erledigt gezählt.") }
     }
+
     private func taskCard(_ item: TaskItem) -> some View {
         KGlassCard(world: world) {
-            HStack(alignment: .top, spacing: 13) {
-                Button {
-                    state.completeTask(id: item.id)
-                } label: {
-                    Image(systemName: item.done ? "checkmark.circle.fill" : item.isAvailable ? "circle" : "clock")
-                        .font(.system(size: 28, weight: .light)).foregroundStyle(world.accent)
+            HStack(alignment: .top, spacing: 15) {
+                Button { state.completeTask(id: item.id) } label: {
+                    Image(systemName: item.done ? "checkmark.circle.fill" : item.isAvailable ? "circle.dotted" : "lock.circle")
+                        .font(.system(size: 28, weight: .light))
+                        .foregroundStyle(item.isAvailable ? world.accent : world.muted)
+                        .frame(width: 45, height: 45)
+                        .background(world.accent.opacity(0.10), in: Circle())
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(KR1PressStyle())
                 .disabled(!item.isAvailable && !item.done)
-                .accessibilityLabel("\(item.title) \(item.done ? "wieder öffnen" : "erledigen")")
-                VStack(alignment: .leading, spacing: 6) {
-                    Text(item.title).font(.headline).foregroundStyle(world.ink)
+                .accessibilityLabel("\(item.title) \(item.done ? "erneut öffnen" : "erledigen")")
+                VStack(alignment: .leading, spacing: 8) {
+                    Text(item.title)
+                        .font(.system(size: 18, weight: .bold, design: .rounded)).foregroundStyle(world.ink)
                         .strikethrough(item.done).fixedSize(horizontal: false, vertical: true)
                     if let first = item.firstStep, !first.isEmpty {
-                        Text("Einstieg: \(first)").font(.caption).foregroundStyle(world.muted)
+                        Text(first).font(.caption).foregroundStyle(world.muted).lineLimit(3)
                     }
-                    if let repeatDays = item.repeatEveryDays {
-                        KTag(text: repeatDays == 1 ? "Täglich" : "Alle \(repeatDays) Tage", symbol: "repeat", color: world.secondary)
+                    if let days = item.repeatEveryDays {
+                        KTag(text: days == 1 ? "Täglich" : "Alle \(days) Tage", symbol: "repeat", color: world.secondary)
                     }
                     if item.routinePaused { KTag(text: "Pausiert", symbol: "pause", color: world.secondary) }
                     if let due = item.nextDueDate, due > Date() {
-                        Text("Nächster Durchgang: \(due.formatted(date: .abbreviated, time: .omitted))")
+                        Text("Nächster Durchgang \(due.formatted(date: .abbreviated, time: .omitted))")
                             .font(.caption2).foregroundStyle(world.muted)
                     }
                 }
                 Spacer(minLength: 0)
             }
-            HStack(spacing: 10) {
+            Rectangle().fill(world.accent.opacity(0.15)).frame(height: 1)
+            HStack(spacing: 12) {
                 Button { immersiveTask = KFocusRequest(id: item.id) } label: {
-                    Label("Fokus", systemImage: "play.fill")
-                        .font(.caption.weight(.bold))
-                        .padding(.horizontal, 14).padding(.vertical, 10)
-                        .foregroundStyle(world.dark ? Color.black : Color.white)
-                        .background(world.accent, in: Capsule())
-                }
-                .buttonStyle(.plain)
+                    Label("Fokus öffnen", systemImage: "arrow.up.right")
+                        .font(.caption.weight(.bold)).foregroundStyle(world.accent)
+                }.buttonStyle(KR1PressStyle())
+                Spacer()
                 Menu {
                     Button("Bearbeiten", systemImage: "pencil") { editID = item.id }
                     Button("Erinnerung", systemImage: "bell") { remindID = item.id }
@@ -323,13 +363,9 @@ struct KExperienceTasks: View {
                         Button("Durchgang überspringen", systemImage: "forward.end") { skipID = item.id }
                     }
                 } label: {
-                    Label("Optionen", systemImage: "ellipsis")
-                        .font(.caption.weight(.semibold))
-                        .foregroundStyle(world.ink)
-                        .padding(.horizontal, 13).padding(.vertical, 10)
-                        .background(world.background.opacity(0.56), in: Capsule())
+                    Label("Optionen", systemImage: "ellipsis.circle")
+                        .font(.caption.weight(.semibold)).foregroundStyle(world.muted)
                 }
-                Spacer(minLength: 0)
             }
         }
     }
@@ -359,8 +395,16 @@ struct KExperienceCalendar: View {
         ScrollView(showsIndicators: false) {
             VStack(alignment: .leading, spacing: 20) {
                 KWorldHeader(kicker: "DEINE ZEIT", title: "Zeit für dich.", subtitle: "Termine an einem Ort. Ohne ständige Synchronisation.", icon: "calendar", world: world)
-                monthSelector
-                weekStrip
+                    .r1Arrival(0.02)
+                KR1HeroFrame {
+                    HStack {
+                        KR1Brow(text: "DEINE ZEIT AUF EINEN BLICK")
+                        Spacer()
+                        Image(systemName: "sparkles").foregroundStyle(world.secondary)
+                    }
+                    monthSelector
+                    weekStrip
+                }
                 HStack(spacing: 10) {
                     Button { adding = true } label: { calendarAction("Termin erstellen", "plus") }
                     Button { importing = true } label: { calendarAction("Apple importieren", "square.and.arrow.down") }
@@ -537,20 +581,31 @@ struct KExperienceMind: View {
         ScrollView(showsIndicators: false) {
             VStack(alignment: .leading, spacing: 21) {
                 KWorldHeader(kicker: "DEIN KOPF", title: "Alles darf raus.", subtitle: "Gedanken haben hier Platz – ohne sofort eine Aufgabe zu werden.", icon: "brain.head.profile", world: world)
-                KGlassCard(world: world, padding: 23) {
-                    Image(systemName: "quote.opening").font(.system(size: 34)).foregroundStyle(world.accent)
-                    Text("Du musst dir nicht alles merken.")
-                        .font(.system(size: 24, weight: .bold, design: .rounded))
-                        .foregroundStyle(world.ink)
-                    Text("Ein Gedanke genügt. Wir halten ihn für dich fest.")
-                        .font(.subheadline).foregroundStyle(world.muted)
+                    .r1Arrival(0.02)
+                KR1HeroFrame {
+                    HStack(alignment: .center, spacing: 13) {
+                        VStack(alignment: .leading, spacing: 11) {
+                            KR1Brow(text: "GEDANKENFÄNGER")
+                            Text("Raus aus dem Kopf. Rein in deinen Raum.")
+                                .font(.system(size: 26, weight: .bold, design: .rounded))
+                                .foregroundStyle(world.ink)
+                            Text("Hier muss noch nichts sortiert oder erledigt werden.")
+                                .font(.subheadline).foregroundStyle(world.muted)
+                        }
+                        Spacer(minLength: 0)
+                        ZStack {
+                            KR1Pulse(active: true).frame(width: 82, height: 82)
+                            Image(systemName: "brain.head.profile")
+                                .font(.system(size: 38, weight: .ultraLight))
+                                .foregroundStyle(KR1Palette.cyan)
+                                .shadow(color: KR1Palette.violet.opacity(0.75), radius: 16)
+                        }
+                        .frame(width: 93, height: 107)
+                    }
                     Button { capture = true } label: {
-                        Label("Gedanken festhalten", systemImage: "plus")
-                            .font(.subheadline.weight(.bold))
-                            .foregroundStyle(world.dark ? Color.black : Color.white)
-                            .frame(maxWidth: .infinity).padding(.vertical, 14)
-                            .background(world.accent, in: Capsule())
-                    }.buttonStyle(.plain)
+                        Label("Gedanken einfangen", systemImage: "plus")
+                    }
+                    .buttonStyle(KLuminousButtonStyle(world: world))
                 }
                 NavigationLink { AppointmentModeView() } label: {
                     KGlassCard(world: world) {
@@ -622,29 +677,49 @@ struct KExperienceHub: View {
         ScrollView(showsIndicators: false) {
             VStack(alignment: .leading, spacing: 19) {
                 KWorldHeader(kicker: "DEIN UNIVERSUM", title: "Mein Raum.", subtitle: "Alles, was dich unterstützt – in deinem Rhythmus.", icon: "safari.fill", world: world)
-                ZStack(alignment: .bottomLeading) {
-                    Image(world.artName).resizable().scaledToFill().frame(height: 174).clipped()
-                        .overlay(LinearGradient(colors: [.clear, .black.opacity(0.65)], startPoint: .top, endPoint: .bottom))
-                    VStack(alignment: .leading, spacing: 4) {
-                        Text("DEIN DESIGN").font(.system(size: 10, weight: .bold)).tracking(2)
-                        Text(world.theme.title).font(.system(size: 29, weight: .bold, design: .rounded))
-                        Text("Sieben Welten. Ein KOMPASS.").font(.caption)
+                    .r1Arrival(0.02)
+                KR1HeroFrame {
+                    HStack(spacing: 16) {
+                        VStack(alignment: .leading, spacing: 7) {
+                            KR1Brow(text: "DEINE DESIGNWELT")
+                            Text(world.theme.title)
+                                .font(.system(size: 30, weight: .bold, design: .rounded))
+                                .foregroundStyle(world.ink)
+                            Text("Ein Raum, der sich nach dir anfühlt.")
+                                .font(.subheadline).foregroundStyle(world.muted)
+                        }
+                        Spacer(minLength: 0)
+                        KR1Emblem(size: 115, progress: 0.8)
                     }
-                    .foregroundStyle(.white).padding(20)
                 }
-                .clipShape(RoundedRectangle(cornerRadius: 24))
                 NavigationLink { KOMPASSThemeGallery() } label: {
                     KActionTile(icon: "paintpalette.fill", title: "Theme-Studio", subtitle: "Design und Home-Bildschirm-Icon ändern", world: world)
                 }.buttonStyle(.plain)
                 NavigationLink { KVisualSettingsView() } label: {
                     KActionTile(icon: "party.popper.fill", title: "Effekte & Belohnungen", subtitle: "Konfetti, Haptik und lebendige Welten", world: world)
                 }.buttonStyle(.plain)
-                KSectionHeading("Deine Unterstützung")
-                hubLink("KI-Begleiter", "Gedanken sortieren", "sparkles", destination: LocalCompanionView())
-                hubLink("Arzttermin-Modus", "Notizen vorbereiten & besprechen", "stethoscope", destination: AppointmentModeView())
-                hubLink("Gedankenfänger", "Eingang, Verknüpfungen, Archiv", "brain.head.profile", destination: ThoughtsView())
-                hubLink("Wohlbefinden", "Stimmung & dein Journal", "heart", destination: WellbeingView())
-                hubLink("Medikation", "Einnahme & Erinnerungen", "pills", destination: MedicationView())
+                KSectionHeading("Deine Bereiche")
+                LazyVGrid(columns: [GridItem(.flexible(), spacing: 12), GridItem(.flexible(), spacing: 12)], spacing: 12) {
+                    NavigationLink { ThoughtsView() } label: {
+                        KR1AreaTile(icon: "brain.head.profile", title: "Gedanken", subtitle: "Einfach festhalten", world: world)
+                    }
+                    NavigationLink { WellbeingView() } label: {
+                        KR1AreaTile(icon: "heart.text.square", title: "Wohlbefinden", subtitle: "Raum zum Fühlen", world: world)
+                    }
+                    NavigationLink { AppointmentModeView() } label: {
+                        KR1AreaTile(icon: "stethoscope", title: "Arztgespräche", subtitle: "Gut vorbereitet", world: world)
+                    }
+                    NavigationLink { LocalCompanionView() } label: {
+                        KR1AreaTile(icon: "sparkles", title: "KI-Begleiter", subtitle: "Gedanken ordnen", world: world)
+                    }
+                    NavigationLink { MedicationView() } label: {
+                        KR1AreaTile(icon: "pills", title: "Medikation", subtitle: "Einnahme & Termine", world: world)
+                    }
+                    NavigationLink { KVisualSettingsView() } label: {
+                        KR1AreaTile(icon: "waveform.path", title: "Erlebnis", subtitle: "Licht & Effekte", world: world)
+                    }
+                }
+                .buttonStyle(KR1PressStyle())
                 KSectionHeading("Organisation")
                 hubLink("Aufgabenverwaltung", "Routinen, Bearbeiten & Erinnerungen", "checklist", destination: TasksView())
                 hubLink("Termine", "Geburtstage & Apple-Kalender", "calendar", destination: CalendarView())

@@ -133,38 +133,25 @@ struct KDetailAtmosphere: View {
     let title: String
     let subtitle: String
     let symbol: String
-
     var body: some View {
-        VStack(alignment: .leading, spacing: 11) {
-            HStack {
-                Text(kicker.uppercased())
-                    .font(.system(size: 10, weight: .heavy, design: .rounded))
-                    .tracking(2.0)
-                Spacer()
-                Image(systemName: symbol)
-                    .font(.system(size: 24, weight: .light))
-            }
-            .foregroundStyle(world.accent)
-            Text(title)
-                .font(.system(size: 28, weight: .bold, design: .rounded))
-                .foregroundStyle(world.ink)
-                .fixedSize(horizontal: false, vertical: true)
-            Text(subtitle)
-                .font(.subheadline)
-                .foregroundStyle(world.muted)
-                .fixedSize(horizontal: false, vertical: true)
-        }
-        .padding(22)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background {
-            RoundedRectangle(cornerRadius: 25, style: .continuous)
-                .fill(world.surface)
-                .overlay(alignment: .topTrailing) {
-                    Circle().fill(world.accent.opacity(0.20)).frame(width: 110, height: 110)
-                        .blur(radius: 36).offset(x: 20, y: -29)
-                        .clipShape(RoundedRectangle(cornerRadius: 25))
+        KR1HeroFrame {
+            HStack(spacing: 15) {
+                VStack(alignment: .leading, spacing: 10) {
+                    KR1Brow(text: kicker)
+                    Text(title)
+                        .font(.system(size: 28, weight: .bold, design: .rounded))
+                        .foregroundStyle(world.ink)
+                        .fixedSize(horizontal: false, vertical: true)
+                    Text(subtitle)
+                        .font(.subheadline).foregroundStyle(world.muted)
+                        .fixedSize(horizontal: false, vertical: true)
                 }
-                .overlay(RoundedRectangle(cornerRadius: 25).strokeBorder(world.accent.opacity(0.15), lineWidth: 1))
+                Spacer(minLength: 0)
+                Image(systemName: symbol)
+                    .font(.system(size: 35, weight: .ultraLight))
+                    .foregroundStyle(world.accent)
+                    .shadow(color: world.accent.opacity(0.52), radius: 16)
+            }
         }
     }
 }

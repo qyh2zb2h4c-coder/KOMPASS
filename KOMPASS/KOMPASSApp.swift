@@ -107,11 +107,9 @@ struct Panel<Content: View>: View {
     @ViewBuilder let content: Content
     var body: some View {
         let world = KWorld(state.settings.theme)
-        VStack(alignment: .leading, spacing: 12) { content }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(19)
-            .background(world.surface, in: RoundedRectangle(cornerRadius: 24))
-            .overlay(RoundedRectangle(cornerRadius: 24).strokeBorder(world.ink.opacity(0.07), lineWidth: 1))
+        KGlassCard(world: world, padding: 20) {
+            content
+        }
     }
 }
 
@@ -455,6 +453,17 @@ struct TasksView: View {
     @State private var showingReminder = false
     var body: some View {
         List {
+            Section {
+                KR1HeroFrame {
+                    KR1Brow(text: "DEIN ARBEITSRAUM")
+                    Text("Alles an einem Platz.")
+                        .font(.system(size: 26, weight: .bold, design: .rounded))
+                        .foregroundStyle(.white)
+                    Text("Hier darfst du planen, erinnern und verändern.")
+                        .font(.subheadline).foregroundStyle(KR1Palette.silver)
+                }
+                .listRowBackground(Color.clear)
+            }
             Section {
                 if state.tasks.isEmpty {
                     ContentUnavailableView("Alles frei", systemImage: "checkmark.circle", description: Text("Starte mit einer einzigen kleinen Aufgabe."))
@@ -921,7 +930,25 @@ struct WellbeingView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 17) {
                 KWorldHeader(kicker: "WIE GEHT ES DIR?", title: "Raum für dich.", subtitle: "Hier zählt dein Gefühl. Nicht deine Leistung.", icon: "heart.text.square", world: KWorld(state.settings.theme))
+                KR1HeroFrame {
+                    HStack(spacing: 16) {
+                        VStack(alignment: .leading, spacing: 9) {
+                            KR1Brow(text: "DEIN GESCHÜTZTER MOMENT")
+                            Text("Alles darf sein.")
+                                .font(.system(size: 30, weight: .bold, design: .rounded))
+                                .foregroundStyle(KWorld(state.settings.theme).ink)
+                            Text("Du entscheidest, was du teilen möchtest – und wann.")
+                                .font(.subheadline).foregroundStyle(KWorld(state.settings.theme).muted)
+                        }
+                        Spacer(minLength: 0)
+                        Image(systemName: "heart.text.square.fill")
+                            .font(.system(size: 45, weight: .ultraLight))
+                            .foregroundStyle(KR1Palette.pink)
+                            .shadow(color: KR1Palette.pink.opacity(0.49), radius: 18)
+                    }
+                }
                 Panel {
+                    KR1Brow(text: "GEFÜHL IST KEINE PFLICHT")
                     Text("Wie geht es dir gerade? (optional)").font(.title3.bold())
                     Text("Du kannst auch einfach schreiben, ohne eine Stimmung auszuwählen.")
                         .font(.caption).foregroundStyle(.secondary)
@@ -930,7 +957,8 @@ struct WellbeingView: View {
                             Button { selectedMood = selectedMood == n ? nil : n } label: {
                                 Text(icons[n - 1]).font(.largeTitle)
                                     .frame(maxWidth: .infinity).padding(.vertical, 10)
-                                    .background(selectedMood == n ? Color.accentColor.opacity(0.17) : Color.clear, in: RoundedRectangle(cornerRadius: 12))
+                                    .background(selectedMood == n ? KR1Palette.violet.opacity(0.25) : Color.clear, in: RoundedRectangle(cornerRadius: 15))
+                                    .overlay(RoundedRectangle(cornerRadius: 15).strokeBorder(selectedMood == n ? KR1Palette.pink.opacity(0.8) : .clear, lineWidth: 1.4))
                             }.buttonStyle(.plain).accessibilityLabel("Stimmung \(n) von 5")
                         }
                     }

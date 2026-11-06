@@ -52,26 +52,24 @@ struct KWorld {
 struct KWorldBackground: View {
     let world: KWorld
     var body: some View {
-        GeometryReader { proxy in
-            ZStack(alignment: .top) {
-                world.background
-                Image(world.artName)
-                    .resizable()
-                    .scaledToFill()
-                    .frame(width: proxy.size.width, height: min(proxy.size.height * 0.74, 720))
-                    .clipped()
-                    .overlay(alignment: .bottom) {
-                        LinearGradient(colors: [.clear, world.background.opacity(0.52), world.background], startPoint: .top, endPoint: .bottom)
-                            .frame(height: min(proxy.size.height * 0.54, 540))
+        Group {
+            if world.theme.id == "Aurora" {
+                KR1FluidField()
+            } else {
+                GeometryReader { proxy in
+                    ZStack(alignment: .top) {
+                        world.background
+                        Image(world.artName).resizable().scaledToFill()
+                            .frame(width: proxy.size.width, height: proxy.size.height * 0.77)
+                            .clipped()
+                            .opacity(world.dark ? 0.63 : 0.35)
+                        LinearGradient(colors: [.clear, world.background.opacity(0.67), world.background], startPoint: .top, endPoint: .bottom)
                     }
-                    .opacity(world.dark ? 0.90 : 0.52)
-                LinearGradient(colors: [world.background.opacity(world.dark ? 0.22 : 0.08), .clear, world.background.opacity(0.75)], startPoint: .top, endPoint: .bottom)
-                KLivingLight(world: world)
+                    .frame(width: proxy.size.width, height: proxy.size.height)
+                    .clipped()
+                }.ignoresSafeArea()
             }
-            .frame(width: proxy.size.width, height: proxy.size.height)
-            .clipped()
         }
-        .ignoresSafeArea()
         .allowsHitTesting(false)
         .accessibilityHidden(true)
     }
@@ -86,10 +84,17 @@ struct KGlassCard<Content: View>: View {
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(padding)
             .background {
-                RoundedRectangle(cornerRadius: 25, style: .continuous)
-                    .fill(world.surface)
-                    .overlay { RoundedRectangle(cornerRadius: 25).strokeBorder(world.dark ? Color.white.opacity(0.105) : Color.black.opacity(0.045), lineWidth: 1) }
-                    .shadow(color: world.dark ? Color.black.opacity(0.16) : Color.black.opacity(0.055), radius: 23, y: 12)
+                RoundedRectangle(cornerRadius: 26, style: .continuous)
+                    .fill(world.dark ? Color(red: 0.091, green: 0.113, blue: 0.211).opacity(0.92) : Color.white.opacity(0.92))
+                    .overlay {
+                        RoundedRectangle(cornerRadius: 26, style: .continuous)
+                            .fill(LinearGradient(colors: [world.accent.opacity(world.dark ? 0.13 : 0.05), .clear, world.secondary.opacity(0.05)], startPoint: .topLeading, endPoint: .bottomTrailing))
+                    }
+                    .overlay {
+                        if world.theme.id == "Aurora" { KR1GradientBorder(corner: 26) }
+                        else { RoundedRectangle(cornerRadius: 26).strokeBorder(world.ink.opacity(0.095), lineWidth: 1) }
+                    }
+                    .shadow(color: world.dark ? world.accent.opacity(0.105) : .black.opacity(0.05), radius: 19, y: 9)
             }
     }
 }
@@ -126,27 +131,31 @@ struct KWorldHeader: View {
     let icon: String
     let world: KWorld
     var body: some View {
-        HStack(alignment: .top, spacing: 14) {
-            VStack(alignment: .leading, spacing: 8) {
-                Text(kicker.uppercased())
-                    .font(.system(size: 10, weight: .bold, design: .rounded)).tracking(2.8)
-                    .foregroundStyle(world.accent)
+        HStack(alignment: .center, spacing: 14) {
+            VStack(alignment: .leading, spacing: 10) {
+                KR1Brow(text: kicker)
                 Text(title)
-                    .font(.system(size: 37, weight: .bold, design: .rounded))
-                    .tracking(-1.2).foregroundStyle(world.ink)
-                    .minimumScaleFactor(0.82)
-                Text(subtitle).font(.subheadline).foregroundStyle(world.muted)
+                    .font(.system(size: 34, weight: .bold, design: .rounded))
+                    .tracking(-1.3).foregroundStyle(world.ink)
+                    .minimumScaleFactor(0.80)
+                    .fixedSize(horizontal: false, vertical: true)
+                Text(subtitle)
+                    .font(.subheadline).foregroundStyle(world.muted)
                     .fixedSize(horizontal: false, vertical: true)
             }
-            Spacer(minLength: 0)
-            Image(systemName: icon)
-                .font(.system(size: 25, weight: .medium))
-                .foregroundStyle(world.accent)
-                .frame(width: 55, height: 55)
-                .background(world.surface, in: RoundedRectangle(cornerRadius: 18))
-                .accessibilityHidden(true)
+            Spacer(minLength: 2)
+            ZStack {
+                Circle().fill(world.accent.opacity(0.16)).blur(radius: 14)
+                Image(systemName: icon)
+                    .font(.system(size: 24, weight: .medium))
+                    .foregroundStyle(world.accent)
+                    .shadow(color: world.accent.opacity(0.38), radius: 10)
+            }
+            .frame(width: 65, height: 65)
+            .overlay(Circle().strokeBorder(world.accent.opacity(0.24)))
+            .accessibilityHidden(true)
         }
-        .padding(.top, 10).padding(.bottom, 9)
+        .padding(.top, 12).padding(.bottom, 11)
     }
 }
 
@@ -156,21 +165,28 @@ struct KActionTile: View {
     let subtitle: String
     let world: KWorld
     var body: some View {
-        HStack(spacing: 12) {
-            Image(systemName: icon).font(.system(size: 21, weight: .medium))
-                .foregroundStyle(world.accent).frame(width: 41, height: 41)
-                .background(world.accent.opacity(0.13), in: RoundedRectangle(cornerRadius: 13))
-            VStack(alignment: .leading, spacing: 3) {
+        HStack(spacing: 15) {
+            Image(systemName: icon)
+                .font(.system(size: 21, weight: .medium))
+                .foregroundStyle(world.accent)
+                .frame(width: 53, height: 53)
+                .background(world.accent.opacity(0.12), in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+                .overlay(RoundedRectangle(cornerRadius: 18).strokeBorder(world.accent.opacity(0.18)))
+            VStack(alignment: .leading, spacing: 5) {
                 Text(title).font(.subheadline.weight(.bold)).foregroundStyle(world.ink)
                 Text(subtitle).font(.caption).foregroundStyle(world.muted).lineLimit(2)
             }
             Spacer(minLength: 3)
-            Image(systemName: "arrow.up.right").font(.caption.weight(.semibold)).foregroundStyle(world.muted)
+            Image(systemName: "arrow.up.right")
+                .font(.caption.weight(.semibold))
+                .foregroundStyle(world.accent)
+                .frame(width: 30, height: 30)
+                .background(world.accent.opacity(0.10), in: Circle())
         }
-        .padding(16)
+        .padding(12)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(world.surface, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: 20).strokeBorder(world.ink.opacity(0.06), lineWidth: 1))
+        .background(world.surface.opacity(0.65), in: RoundedRectangle(cornerRadius: 23, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: 23).strokeBorder(world.accent.opacity(0.18), lineWidth: 1))
     }
 }
 
@@ -184,11 +200,7 @@ struct KOpening: View {
         ZStack {
             KWorldBackground(world: world)
             VStack(spacing: 19) {
-                Image(systemName: "safari.fill")
-                    .font(.system(size: 75, weight: .ultraLight))
-                    .symbolRenderingMode(.hierarchical)
-                    .foregroundStyle(world.accent)
-                    .rotationEffect(.degrees(appeared && !reduceMotion ? 0 : -16))
+                KR1Emblem(size: 125, progress: 0.84)
                     .scaleEffect(appeared ? 1 : 0.82)
                     .accessibilityHidden(true)
                 Text("KOMPASS").font(.system(size: 32, weight: .bold, design: .rounded))

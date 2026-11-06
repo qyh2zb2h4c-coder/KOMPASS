@@ -13,7 +13,7 @@ struct KOMPASSTheme: Identifiable {
     let symbol: String
 
     static let all: [KOMPASSTheme] = [
-        .init(id: "Aurora", title: "Aurora", subtitle: "Polarlicht · elektrisch · lebendig", accent: Color(red: 0.48, green: 0.51, blue: 1), secondary: Color(red: 0.15, green: 0.88, blue: 0.84), colorScheme: .dark, symbol: "sparkles"),
+        .init(id: "Aurora", title: "Neon Flow", subtitle: "Neon × Liquid · räumlich · lebendig", accent: Color(red: 0.63, green: 0.39, blue: 1), secondary: Color(red: 0.25, green: 0.90, blue: 0.94), colorScheme: .dark, symbol: "sparkles"),
         .init(id: "Zen", title: "Zen", subtitle: "Warm · hell · reizarm", accent: Color(red: 0.41, green: 0.53, blue: 0.38), secondary: Color(red: 0.79, green: 0.65, blue: 0.43), colorScheme: .light, symbol: "leaf"),
         .init(id: "Noir", title: "Noir", subtitle: "Kontrast · Tiefe · Präzision", accent: Color(red: 0.83, green: 0.85, blue: 0.92), secondary: Color(red: 0.44, green: 0.51, blue: 0.67), colorScheme: .dark, symbol: "moon.stars.fill"),
         .init(id: "Sunset", title: "Sunset", subtitle: "Sonnenlicht · Wärme · Energie", accent: Color(red: 1, green: 0.55, blue: 0.37), secondary: Color(red: 0.82, green: 0.35, blue: 0.73), colorScheme: .dark, symbol: "sun.horizon.fill"),
@@ -143,9 +143,15 @@ struct KOMPASSThemeGallery: View {
         } label: {
             VStack(alignment: .leading, spacing: 0) {
                 ZStack(alignment: .bottomLeading) {
-                    Image(preview.artName)
-                        .resizable().scaledToFill().frame(height: 152).clipped()
-                        .overlay(LinearGradient(colors: [.black.opacity(0.09), .black.opacity(0.74)], startPoint: .top, endPoint: .bottom))
+                    Group {
+                        if theme.id == "Aurora" {
+                            KR1FluidField().frame(height: 152).clipped()
+                        } else {
+                            Image(preview.artName).resizable().scaledToFill()
+                                .frame(height: 152).clipped()
+                        }
+                    }
+                    .overlay(LinearGradient(colors: [.black.opacity(0.09), .black.opacity(0.74)], startPoint: .top, endPoint: .bottom))
                     HStack(alignment: .bottom, spacing: 12) {
                         VStack(alignment: .leading, spacing: 6) {
                             Text(theme.title).font(.system(size: 27, weight: .bold, design: .rounded))

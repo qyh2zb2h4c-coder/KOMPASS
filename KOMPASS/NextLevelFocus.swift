@@ -12,9 +12,11 @@ struct KImmersiveFocusView: View {
     @EnvironmentObject private var state: AppState
     @Environment(\.dismiss) private var dismiss
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @AppStorage(KR1Motion.key) private var r1Motion = "lebendig"
     @State private var duration = 5
     @State private var remaining: TimeInterval = 300
     @State private var deadline: Date?
+    @State private var arrived = false
     @State private var showPlanner = false
     @State private var showComplete = false
     @State private var sessionFinished = false
@@ -49,16 +51,40 @@ struct KImmersiveFocusView: View {
                 VStack(spacing: 24) {
                     topBar
                     Spacer(minLength: 10)
-                    Text("DEIN MOMENT")
-                        .font(.system(size: 10, weight: .bold, design: .rounded))
-                        .tracking(3.5).foregroundStyle(world.accent)
+                    KR1Brow(text: "FOKUS · DEIN MOMENT")
                     Text(task?.title ?? "Ein Schritt nach dem anderen")
                         .font(.system(size: 30, weight: .bold, design: .rounded))
                         .multilineTextAlignment(.center)
                         .foregroundStyle(world.ink)
                         .fixedSize(horizontal: false, vertical: true)
                         .padding(.horizontal, 12)
+                        .opacity(arrived ? 1 : 0)
+                        .offset(y: arrived ? 0 : 15)
                     timerRing
+                        .scaleEffect(arrived ? 1 : (reduceMotion ? 1 : 0.74))
+                        .opacity(arrived ? 1 : 0.05)
+                    if !steps.isEmpty {
+                        VStack(spacing: 8) {
+                            HStack {
+                                Text("DEIN FORTSCHRITT")
+                                    .font(.system(size: 10, weight: .heavy, design: .rounded)).tracking(1.8)
+                                Spacer()
+                                Text("\(finishedSteps) von \(steps.count) Schritten")
+                                    .font(.caption.weight(.semibold))
+                            }
+                            .foregroundStyle(world.muted)
+                            GeometryReader { geometry in
+                                ZStack(alignment: .leading) {
+                                    Capsule().fill(world.accent.opacity(0.12))
+                                    Capsule().fill(KR1Palette.shine)
+                                        .frame(width: max(0, geometry.size.width * taskProgress))
+                                        .shadow(color: world.accent.opacity(0.45), radius: 9)
+                                }
+                            }
+                            .frame(height: 7)
+                        }
+                        .padding(.horizontal, 8)
+                    }
                     if let next = pendingStep {
                         KGlassCard(world: world, padding: 21) {
                             KTag(text: "Nächster kleiner Schritt", symbol: "scope", color: world.accent)
@@ -171,6 +197,12 @@ struct KImmersiveFocusView: View {
         }
         .preferredColorScheme(world.theme.colorScheme)
         .tint(world.accent)
+        .onAppear {
+            if reduceMotion { arrived = true }
+            else {
+                withAnimation(KR1Motion.spring(reduceMotion: reduceMotion, mode: r1Motion)) { arrived = true }
+            }
+        }
         // Nur ein lokaler Anzeige-Takt: Timer und Benachrichtigungen laufen
         // weiter unabhängig davon, ob dieser Fokusbildschirm geöffnet ist.
         .onReceive(Timer.publish(every: 2, on: .main, in: .common).autoconnect()) { _ in
@@ -196,23 +228,26 @@ struct KImmersiveFocusView: View {
     }
 
     private var topBar: some View {
-        HStack {
-            Image(systemName: "safari.fill")
-                .font(.system(size: 19)).foregroundStyle(world.accent)
-            Text("KOMPASS / FOKUS")
-                .font(.system(size: 11, weight: .heavy, design: .rounded))
-                .tracking(2.0).foregroundStyle(world.ink)
+        HStack(spacing: 12) {
+            KR1Emblem(size: 43, progress: taskProgress)
+            VStack(alignment: .leading, spacing: 3) {
+                KR1Brow(text: "KOMPASS / FOKUS")
+                Text("Eine Sache zur Zeit")
+                    .font(.caption).foregroundStyle(world.muted)
+            }
             Spacer()
             Button { dismiss() } label: {
                 Image(systemName: "xmark")
                     .font(.system(size: 15, weight: .bold))
                     .foregroundStyle(world.ink)
-                    .frame(width: 42, height: 42)
+                    .frame(width: 46, height: 46)
                     .background(world.surface, in: Circle())
+                    .overlay(Circle().strokeBorder(world.accent.opacity(0.26)))
             }
+            .buttonStyle(KR1PressStyle())
             .accessibilityLabel("Fokusmodus schließen")
         }
-        .padding(.top, 18)
+        .padding(.top, 13)
     }
 
     private var timerRing: some View {
@@ -221,25 +256,34 @@ struct KImmersiveFocusView: View {
             let wholeSeconds = Int(ceil(seconds))
             let fraction = duration > 0 ? 1 - min(1, seconds / Double(duration * 60)) : 0
             ZStack {
-                Circle().stroke(world.accent.opacity(0.12), lineWidth: 10)
+                Circle()
+                    .fill(KR1Palette.violet.opacity(0.17))
+                    .frame(width: 284, height: 284)
+                    .blur(radius: 34)
+                KR1Pulse(active: active)
+                    .frame(width: 270, height: 270)
+                Circle().stroke(world.accent.opacity(0.11), lineWidth: 12)
                 Circle().trim(from: 0, to: max(0, min(1, fraction)))
-                    .stroke(AngularGradient(colors: [world.accent, world.secondary, world.accent], center: .center), style: StrokeStyle(lineWidth: 10, lineCap: .round))
+                    .stroke(AngularGradient(colors: [KR1Palette.cyan, KR1Palette.electric, KR1Palette.violet, KR1Palette.pink, KR1Palette.cyan], center: .center), style: StrokeStyle(lineWidth: 12, lineCap: .round))
                     .rotationEffect(.degrees(-90))
-                    .shadow(color: world.accent.opacity(0.30), radius: 12)
-                Circle().stroke(world.accent.opacity(0.15), lineWidth: 1).padding(24)
-                VStack(spacing: 7) {
-                    Image(systemName: active ? "sparkle" : "pause.circle")
-                        .foregroundStyle(world.accent).font(.system(size: 19))
+                    .shadow(color: world.accent.opacity(0.6), radius: active ? 18 : 8)
+                Circle()
+                    .strokeBorder(KR1Palette.cyan.opacity(0.16), style: StrokeStyle(lineWidth: 1, dash: [2, 8]))
+                    .padding(24)
+                VStack(spacing: 10) {
+                    Image(systemName: active ? "waveform.path" : "moon.stars")
+                        .font(.system(size: 20))
+                        .foregroundStyle(KR1Palette.cyan)
                     Text(String(format: "%02d:%02d", wholeSeconds / 60, wholeSeconds % 60))
-                        .font(.system(size: 51, weight: .light, design: .rounded))
+                        .font(.system(size: 53, weight: .light, design: .rounded))
                         .monospacedDigit().foregroundStyle(world.ink)
-                        .minimumScaleFactor(0.78)
-                    Text(seconds == 0 ? "ZEIT IST UM" : active ? "IN DEINEM TEMPO" : "BEREIT, WENN DU ES BIST")
-                        .font(.system(size: 9, weight: .bold)).tracking(1.7)
-                        .foregroundStyle(world.muted)
+                        .minimumScaleFactor(0.75)
+                    Text(seconds == 0 ? "ZEIT IST UM" : active ? "DU BIST IM FLOW" : "DEIN TEMPO")
+                        .font(.system(size: 10, weight: .heavy, design: .rounded))
+                        .tracking(2.1).foregroundStyle(world.muted)
                 }
             }
-            .frame(width: 253, height: 253)
+            .frame(width: 270, height: 270)
             .accessibilityElement(children: .ignore)
             .accessibilityLabel("Fokuszeit")
             .accessibilityValue("\(wholeSeconds / 60) Minuten und \(wholeSeconds % 60) Sekunden verbleiben")
@@ -260,8 +304,9 @@ struct KImmersiveFocusView: View {
                                 .font(.caption.weight(.bold))
                                 .frame(maxWidth: .infinity)
                                 .padding(.vertical, 13)
-                                .foregroundStyle(duration == mins ? (world.dark ? Color.black : Color.white) : world.ink)
-                                .background(duration == mins ? world.accent : world.surface, in: Capsule())
+                                .foregroundStyle(duration == mins ? world.ink : world.muted)
+                                .background(duration == mins ? world.accent.opacity(0.34) : world.surface, in: Capsule())
+                                .overlay(Capsule().strokeBorder(duration == mins ? world.accent : world.ink.opacity(0.08)))
                         }
                         .buttonStyle(.plain)
                     }
@@ -281,6 +326,7 @@ struct KImmersiveFocusView: View {
                 Label(active ? "Pause machen" : remaining <= 0 ? "Noch eine Runde" : "Fokus starten / fortsetzen", systemImage: active ? "pause.fill" : "play.fill")
             }
             .buttonStyle(KLuminousButtonStyle(world: world))
+            .sensoryFeedback(.selection, trigger: active)
             if active {
                 Text("Die Zeit läuft weiter, wenn du kurz die App wechselst.")
                     .font(.caption2).foregroundStyle(world.muted)

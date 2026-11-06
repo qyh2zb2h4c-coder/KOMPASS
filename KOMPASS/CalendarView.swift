@@ -87,6 +87,23 @@ struct CalendarView: View {
     var body: some View {
         List {
             Section {
+                KR1HeroFrame {
+                    HStack(spacing: 14) {
+                        VStack(alignment: .leading, spacing: 8) {
+                            KR1Brow(text: "DEIN ZEITRAUM")
+                            Text("Platz für das, was ansteht.")
+                                .font(.system(size: 24, weight: .bold, design: .rounded))
+                                .foregroundStyle(.white)
+                        }
+                        Spacer(minLength: 0)
+                        Image(systemName: "calendar.badge.clock")
+                            .font(.system(size: 30))
+                            .foregroundStyle(KR1Palette.cyan)
+                    }
+                }
+                .listRowBackground(Color.clear)
+            }
+            Section {
                 Button { adding = true } label: { Label("Termin hinzufügen", systemImage: "plus.circle.fill") }
                 Button { importingApple = true } label: { Label("Aus Apple-Kalender auswählen", systemImage: "calendar.badge.plus") }
             } footer: { Text("Nur ausdrücklich ausgewählte Apple-Termine werden einmalig kopiert. Dein Apple-Kalender wird nicht verändert.") }

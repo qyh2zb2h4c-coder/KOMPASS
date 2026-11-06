@@ -18,9 +18,11 @@ struct KCompletionBurst: View {
     let title: String
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @AppStorage("kompass.visuals.calm.v1") private var calm = false
+    @AppStorage(KR1Motion.key) private var r1Motion = "lebendig"
     @State private var launched = false
 
-    private var quiet: Bool { reduceMotion || calm }
+    private var quiet: Bool { reduceMotion || calm || r1Motion == "ruhig" }
+    private var particleCount: Int { r1Motion == "wow" ? 88 : 48 }
     private var colors: [Color] { [world.accent, world.secondary, .white, .yellow, .mint, .pink] }
 
     var body: some View {
@@ -28,9 +30,9 @@ struct KCompletionBurst: View {
             ZStack {
                 // Keep the screen underneath visible, and never intercept interaction.
                 if !quiet {
-                    ForEach(0..<48, id: \.self) { index in
+                    ForEach(0..<particleCount, id: \.self) { index in
                         let radians = Double(index) * 2.399963229728653
-                        let radius = 110 + Double((index * 71) % 215)
+                        let radius = 110 + Double((index * 71) % (r1Motion == "wow" ? 310 : 215))
                         let dx = cos(radians) * radius
                         let dy = sin(radians) * radius * 1.12 - 23
                         Capsule(style: .continuous)
@@ -90,6 +92,7 @@ struct KVisualSettingsView: View {
     @EnvironmentObject private var state: AppState
     @AppStorage("kompass.visuals.liveWorlds.v1") private var liveWorlds = true
     @AppStorage("kompass.visuals.calm.v1") private var calmWorlds = false
+    @AppStorage(KR1Motion.key) private var r1Motion = "lebendig"
     @AppStorage("kompass.rewards.enabled.v1") private var rewardsEnabled = true
     @AppStorage("kompass.rewards.haptics.v1") private var rewardHaptics = true
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -98,13 +101,25 @@ struct KVisualSettingsView: View {
     var body: some View {
         ScrollView(showsIndicators: false) {
             VStack(alignment: .leading, spacing: 20) {
-                KDetailAtmosphere(world: world, kicker: "KOMPASS 2035", title: "Licht & Leichtigkeit.", subtitle: "Du bestimmst, wie lebendig deine Welt sein darf.", symbol: "sparkles.rectangle.stack.fill")
+                KDetailAtmosphere(world: world, kicker: "R1 · NEON FLOW", title: "Deine Welt. Dein Flow.", subtitle: "Du bestimmst, wie intensiv sich KOMPASS anfühlen soll.", symbol: "sparkles.rectangle.stack.fill")
                 KGlassCard(world: world) {
                     Label("Lebendige Welten", systemImage: "waveform.path")
                         .font(.headline).foregroundStyle(world.ink)
                     Toggle("Sanfte Lichtbewegungen", isOn: $liveWorlds)
                     Toggle("Ruhige Darstellung", isOn: $calmWorlds)
                     Text("Bei Stromsparmodus, im Hintergrund und mit der iOS-Einstellung „Bewegung reduzieren“ pausieren die bewegten Lichter automatisch.")
+                        .font(.caption).foregroundStyle(world.muted)
+                }
+                KGlassCard(world: world) {
+                    Label("R1 · Bewegungsintensität", systemImage: "waveform.path.ecg")
+                        .font(.headline).foregroundStyle(world.ink)
+                    Picker("Animationsstil", selection: $r1Motion) {
+                        Text("Ruhig").tag("ruhig")
+                        Text("Lebendig").tag("lebendig")
+                        Text("Wow").tag("wow")
+                    }
+                    .pickerStyle(.segmented)
+                    Text("Animationen bei Navigation, Fokus und Erfolg. Die iOS-Einstellung „Bewegung reduzieren“ hat immer Vorrang.")
                         .font(.caption).foregroundStyle(world.muted)
                 }
                 KGlassCard(world: world) {

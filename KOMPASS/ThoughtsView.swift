@@ -347,6 +347,25 @@ struct ThoughtsView: View {
     var body: some View {
         List {
             Section {
+                KR1HeroFrame {
+                    HStack(spacing: 15) {
+                        VStack(alignment: .leading, spacing: 7) {
+                            KR1Brow(text: "ALLES DARF RAUS")
+                            Text("Dein Gedankenraum.")
+                                .font(.system(size: 25, weight: .bold, design: .rounded))
+                                .foregroundStyle(.white)
+                            Text("Gedanken erst sammeln, dann entscheiden.")
+                                .font(.subheadline).foregroundStyle(KR1Palette.silver)
+                        }
+                        Spacer(minLength: 0)
+                        Image(systemName: "brain.head.profile")
+                            .font(.system(size: 31))
+                            .foregroundStyle(KR1Palette.cyan)
+                    }
+                }
+                .listRowBackground(Color.clear)
+            }
+            Section {
                 Button { quickEntry = true } label: {
                     Label("Gedanke schnell festhalten", systemImage: "plus.circle.fill")
                         .font(.headline)

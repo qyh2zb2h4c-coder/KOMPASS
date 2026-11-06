@@ -753,29 +753,33 @@ struct LocalCompanionView: View {
     }
 
     private var topPanel: some View {
-        HStack(alignment: .center, spacing: 12) {
-            Image(systemName: "sparkles.rectangle.stack")
-                .font(.system(size: 25, weight: .medium))
-                .foregroundStyle(world.accent)
-                .frame(width: 57, height: 57)
-                .background(world.accent.opacity(0.15), in: RoundedRectangle(cornerRadius: 18))
-            VStack(alignment: .leading, spacing: 4) {
-                Text("Dein Begleiter")
-                    .font(.system(size: 26, weight: .bold, design: .rounded))
-                    .foregroundStyle(world.ink)
-                Text("Ein Gedanke nach dem anderen.")
-                    .font(.subheadline)
-                    .foregroundStyle(world.muted)
+        KR1HeroFrame {
+            HStack(alignment: .center, spacing: 14) {
+                VStack(alignment: .leading, spacing: 9) {
+                    KR1Brow(text: "DEIN KI-BEGLEITER")
+                    Text("Gedanken werden leichter, wenn sie Raum bekommen.")
+                        .font(.system(size: 24, weight: .bold, design: .rounded))
+                        .foregroundStyle(world.ink)
+                        .fixedSize(horizontal: false, vertical: true)
+                    Label(provider.isCloud ? "Cloud-Anbieter ausgewählt" : "Lokale Apple-KI ausgewählt",
+                          systemImage: provider.isCloud ? "cloud" : "iphone")
+                        .font(.caption.weight(.medium))
+                        .foregroundStyle(world.muted)
+                }
+                Spacer(minLength: 0)
+                ZStack {
+                    KR1Pulse(active: !busy).frame(width: 79, height: 79)
+                    Image(systemName: "sparkles.rectangle.stack")
+                        .font(.system(size: 29, weight: .light))
+                        .foregroundStyle(KR1Palette.cyan)
+                        .shadow(color: KR1Palette.violet.opacity(0.53), radius: 14)
+                }
+                .frame(width: 88, height: 91)
             }
-            Spacer(minLength: 0)
-            Image(systemName: provider.isCloud ? "cloud" : "iphone")
-                .font(.title3)
-                .foregroundStyle(world.accent)
-                .accessibilityLabel(provider.isCloud ? "Cloud-KI" : "Lokale Apple-KI")
         }
-        .padding(.horizontal, 19)
-        .padding(.top, 16)
-        .padding(.bottom, 12)
+        .padding(.horizontal, 17)
+        .padding(.top, 15)
+        .padding(.bottom, 9)
     }
 
     private var providerPicker: some View {
@@ -897,11 +901,14 @@ struct LocalCompanionView: View {
             }
             Text(message.text)
                 .font(.subheadline)
-                .foregroundStyle(message.user ? (world.dark ? Color.black : Color.white) : world.ink)
-                .padding(.horizontal, 15)
-                .padding(.vertical, 13)
-                .background(message.user ? world.accent : world.surface,
-                            in: RoundedRectangle(cornerRadius: 19))
+                .foregroundStyle(message.user ? Color.white : world.ink)
+                .padding(.horizontal, 16)
+                .padding(.vertical, 14)
+                .background {
+                    RoundedRectangle(cornerRadius: 21, style: .continuous)
+                        .fill(message.user ? KR1Palette.violet.opacity(0.70) : world.surface)
+                        .overlay(RoundedRectangle(cornerRadius: 21).strokeBorder(message.user ? KR1Palette.pink.opacity(0.35) : world.accent.opacity(0.12)))
+                }
                 .textSelection(.enabled)
             if !message.user { Spacer(minLength: 36) }
         }
