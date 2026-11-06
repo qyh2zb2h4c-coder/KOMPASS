@@ -22,6 +22,8 @@ struct KExperienceRoot: View {
     @EnvironmentObject private var state: AppState
     @State private var tab: KTab = .today
     @State private var showThought = false
+    @State private var showNewTask = false
+    @State private var showQuickAddChoices = false
     @State private var showOpening = true
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var reward: KRewardMoment?
@@ -42,6 +44,33 @@ struct KExperienceRoot: View {
                 }
                 .id(tab)
                 dock
+            }
+            if showQuickAddChoices {
+                Color.black.opacity(0.12).ignoresSafeArea()
+                    .onTapGesture { withAnimation(.easeOut(duration: 0.18)) { showQuickAddChoices = false } }
+                    .zIndex(1)
+                VStack {
+                    Spacer()
+                    VStack(spacing: 0) {
+                        Button { showQuickAddChoices = false; showNewTask = true } label: {
+                            Label("Neue Aufgabe", systemImage: "checkmark.circle")
+                                .frame(maxWidth: .infinity, alignment: .leading).padding(15)
+                        }
+                        Divider()
+                        Button { showQuickAddChoices = false; showThought = true } label: {
+                            Label("Gedanke festhalten", systemImage: "brain.head.profile")
+                                .frame(maxWidth: .infinity, alignment: .leading).padding(15)
+                        }
+                    }
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(world.ink)
+                    .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 18))
+                    .frame(width: 235)
+                    .shadow(radius: 15)
+                    .padding(.bottom, 94)
+                }
+                .transition(.move(edge: .bottom).combined(with: .opacity))
+                .zIndex(1.5)
             }
             if showOpening {
                 KOpening(world: world) { showOpening = false }
@@ -71,6 +100,7 @@ struct KExperienceRoot: View {
         .preferredColorScheme(world.theme.colorScheme)
         .tint(world.accent)
         .sheet(isPresented: $showThought) { QuickThoughtSheet() }
+        .sheet(isPresented: $showNewTask) { AddTaskSheet() }
         .task {
             await KOMPASSReminders.syncAllAppointments(CalendarStore.shared.entries)
             await KOMPASSReminders.syncAllTasks(state.tasks)
@@ -99,7 +129,7 @@ struct KExperienceRoot: View {
             dockButton(.tasks)
             Button {
                 UIImpactFeedbackGenerator(style: .light).impactOccurred()
-                showThought = true
+                withAnimation(reduceMotion ? nil : .spring(response: 0.28, dampingFraction: 0.84)) { showQuickAddChoices.toggle() }
             } label: {
                 Image(systemName: "plus")
                     .font(.system(size: 26, weight: .semibold))
@@ -110,7 +140,7 @@ struct KExperienceRoot: View {
                     .shadow(color: world.accent.opacity(0.38), radius: 18, y: 5)
             }
             .buttonStyle(.plain)
-            .accessibilityLabel("Gedanken sofort festhalten")
+            .accessibilityLabel("Aufgabe oder Gedanken schnell hinzufügen")
             .frame(maxWidth: .infinity)
             .offset(y: -6)
             dockButton(.calendar)
@@ -156,6 +186,7 @@ struct KExperienceTasks: View {
     @EnvironmentObject private var state: AppState
     @State private var category: Category = .now
     @State private var addTask = false
+    @State private var showHouseholdTimers = false
     @State private var editID: UUID?
     @State private var remindID: UUID?
     @State private var postponeID: UUID?
@@ -186,6 +217,10 @@ struct KExperienceTasks: View {
                             .font(.system(size: 32, weight: .bold, design: .rounded)).foregroundStyle(world.accent)
                         Text("Wiederkehrend").font(.caption).foregroundStyle(world.muted)
                     }
+                }
+                Button { showHouseholdTimers = true } label: {
+                    Label("Haushaltstimer · Waschmaschine, Spülmaschine, Trockner", systemImage: "timer")
+                        .font(.subheadline.weight(.medium))
                 }
                 Button { addTask = true } label: {
                     Label("Neue Aufgabe oder Routine", systemImage: "plus.circle.fill")
@@ -226,6 +261,7 @@ struct KExperienceTasks: View {
             }.padding(.horizontal, 20).padding(.top, 12).padding(.bottom, 28)
         }
         .sheet(isPresented: $addTask) { AddTaskSheet() }
+        .sheet(isPresented: $showHouseholdTimers) { KHouseholdTimerView() }
         .fullScreenCover(item: $immersiveTask) { request in KImmersiveFocusView(taskID: request.id) }
         .sheet(isPresented: Binding(get: { editID != nil }, set: { if !$0 { editID = nil } })) {
             if let id = editID { EditTaskSheet(taskID: id) }

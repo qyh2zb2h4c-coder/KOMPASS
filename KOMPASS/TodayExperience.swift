@@ -10,7 +10,7 @@ struct KExperienceHome: View {
     @ObservedObject private var thoughts = ThoughtsStore.shared
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
-    @AppStorage("kompass.today.energy.v1") private var energy = "normal"
+    @AppStorage("kompass.today.energy.v1") private var energy = ""
     @AppStorage("kompass.today.energyDay.v1") private var energyDay = ""
     @AppStorage("kompass.today.manualFocus.v1") private var usesManualFocus = false
     @AppStorage("kompass.today.focusIDs.v1") private var savedFocusIDs = ""
@@ -24,25 +24,53 @@ struct KExperienceHome: View {
     @State private var refreshToken = 0
     @State private var showAllTasks = false
     @State private var showAllRoutines = false
+    @State private var planningFocusTaskID: UUID?
+    @State private var showFocusPlanning = false
+    @State private var showActiveTimers = false
 
     private var world: KWorld { KWorld(state.settings.theme) }
     private var day: Calendar { Calendar.current }
-    private var activeEnergy: String { energyDay == AppState.dayString(Date()) ? energy : "normal" }
+    private var activeEnergy: String { energyDay == AppState.dayString(Date()) ? energy : "" }
     private var availableTasks: [TaskItem] { state.tasks.filter { $0.isAvailable && $0.repeatEveryDays == nil } }
     private var availableRoutines: [TaskItem] { state.tasks.filter { $0.isAvailable && $0.repeatEveryDays != nil } }
     private var allAvailable: [TaskItem] { availableTasks + availableRoutines }
-    private var chosenTasks: [TaskItem] {
-        guard usesManualFocus else { return allAvailable }
+    // B2: Nur bereits vorhandene Informationen verwenden. Kein künstlicher Dringlichkeits-Score.
+    // Eine manuelle Auswahl hat immer Vorrang und behält die vom Nutzer festgelegte Reihenfolge.
+    private var suggestedTasks: [TaskItem] {
+        allAvailable.sorted { lhs, rhs in
+            let lhsDue = lhs.nextDueDate != nil && lhs.nextDueDate! <= Date()
+            let rhsDue = rhs.nextDueDate != nil && rhs.nextDueDate! <= Date()
+            if lhsDue != rhsDue { return lhsDue }
+            let lhsHasStep = lhs.steps.contains(where: { !$0.done }) || !(lhs.firstStep ?? "").trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+            let rhsHasStep = rhs.steps.contains(where: { !$0.done }) || !(rhs.firstStep ?? "").trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+            if lhsHasStep != rhsHasStep { return lhsHasStep }
+            if lhs.created != rhs.created { return lhs.created < rhs.created }
+            return lhs.id.uuidString < rhs.id.uuidString
+        }
+    }
+    private var manualChoices: [TaskItem] {
         let ids = savedFocusIDs.split(separator: ",").compactMap { UUID(uuidString: String($0)) }
-        let selected = ids.compactMap { id in allAvailable.first(where: { $0.id == id }) }
-        return selected.isEmpty ? allAvailable : selected
+        return ids.compactMap { id in allAvailable.first(where: { $0.id == id }) }
+    }
+    private var chosenTasks: [TaskItem] {
+        if usesManualFocus && !manualChoices.isEmpty { return manualChoices }
+        return suggestedTasks
+    }
+    private var focusReason: String? {
+        guard let task = currentTask else { return nil }
+        if usesManualFocus && !manualChoices.isEmpty { return "Von dir für den Fokus ausgewählt" }
+        if let due = task.nextDueDate, due <= Date() { return "Jetzt fällige Aufgabe oder Routine" }
+        if task.steps.contains(where: { !$0.done }) || !(task.firstStep ?? "").trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            return "Mit einem konkreten ersten Schritt"
+        }
+        return "Verfügbare Aufgabe – du kannst jederzeit wechseln"
     }
     private var currentTask: TaskItem? {
         guard !chosenTasks.isEmpty else { return nil }
         return chosenTasks[focusOffset % chosenTasks.count]
     }
-    private var previewTaskLimit: Int { activeEnergy == "low" ? 1 : (activeEnergy == "high" ? 5 : 3) }
-    private var previewRoutineLimit: Int { activeEnergy == "low" ? 1 : (activeEnergy == "high" ? 4 : 2) }
+    private var previewTaskLimit: Int { activeEnergy == "low" ? 1 : 2 }
+    private var previewRoutineLimit: Int { activeEnergy == "low" ? 1 : 2 }
     private var todayWins: Int {
         state.tasks.filter { item in
             item.lastCompletedDate.map { day.isDateInToday($0) } ?? false
@@ -68,6 +96,7 @@ struct KExperienceHome: View {
         ScrollView(showsIndicators: false) {
             VStack(alignment: .leading, spacing: 19) {
                 header
+                activeTimersPreview
                 modeSwitch
                 if homeMode == "focus" {
                     focusContent
@@ -82,9 +111,20 @@ struct KExperienceHome: View {
             .padding(.top, 8)
             .padding(.bottom, 34)
         }
+        .sheet(isPresented: $showActiveTimers) { KHouseholdTimerView() }
         .sheet(isPresented: $showNewTask) { AddTaskSheet() }
         .sheet(isPresented: $showThoughtCapture) { QuickThoughtSheet() }
         .sheet(isPresented: $showFocusPicker) { KFocusChooser() }
+        .sheet(isPresented: $showFocusPlanning) {
+            if let id = planningFocusTaskID,
+               let task = state.tasks.first(where: { $0.id == id }) {
+                if task.repeatEveryDays == nil {
+                    PlanOneTimeTaskSheet(taskID: id)
+                } else {
+                    PostponeRoutineSheet(taskID: id)
+                }
+            }
+        }
         .fullScreenCover(item: $focusRequest) { request in
             KImmersiveFocusView(taskID: request.id)
         }
@@ -157,6 +197,48 @@ struct KExperienceHome: View {
         }
     }
 
+    private var activeTimersPreview: some View {
+        TimelineView(.periodic(from: .now, by: 1)) { context in
+            let _ = refreshToken
+            let active = KTimerStore.records().filter { $0.endsAt > context.date }
+            if !active.isEmpty {
+                VStack(alignment: .leading, spacing: 9) {
+                    HStack {
+                        Label("Aktive Timer", systemImage: "timer")
+                            .font(.subheadline.weight(.bold)).foregroundStyle(world.ink)
+                        Spacer()
+                        Button("Alle anzeigen") { showActiveTimers = true }
+                            .font(.caption.weight(.semibold))
+                    }
+                    ForEach(active.prefix(3)) { record in
+                        Button {
+                            if record.id.hasPrefix("appliance.") { showActiveTimers = true }
+                            else if let task = state.tasks.first(where: { $0.steps.contains(where: { "step." + $0.id.uuidString == record.id }) }) {
+                                focusRequest = KFocusRequest(id: task.id)
+                            }
+                        } label: {
+                            HStack {
+                                Text(record.title).lineLimit(1)
+                                Spacer()
+                                let secs = max(0, Int(ceil(record.endsAt.timeIntervalSince(context.date))))
+                                Text(String(format: "%02d:%02d:%02d", secs / 3600, (secs % 3600) / 60, secs % 60))
+                                    .monospacedDigit()
+                            }
+                            .font(.subheadline)
+                            .foregroundStyle(world.ink)
+                            .padding(11)
+                            .background(world.surface, in: RoundedRectangle(cornerRadius: 12))
+                        }
+                        .buttonStyle(.plain)
+                    }
+                    if active.count > 3 {
+                        Text("Weitere \(active.count - 3) Timer aktiv").font(.caption).foregroundStyle(world.muted)
+                    }
+                }
+            }
+        }
+    }
+
     private var modeSwitch: some View {
         HStack(spacing: 4) {
             modeButton("focus", title: "Mein Jetzt", icon: "scope")
@@ -188,22 +270,12 @@ struct KExperienceHome: View {
 
     private var focusContent: some View {
         VStack(alignment: .leading, spacing: 17) {
-            heroMission
-            energyStrip
-            quickActions
-            if activeEnergy == "high", chosenTasks.count > 1 {
-                Button { chooseAnother() } label: {
-                    Label("Noch Lust auf etwas anderes? Nächsten Schritt ansehen", systemImage: "sparkles")
-                        .font(.system(size: 12, weight: .semibold))
-                        .foregroundStyle(world.accent)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .padding(.horizontal, 6)
-                }
-                .buttonStyle(.plain)
-            }
             if let upcoming = nextAppointment {
                 nextEvent(upcoming)
             }
+            heroMission
+            quickActions
+            energyStrip
             if todayWins > 0 { accomplishment }
         }
     }
@@ -234,6 +306,13 @@ struct KExperienceHome: View {
                         .font(.system(size: 12, weight: .medium))
                         .foregroundStyle(world.muted)
                         .fixedSize(horizontal: false, vertical: true)
+                    if let reason = focusReason {
+                        Label(reason, systemImage: "info.circle")
+                            .font(.system(size: 11, weight: .medium))
+                            .foregroundStyle(world.accent)
+                            .fixedSize(horizontal: false, vertical: true)
+                            .accessibilityLabel("Warum vorgeschlagen: \(reason)")
+                    }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
                 KTodayCompass(world: world, progress: focusProgress, enabled: currentTask != nil) {
@@ -241,7 +320,7 @@ struct KExperienceHome: View {
                 }
                 .frame(width: 123, height: 137)
             }
-            if let task = currentTask, let first = task.steps.first(where: { !$0.done })?.text ?? task.firstStep,
+            if let task = currentTask, let first = suggestedFirstStep(for: task),
                !first.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
                 HStack(alignment: .top, spacing: 9) {
                     Image(systemName: "arrow.turn.down.right")
@@ -276,6 +355,19 @@ struct KExperienceHome: View {
                     .buttonStyle(.plain)
                     .accessibilityLabel("\(currentTask?.title ?? "Aufgabe") als erledigt markieren")
                 }
+                // B4: Die vorgeschlagene Aufgabe direkt hier umplanen, ohne Tab-Wechsel.
+                Button {
+                    if let task = currentTask {
+                        planningFocusTaskID = task.id
+                        showFocusPlanning = true
+                    }
+                } label: {
+                    Label(currentTask?.repeatEveryDays == nil ? "Auf morgen / anderen Tag verschieben" : "Routine verschieben", systemImage: "calendar.badge.clock")
+                        .font(.system(size: 12, weight: .semibold))
+                        .foregroundStyle(world.accent)
+                }
+                .buttonStyle(.plain)
+                .accessibilityHint("Öffnet die Datumsplanung für den aktuellen Fokus")
                 HStack {
                     if chosenTasks.count > 1 {
                         Button { chooseAnother() } label: {
@@ -317,6 +409,29 @@ struct KExperienceHome: View {
         }
     }
 
+    // Nur tatsächlich ausführbare Schritte als Einstieg anzeigen. Ein abhängiger
+    // Schritt bleibt während der Einwirkzeit gesperrt, andere Schritte bleiben verfügbar.
+    private func suggestedFirstStep(for task: TaskItem) -> String? {
+        let now = Date()
+        for step in task.steps where !step.done {
+            if let sourceID = step.waitsForStepID, !step.manuallyReleased,
+               let source = task.steps.first(where: { $0.id == sourceID }) {
+                if let started = source.waitStartedAt, let minutes = source.waitMinutes, minutes > 0 {
+                    if started.addingTimeInterval(TimeInterval(minutes * 60)) > now { continue }
+                } else if let timer = KTimerStore.record("step." + source.id.uuidString) {
+                    if timer.endsAt > now { continue }
+                } else {
+                    continue
+                }
+            }
+            if let timer = KTimerStore.record("step." + step.id.uuidString), timer.endsAt > now {
+                continue
+            }
+            return step.text
+        }
+        return task.steps.isEmpty ? task.firstStep : nil
+    }
+
     private var focusProgress: Double {
         guard let task = currentTask, !task.steps.isEmpty else { return 0 }
         return Double(task.steps.filter(\.done).count) / Double(task.steps.count)
@@ -342,7 +457,8 @@ struct KExperienceHome: View {
 
     private func energyChip(_ value: String, _ text: String, _ symbol: String) -> some View {
         Button {
-            energy = value
+            // Erneutes Antippen hebt die Auswahl auf: keine Tagesform ist Pflicht.
+            energy = activeEnergy == value ? "" : value
             energyDay = AppState.dayString(Date())
             UISelectionFeedbackGenerator().selectionChanged()
         } label: {
@@ -427,7 +543,7 @@ struct KExperienceHome: View {
     private var overviewContent: some View {
         VStack(alignment: .leading, spacing: 16) {
             overviewHeader
-            energyStrip
+            quickActions
             if !todayAppointments.isEmpty {
                 overviewSectionTitle("Termine", count: todayAppointments.count, icon: "calendar")
                 ForEach(todayAppointments.prefix(3)) { item in
@@ -487,7 +603,7 @@ struct KExperienceHome: View {
                 .background(world.surface, in: RoundedRectangle(cornerRadius: 17))
             }
             .buttonStyle(.plain)
-            quickActions
+            energyStrip
             Button { showFocusPicker = true } label: {
                 Label("Mein Jetzt selbst auswählen", systemImage: "scope")
                     .font(.subheadline.weight(.semibold))
@@ -500,31 +616,21 @@ struct KExperienceHome: View {
     }
 
     private var overviewHeader: some View {
-        VStack(alignment: .leading, spacing: 11) {
+        VStack(alignment: .leading, spacing: 9) {
             Text("DEIN TAG AUF EINEN BLICK")
                 .font(.system(size: 10, weight: .heavy, design: .rounded))
                 .tracking(1.8).foregroundStyle(world.accent)
-            Text("Alles da. Nichts drängt.")
+            Text("Was heute wichtig ist")
                 .font(.system(size: 22, weight: .bold, design: .rounded))
                 .foregroundStyle(world.ink)
-            HStack(spacing: 0) {
-                overviewMetric("\(availableTasks.count)", "Aufgaben", "circle.dotted")
-                Spacer(minLength: 5)
-                overviewMetric("\(availableRoutines.count)", "Routinen", "arrow.triangle.2.circlepath")
-                Spacer(minLength: 5)
-                overviewMetric("\(todayAppointments.count)", "Termine", "calendar")
-            }
+            Text("Termine, Routinen und Aufgaben – in deinem Tempo. Du kannst alles Weitere unten ansehen.")
+                .font(.subheadline)
+                .foregroundStyle(world.muted)
+                .fixedSize(horizontal: false, vertical: true)
         }
+        .frame(maxWidth: .infinity, alignment: .leading)
         .padding(19)
         .background(world.surface, in: RoundedRectangle(cornerRadius: 24))
-    }
-
-    private func overviewMetric(_ value: String, _ title: String, _ symbol: String) -> some View {
-        VStack(alignment: .leading, spacing: 6) {
-            Image(systemName: symbol).foregroundStyle(world.accent)
-            Text(value).font(.system(size: 29, weight: .bold, design: .rounded)).foregroundStyle(world.ink)
-            Text(title).font(.system(size: 11, weight: .medium)).foregroundStyle(world.muted)
-        }
     }
 
     private func overviewSectionTitle(_ text: String, count: Int, icon: String) -> some View {
