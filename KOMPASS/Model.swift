@@ -27,6 +27,24 @@ struct CoachStep: Identifiable, Codable {
     }
 }
 
+// K1-F02/F04: Einwirkzeit ist kein Erledigungszustand. Die Regel gilt identisch
+// für Fokus und Heute; ein abgebrochener Timer sperrt bis zum ausdrücklichen
+// manuellen Freigeben oder einem neu vollständig abgelaufenen Timer.
+enum KStepWaitAvailability {
+    static func isWaiting(_ step: CoachStep, among steps: [CoachStep], at now: Date = Date()) -> Bool {
+        guard let sourceID = step.waitsForStepID, !step.manuallyReleased,
+              let source = steps.first(where: { $0.id == sourceID }),
+              let minutes = source.waitMinutes, minutes > 0 else { return false }
+        if let started = source.waitStartedAt {
+            return started.addingTimeInterval(TimeInterval(minutes * 60)) > now
+        }
+        if let timer = KTimerStore.record("step." + source.id.uuidString) {
+            return timer.endsAt > now
+        }
+        return true
+    }
+}
+
 struct TaskItem: Identifiable, Codable {
     var id: UUID = UUID()
     var title: String
@@ -188,14 +206,23 @@ struct SettingsData: Codable {
             task.completedCycles += 1
             // Wiederholung ab dem Tag der Erledigung. Kein Nachholen verpasster Durchgänge.
             task.nextDueDate = Calendar.current.date(byAdding: .day, value: interval, to: Calendar.current.startOfDay(for: now))
+            // Ein neuer Routinedurchlauf darf keine Timer/Freigaben vom alten
+            // Durchlauf erben; Schritttexte und Einwirkdauern bleiben unverändert.
+            task.steps.forEach { KTimerStore.stop(id: "step." + $0.id.uuidString) }
             task.steps = task.steps.map { step in
                 var reset = step
                 reset.done = false
+                reset.waitStartedAt = nil
+                reset.manuallyReleased = false
                 return reset
             }
             tasks[index] = task
         } else {
             let wasDone = tasks[index].done
+            if !wasDone {
+                // Kein verwaister Timer nach Abschluss einer einmaligen Aufgabe.
+                tasks[index].steps.forEach { KTimerStore.stop(id: "step." + $0.id.uuidString) }
+            }
             tasks[index].done.toggle()
             // Uses the pre-existing optional field; old backups remain readable.
             // Only actual completions count towards the new 'Heute geschafft' badge.
@@ -226,9 +253,12 @@ struct SettingsData: Codable {
         var task = tasks[index]
         let today = Calendar.current.startOfDay(for: Date())
         task.nextDueDate = Calendar.current.date(byAdding: .day, value: days, to: today)
+        task.steps.forEach { KTimerStore.stop(id: "step." + $0.id.uuidString) }
         task.steps = task.steps.map { step in
             var copy = step
             copy.done = false
+            copy.waitStartedAt = nil
+            copy.manuallyReleased = false
             return copy
         }
         tasks[index] = task

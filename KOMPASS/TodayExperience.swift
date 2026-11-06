@@ -414,16 +414,7 @@ struct KExperienceHome: View {
     private func suggestedFirstStep(for task: TaskItem) -> String? {
         let now = Date()
         for step in task.steps where !step.done {
-            if let sourceID = step.waitsForStepID, !step.manuallyReleased,
-               let source = task.steps.first(where: { $0.id == sourceID }) {
-                if let started = source.waitStartedAt, let minutes = source.waitMinutes, minutes > 0 {
-                    if started.addingTimeInterval(TimeInterval(minutes * 60)) > now { continue }
-                } else if let timer = KTimerStore.record("step." + source.id.uuidString) {
-                    if timer.endsAt > now { continue }
-                } else {
-                    continue
-                }
-            }
+            if KStepWaitAvailability.isWaiting(step, among: task.steps, at: now) { continue }
             if let timer = KTimerStore.record("step." + step.id.uuidString), timer.endsAt > now {
                 continue
             }

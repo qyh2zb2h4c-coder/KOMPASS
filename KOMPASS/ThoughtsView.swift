@@ -441,6 +441,8 @@ struct ThoughtEditorView: View {
     @State private var selectedCalendarAppointmentID: UUID? = nil
     @State private var showCalendarLinkConfirmation = false
     @State private var showCreateCalendarConfirmation = false
+    @State private var showCalendarProposal = false
+    @State private var calendarPrefillNotice = ""
     @State private var newCalendarTitle = ""
     @State private var newCalendarDate = Date().addingTimeInterval(3600)
     @ObservedObject private var calendarStore = CalendarStore.shared
@@ -462,8 +464,7 @@ struct ThoughtEditorView: View {
                         if suggestion == .medical && draft?.forAppointment == false {
                             Button("Als Arztgesprächspunkt vormerken") { draft?.forAppointment = true }
                         } else if suggestion == .calendar && draft?.forAppointment == false {
-                            Text("Du kannst weiter unten einen neuen Termin erstellen.")
-                                .font(.footnote).foregroundStyle(.secondary)
+                            Button("Termin daraus machen") { prepareCalendarProposal() }
                         } else if (suggestion == .task || suggestion == .routine) && draft?.forAppointment == false {
                             Button("Aufgabe oder Routine auswählen") { showConvertConfirmation = true }
                         }
@@ -515,9 +516,8 @@ struct ThoughtEditorView: View {
                             Button("Als Arztgesprächspunkt vormerken") { draft?.forAppointment = true }
                         } else if (suggestion == .task || suggestion == .routine) && draft?.forAppointment == false && draft?.linkedTaskID == nil {
                             Button("Aufgabe oder Routine auswählen") { showConvertConfirmation = true }
-                        } else if suggestion == .calendar {
-                            Text("Weiter unten kannst du einen Termin anlegen oder verknüpfen.")
-                                .font(.footnote).foregroundStyle(.secondary)
+                        } else if suggestion == .calendar && draft?.forAppointment == false {
+                            Button("Termin daraus machen") { prepareCalendarProposal() }
                         }
                     }
                     if let error = appleAnalysisError,
@@ -644,6 +644,42 @@ struct ThoughtEditorView: View {
         }
         .navigationTitle("Notiz bearbeiten")
         .kompassCanvas()
+        .sheet(isPresented: $showCalendarProposal) {
+            NavigationStack {
+                Form {
+                    Section {
+                        TextField("Titel", text: $newCalendarTitle)
+                        DatePicker("Datum und Uhrzeit", selection: $newCalendarDate,
+                                   displayedComponents: [.date, .hourAndMinute])
+                    } header: {
+                        Text("Termin aus Gedanken")
+                    } footer: {
+                        Text(calendarPrefillNotice.isEmpty
+                             ? "Bitte Datum, Uhrzeit und Titel prüfen, bevor du den Termin erstellst."
+                             : calendarPrefillNotice)
+                    }
+                    Section {
+                        Text("Der Originalgedanke bleibt erhalten und wird mit dem neuen KOMPASS-Termin verknüpft. Es erfolgt keine automatische Speicherung.")
+                            .font(.footnote).foregroundStyle(.secondary)
+                    }
+                }
+                .navigationTitle("Termin vorbereiten")
+                .navigationBarTitleDisplayMode(.inline)
+                .toolbar {
+                    ToolbarItem(placement: .cancellationAction) {
+                        Button("Abbrechen") { showCalendarProposal = false }
+                    }
+                    ToolbarItem(placement: .confirmationAction) {
+                        Button("Termin erstellen") {
+                            createCalendarAppointment()
+                            showCalendarProposal = false
+                        }
+                        .disabled(newCalendarTitle.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                    }
+                }
+            }
+            .kompassKeyboardDone()
+        }
         .confirmationDialog("Gedanken als Aufgabe übernehmen?", isPresented: $showConvertConfirmation) {
             Button("Einmalige Aufgabe erstellen") { conversionRepeatDays = nil; convertToTask() }
             Button("Tägliche Routine erstellen") { conversionRepeatDays = 1; convertToTask() }
@@ -676,6 +712,23 @@ struct ThoughtEditorView: View {
         .onAppear { draft = store.entries.first(where: { $0.id == id }) }
         .onDisappear { appleAnalysisRequestID = nil }
             .kompassKeyboardDone()
+    }
+
+    private func prepareCalendarProposal() {
+        guard let thought = draft?.text.trimmingCharacters(in: .whitespacesAndNewlines),
+              !thought.isEmpty, draft?.forAppointment == false else { return }
+        newCalendarTitle = thought
+        // Keine erfundene Zeit übernehmen: Nur klar erkennbare Angaben vorbefüllen.
+        let recognizedDate = K1CalendarDateParser.parse(thought)
+        newCalendarDate = recognizedDate ?? Date().addingTimeInterval(3600)
+        if recognizedDate == nil {
+            calendarPrefillNotice = "Datum oder Uhrzeit konnte nicht sicher erkannt werden. Die angezeigte Zeit ist nur ein Platzhalter – bitte unbedingt ändern."
+        } else if !K1CalendarDateParser.containsExplicitTime(thought) {
+            calendarPrefillNotice = "Ein Datum wurde erkannt, aber keine Uhrzeit. 09:00 Uhr ist nur ein Platzhalter – bitte prüfen."
+        } else {
+            calendarPrefillNotice = "Datum und Uhrzeit wurden aus dem Gedanken übernommen. Bitte vor dem Speichern prüfen."
+        }
+        showCalendarProposal = true
     }
 
     private func linkToCalendarAppointment() {
@@ -1107,5 +1160,62 @@ struct AppointmentModeView: View {
         history.record(date: selectedAppointment?.start ?? Date(), topics: finished.map(\.text),
                        specialtyID: selectedSpecialtyID, calendarAppointmentID: selectedAppointmentID,
                        pointIDs: finished.map(\.id), observations: visitNotes)
+    }
+}
+
+// K1-F01: Bewusst konservative, rein lokale Datumserkennung für konkrete deutsche
+// Angaben. Bei uneindeutigen Formulierungen bleibt das Datum im Formular editierbar.
+private enum K1CalendarDateParser {
+    private static let months: [String: Int] = [
+        "januar": 1, "februar": 2, "märz": 3, "maerz": 3, "april": 4,
+        "mai": 5, "juni": 6, "juli": 7, "august": 8, "september": 9,
+        "oktober": 10, "november": 11, "dezember": 12
+    ]
+
+    private static func captures(_ expression: String, in text: String) -> [String]? {
+        guard let regex = try? NSRegularExpression(pattern: expression, options: [.caseInsensitive]),
+              let match = regex.firstMatch(in: text, range: NSRange(text.startIndex..., in: text)) else { return nil }
+        return (0..<match.numberOfRanges).map { index in
+            guard let range = Range(match.range(at: index), in: text) else { return "" }
+            return String(text[range])
+        }
+    }
+
+    static func containsExplicitTime(_ text: String) -> Bool {
+        captures(#"\bum\s+\d{1,2}(?::\d{2})?\s*(?:uhr)?\b"#, in: text) != nil ||
+        captures(#"\b\d{1,2}:\d{2}\s*(?:uhr)?\b"#, in: text) != nil
+    }
+
+    static func parse(_ text: String) -> Date? {
+        var year = 0, month = 0, day = 0
+        if let date = captures(#"\b(\d{1,2})\.\s*(\d{1,2})\.(?:\s*)(\d{4})\b"#, in: text),
+           let d = Int(date[1]), let m = Int(date[2]), let y = Int(date[3]) {
+            day = d; month = m; year = y
+        } else if let date = captures(#"\b(\d{1,2})\.?\s+(januar|februar|märz|maerz|april|mai|juni|juli|august|september|oktober|november|dezember)\s+(\d{4})\b"#, in: text),
+                  let d = Int(date[1]), let m = months[date[2].lowercased()], let y = Int(date[3]) {
+            day = d; month = m; year = y
+        } else {
+            return nil
+        }
+        guard (2000...2100).contains(year), (1...12).contains(month), (1...31).contains(day) else { return nil }
+
+        var hour = 9, minute = 0
+        if let time = captures(#"\bum\s+(\d{1,2})(?::(\d{2}))?\s*(?:uhr)?\b"#, in: text),
+           let h = Int(time[1]) {
+            hour = h; minute = Int(time[2]) ?? 0
+        } else if let time = captures(#"\b(\d{1,2}):(\d{2})\s*(?:uhr)?\b"#, in: text),
+                  let h = Int(time[1]), let m = Int(time[2]) {
+            hour = h; minute = m
+        }
+        guard (0...23).contains(hour), (0...59).contains(minute) else { return nil }
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.locale = Locale(identifier: "de_DE")
+        calendar.timeZone = .current
+        let parts = DateComponents(year: year, month: month, day: day, hour: hour, minute: minute)
+        guard let result = calendar.date(from: parts) else { return nil }
+        let checked = calendar.dateComponents([.year, .month, .day, .hour, .minute], from: result)
+        guard checked.year == year, checked.month == month, checked.day == day,
+              checked.hour == hour, checked.minute == minute else { return nil }
+        return result
     }
 }

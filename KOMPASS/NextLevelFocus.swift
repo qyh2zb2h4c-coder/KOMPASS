@@ -27,15 +27,7 @@ struct KImmersiveFocusView: View {
     private var task: TaskItem? { state.tasks.first { $0.id == taskID } }
     private var steps: [CoachStep] { task?.steps ?? [] }
     private func isWaiting(_ step: CoachStep) -> Bool {
-        guard let sourceID = step.waitsForStepID, !step.manuallyReleased,
-              let source = steps.first(where: { $0.id == sourceID }) else { return false }
-        // Der Startzeitpunkt bleibt nach dem Ablauf erhalten, auch wenn der
-        // Timer-Datensatz später entfernt wird. Ohne Start bleibt der Schritt gesperrt.
-        if let startedAt = source.waitStartedAt, let minutes = source.waitMinutes, minutes > 0 {
-            return startedAt.addingTimeInterval(TimeInterval(minutes * 60)) > Date()
-        }
-        guard let record = KTimerStore.record("step." + source.id.uuidString) else { return true }
-        return record.endsAt > Date()
+        KStepWaitAvailability.isWaiting(step, among: steps)
     }
     private var pendingStep: CoachStep? {
         steps.first { step in
@@ -73,35 +65,9 @@ struct KImmersiveFocusView: View {
                             Text(next.text)
                                 .font(.system(size: 21, weight: .semibold, design: .rounded))
                                 .foregroundStyle(world.ink)
-                            if let wait = next.waitMinutes, wait > 0 {
-                                let running = KTimerStore.record("step." + next.id.uuidString)
-                                if let running, running.endsAt > Date() {
-                                    Text("Einwirkzeit läuft bis \(running.endsAt.formatted(date: .omitted, time: .shortened)). Du kannst andere Schritte erledigen.")
-                                        .font(.caption).foregroundStyle(world.muted)
-                                } else if let startedAt = next.waitStartedAt,
-                                          startedAt.addingTimeInterval(TimeInterval(wait * 60)) <= Date() {
-                                    Label("Einwirkzeit abgeschlossen", systemImage: "checkmark.circle")
-                                        .foregroundStyle(world.muted)
-                                } else {
-                                    Button {
-                                        guard !waitStarting else { return }
-                                        waitStarting = true
-                                        Task {
-                                            let granted = await KTimerStore.start(id: "step." + next.id.uuidString,
-                                                title: "Einwirkzeit: " + next.text, minutes: wait)
-                                            if let ti = state.tasks.firstIndex(where: { $0.id == taskID }),
-                                               let si = state.tasks[ti].steps.firstIndex(where: { $0.id == next.id }),
-                                               KTimerStore.record("step." + next.id.uuidString) != nil {
-                                                state.tasks[ti].steps[si].waitStartedAt = Date()
-                                            }
-                                            waitRevision += 1
-                                            waitStarting = false
-                                            if !granted { notificationNotice = "Timer gespeichert – für eine Erinnerung bitte iOS-Benachrichtigungen erlauben." }
-                                        }
-                                    } label: { Label(waitStarting ? "Einwirkzeit wird gestartet …" : "Einwirkzeit starten (\(wait) Min.)", systemImage: "hourglass") }
-                                        .buttonStyle(.bordered)
-                                        .disabled(waitStarting)
-                                }
+                            if (next.waitMinutes ?? 0) > 0 {
+                                Text("Die Einwirkzeit kannst du jederzeit im Abschnitt ‚Einwirkzeiten‘ starten oder wiederholen.")
+                                    .font(.caption).foregroundStyle(world.muted)
                             }
                             Button { markStep(next) } label: {
                                 Label("Diesen Schritt geschafft", systemImage: "checkmark")
@@ -141,17 +107,41 @@ struct KImmersiveFocusView: View {
                         Text(notificationNotice).font(.caption).foregroundStyle(world.muted)
                     }
                     let _ = waitRevision
-                    let runningWaits = steps.compactMap { step -> KTimerRecord? in
-                        guard let record = KTimerStore.record("step." + step.id.uuidString), record.endsAt > Date() else { return nil }
-                        return record
-                    }
-                    if !runningWaits.isEmpty {
-                        VStack(alignment: .leading, spacing: 10) {
-                            Text("Aktive Einwirkzeiten").font(.headline).foregroundStyle(world.ink)
-                            ForEach(runningWaits) { record in
-                                KLiveTimerCard(record: record, compact: true) {
-                                    KTimerStore.stop(id: record.id)
-                                    waitRevision += 1
+                    let timedSteps = steps.filter { ($0.waitMinutes ?? 0) > 0 }
+                    if !timedSteps.isEmpty {
+                        KGlassCard(world: world) {
+                            Text("Einwirkzeiten").font(.headline).foregroundStyle(world.ink)
+                            Text("Jeder Timer ist unabhängig vom Erledigungsstatus jederzeit wiederverwendbar.")
+                                .font(.caption).foregroundStyle(world.muted)
+                            ForEach(timedSteps) { step in
+                                VStack(alignment: .leading, spacing: 9) {
+                                    Text(step.text).font(.subheadline.weight(.semibold)).foregroundStyle(world.ink)
+                                    if let record = KTimerStore.record("step." + step.id.uuidString), record.endsAt > Date() {
+                                        KLiveTimerCard(record: record, compact: true) {
+                                            stopStepWait(step)
+                                        }
+                                        Button {
+                                            startStepWait(step)
+                                        } label: {
+                                            Label(waitStarting ? "Wird gestartet …" : "Einwirkzeit erneut starten", systemImage: "arrow.clockwise")
+                                        }
+                                        .buttonStyle(.bordered)
+                                        .disabled(waitStarting)
+                                    } else {
+                                        if let started = step.waitStartedAt,
+                                           let minutes = step.waitMinutes,
+                                           started.addingTimeInterval(TimeInterval(minutes * 60)) <= Date() {
+                                            Label("Letzte Einwirkzeit abgeschlossen", systemImage: "checkmark.circle")
+                                                .font(.caption).foregroundStyle(world.muted)
+                                        }
+                                        Button {
+                                            startStepWait(step)
+                                        } label: {
+                                            Label(waitStarting ? "Wird gestartet …" : "Einwirkzeit starten (\(step.waitMinutes ?? 0) Min.)", systemImage: "hourglass")
+                                        }
+                                        .buttonStyle(.bordered)
+                                        .disabled(waitStarting)
+                                    }
                                 }
                             }
                         }
@@ -181,6 +171,11 @@ struct KImmersiveFocusView: View {
         }
         .preferredColorScheme(world.theme.colorScheme)
         .tint(world.accent)
+        // Nur ein lokaler Anzeige-Takt: Timer und Benachrichtigungen laufen
+        // weiter unabhängig davon, ob dieser Fokusbildschirm geöffnet ist.
+        .onReceive(Timer.publish(every: 2, on: .main, in: .common).autoconnect()) { _ in
+            if steps.contains(where: { ($0.waitMinutes ?? 0) > 0 }) { waitRevision &+= 1 }
+        }
         .sheet(isPresented: $showPlanner) {
             NavigationStack {
                 TaskCoachView(taskID: taskID)
@@ -293,6 +288,49 @@ struct KImmersiveFocusView: View {
         }
     }
 
+    private func startStepWait(_ step: CoachStep) {
+        guard !waitStarting, let minutes = step.waitMinutes, minutes > 0 else { return }
+        waitStarting = true
+        notificationNotice = ""
+        // Option A: Wer schon freigegeben war, darf durch einen erneuten
+        // Timerstart nicht wieder gesperrt werden. Noch wartende Schritte
+        // bleiben dagegen gesperrt, bis der Timer endet oder manuell freigegeben wird.
+        let alreadyAvailableIDs = Set(steps.filter {
+            $0.waitsForStepID == step.id && !isWaiting($0)
+        }.map(\.id))
+        Task { @MainActor in
+            let granted = await KTimerStore.start(id: "step." + step.id.uuidString,
+                title: "Einwirkzeit: " + step.text, minutes: minutes)
+            if let timer = KTimerStore.record("step." + step.id.uuidString),
+               let ti = state.tasks.firstIndex(where: { $0.id == taskID }),
+               let si = state.tasks[ti].steps.firstIndex(where: { $0.id == step.id }) {
+                var updated = state.tasks[ti]
+                // Der gespeicherte Startzeitpunkt stimmt exakt mit dem Timer überein.
+                updated.steps[si].waitStartedAt = timer.endsAt.addingTimeInterval(-TimeInterval(timer.minutes * 60))
+                for i in updated.steps.indices where alreadyAvailableIDs.contains(updated.steps[i].id) {
+                    updated.steps[i].manuallyReleased = true
+                }
+                state.tasks[ti] = updated
+            }
+            waitRevision += 1
+            waitStarting = false
+            if !granted {
+                notificationNotice = "Timer läuft, aber die iOS-Mitteilung konnte nicht eingerichtet werden. Prüfe die Mitteilungen für KOMPASS in den Einstellungen."
+            }
+        }
+    }
+
+    private func stopStepWait(_ step: CoachStep) {
+        KTimerStore.stop(id: "step." + step.id.uuidString)
+        if let ti = state.tasks.firstIndex(where: { $0.id == taskID }),
+           let si = state.tasks[ti].steps.firstIndex(where: { $0.id == step.id }) {
+            // Abbruch ist nicht Ablauf: Wartende Schritte werden nicht
+            // automatisch freigegeben. Sie können bewusst freigegeben werden.
+            state.tasks[ti].steps[si].waitStartedAt = nil
+        }
+        waitRevision += 1
+    }
+
     private func releaseStep(_ step: CoachStep) {
         guard let ti = state.tasks.firstIndex(where: { $0.id == taskID }),
               let si = state.tasks[ti].steps.firstIndex(where: { $0.id == step.id }) else { return }
@@ -306,7 +344,8 @@ struct KImmersiveFocusView: View {
         if !reduceMotion {
             withAnimation(.spring(response: 0.40, dampingFraction: 0.84)) { state.tasks[ti].steps[si].done = true }
         } else { state.tasks[ti].steps[si].done = true }
-        KTimerStore.stop(id: "step." + step.id.uuidString)
+        // Einen gestarteten Einwirkzeit-Timer nicht beim Abhaken löschen:
+        // Er läuft unabhängig vom Schritterledigungsstatus bis zum Ablauf weiter.
         waitRevision += 1
         UIImpactFeedbackGenerator(style: .light).impactOccurred()
     }
