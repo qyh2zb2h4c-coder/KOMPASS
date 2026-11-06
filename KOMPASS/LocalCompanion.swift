@@ -744,11 +744,6 @@ struct LocalCompanionView: View {
             }
         }
         .onAppear(perform: loadInitialState)
-        .onChange(of: appState.backupRestoreRevision) { _, _ in
-            cancelRequest()
-            loadInitialState()
-            status = "Backup wiederhergestellt. Chatverlauf neu geladen."
-        }
         .onDisappear(perform: cancelRequest)
     }
 

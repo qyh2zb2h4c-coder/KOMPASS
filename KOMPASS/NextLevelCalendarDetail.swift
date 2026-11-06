@@ -98,19 +98,6 @@ struct KConstellationAppointmentDetail: View {
                             }
                         }
                     }
-                    let linkedJournal = state.journal.filter { $0.linkedAppointmentID == id }
-                    if !linkedJournal.isEmpty {
-                        KSectionHeading("Verknüpfte Journaleinträge", detail: "\(linkedJournal.count)")
-                        KGlassCard(world: world) {
-                            ForEach(linkedJournal) { entry in
-                                VStack(alignment: .leading, spacing: 5) {
-                                    Text(entry.title.isEmpty ? "Journaleintrag" : entry.title)
-                                        .font(.headline).foregroundStyle(world.ink)
-                                    Text(entry.body).font(.subheadline).foregroundStyle(world.muted)
-                                }
-                            }
-                        }
-                    }
                     Button { edit = true } label: {
                         Label("Termin bearbeiten", systemImage: "pencil")
                     }.buttonStyle(KLuminousButtonStyle(world: world))

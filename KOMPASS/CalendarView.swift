@@ -69,11 +69,7 @@ struct KAppointment: Identifiable, Codable {
         entries.removeAll { $0.id == id }; persist()
         KOMPASSReminders.cancelAppointment(id)
     }
-    func restore(_ items: [KAppointment], syncReminders: Bool = true) {
-        entries = items
-        persist()
-        if syncReminders { Task { await KOMPASSReminders.syncAllAppointments(items) } }
-    }
+    func restore(_ items: [KAppointment]) { entries = items; persist(); Task { await KOMPASSReminders.syncAllAppointments(items) } }
     private func persist() {
         if let data = try? JSONEncoder().encode(entries) { UserDefaults.standard.set(data, forKey: key) }
     }
