@@ -93,13 +93,12 @@ struct KOMPASSKeyboardTapDismiss: UIViewRepresentable {
         WindowGroup {
             RootView().environmentObject(state)
                 .tint(KOMPASSTheme.named(state.settings.theme).accent)
-                .preferredColorScheme(KOMPASSTheme.named(state.settings.theme).colorScheme)
         }
     }
 }
 
 struct RootView: View {
-    var body: some View { KExperienceRoot() }
+    var body: some View { K2ExperienceRoot() }
 }
 
 struct Panel<Content: View>: View {

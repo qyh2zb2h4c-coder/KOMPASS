@@ -1,0 +1,1034 @@
+import SwiftUI
+import UIKit
+
+// KLAR × NAH – erster realer UI-Nachweis für die bestehende KOMPASS-App.
+// Kein neues Aufgaben-, Kalender-, Medikamenten- oder Backup-Datenmodell.
+// Neue lokale Darstellungseinstellungen liegen bewusst in eigenen UserDefaults-Keys.
+private enum K2Prefs {
+    static let appearance = "kompass.k2.appearance.v1"  // automatic | light | dark
+    static let favorites = "kompass.k2.favorites.v1"
+}
+
+private struct K2Style {
+    let dark: Bool
+    let background: Color
+    let surface: Color
+    let secondarySurface: Color
+    let ink: Color
+    let secondaryInk: Color
+    let accent: Color
+    let softAccent: Color
+    let border: Color
+    init(dark: Bool) {
+        self.dark = dark
+        background = dark ? Color(red: 0.106, green: 0.098, blue: 0.098) : Color(red: 0.994, green: 0.972, blue: 0.948)
+        surface = dark ? Color(red: 0.17, green: 0.157, blue: 0.153) : Color.white
+        secondarySurface = dark ? Color(red: 0.22, green: 0.202, blue: 0.197) : Color(red: 0.985, green: 0.931, blue: 0.874)
+        ink = dark ? Color(red: 0.97, green: 0.941, blue: 0.906) : Color(red: 0.19, green: 0.20, blue: 0.22)
+        secondaryInk = dark ? Color(red: 0.73, green: 0.70, blue: 0.67) : Color(red: 0.43, green: 0.42, blue: 0.42)
+        accent = dark ? Color(red: 0.99, green: 0.65, blue: 0.39) : Color(red: 0.90, green: 0.41, blue: 0.12)
+        softAccent = dark ? Color(red: 0.26, green: 0.19, blue: 0.15) : Color(red: 1.00, green: 0.91, blue: 0.81)
+        border = dark ? Color.white.opacity(0.10) : Color(red: 0.86, green: 0.77, blue: 0.67).opacity(0.44)
+    }
+}
+
+private struct K2Background: View {
+    let style: K2Style
+    var body: some View {
+        ZStack {
+            style.background
+            LinearGradient(colors: [style.softAccent.opacity(style.dark ? 0.48 : 0.77), .clear, style.background], startPoint: .topTrailing, endPoint: .bottomLeading)
+            Circle().fill(style.accent.opacity(style.dark ? 0.10 : 0.075))
+                .frame(width: 340, height: 340).blur(radius: 76).offset(x: 160, y: -270)
+        }
+        .ignoresSafeArea()
+        .allowsHitTesting(false)
+    }
+}
+
+private struct K2Card<Content: View>: View {
+    let style: K2Style
+    var padding: CGFloat = 18
+    @ViewBuilder let content: () -> Content
+    var body: some View {
+        content()
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(padding)
+            .background(style.surface, in: RoundedRectangle(cornerRadius: 23, style: .continuous))
+            .overlay(RoundedRectangle(cornerRadius: 23, style: .continuous).strokeBorder(style.border, lineWidth: 0.7))
+            .shadow(color: .black.opacity(style.dark ? 0.11 : 0.042), radius: 13, y: 6)
+    }
+}
+
+private struct K2ActionButton: View {
+    let title: String
+    let icon: String
+    let style: K2Style
+    let action: () -> Void
+    var body: some View {
+        Button(action: action) {
+            Label(title, systemImage: icon)
+                .font(.system(size: 16, weight: .semibold, design: .rounded))
+                .frame(maxWidth: .infinity)
+                .padding(.vertical, 15)
+                .foregroundStyle(style.dark ? Color(red: 0.13, green: 0.11, blue: 0.09) : Color.white)
+                .background(style.accent.gradient, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+        }
+        .buttonStyle(KR1PressStyle())
+    }
+}
+
+private enum K2Tab: String, CaseIterable {
+    case now = "Jetzt", tasks = "Aufgaben", calendar = "Kalender", areas = "Bereiche"
+    var symbol: String {
+        switch self {
+        case .now: return "house"
+        case .tasks: return "checkmark.circle"
+        case .calendar: return "calendar"
+        case .areas: return "square.grid.2x2"
+        }
+    }
+}
+
+// Eine einzige, vollständige Bereichsliste – dieselben IDs werden für die Favoriten verwendet.
+private enum K2Area: String, CaseIterable, Identifiable {
+    case thoughts, wellbeing, medical, medication, household, ai, tasks, calendar, settings, backup
+    var id: String { rawValue }
+    var title: String {
+        switch self {
+        case .thoughts: return "Gedankenfänger"
+        case .wellbeing: return "Wohlbefinden"
+        case .medical: return "Arztgespräche"
+        case .medication: return "Medikation"
+        case .household: return "Haushaltstimer"
+        case .ai: return "KI-Begleiter"
+        case .tasks: return "Aufgaben & Routinen"
+        case .calendar: return "Kalender"
+        case .settings: return "Einstellungen"
+        case .backup: return "Daten & Backup"
+        }
+    }
+    var subtitle: String {
+        switch self {
+        case .thoughts: return "Sprechen oder schreiben"
+        case .wellbeing: return "Journal und Gefühle"
+        case .medical: return "Themen und Termine"
+        case .medication: return "Einnahme und Vorrat"
+        case .household: return "Waschmaschine & mehr"
+        case .ai: return "Gedanken sortieren"
+        case .tasks: return "Planen und beginnen"
+        case .calendar: return "Deine Termine"
+        case .settings: return "Darstellung anpassen"
+        case .backup: return "Sicherungen verwalten"
+        }
+    }
+    var symbol: String {
+        switch self {
+        case .thoughts: return "brain.head.profile"
+        case .wellbeing: return "heart.text.square"
+        case .medical: return "stethoscope"
+        case .medication: return "pills"
+        case .household: return "timer"
+        case .ai: return "sparkles"
+        case .tasks: return "checkmark.circle"
+        case .calendar: return "calendar"
+        case .settings: return "slider.horizontal.3"
+        case .backup: return "externaldrive"
+        }
+    }
+}
+
+private enum K2QuickSheet: String, Identifiable {
+    case thought, task, appointment, journal, timer
+    var id: String { rawValue }
+}
+
+// Eigene Navigationsbasis: Das Dock ist ein SIBLING des Navigationsstacks, kein
+// schwebendes Overlay über dem ScrollView. Damit kann Text unten erreicht werden.
+struct K2ExperienceRoot: View {
+    @EnvironmentObject private var state: AppState
+    @Environment(\.colorScheme) private var systemScheme
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @AppStorage(K2Prefs.appearance) private var appearance = "automatic"
+    @AppStorage(KR1Motion.key) private var motion = "lebendig"
+    @AppStorage("kompass.rewards.enabled.v1") private var rewardsEnabled = true
+    @AppStorage("kompass.rewards.haptics.v1") private var rewardHaptics = true
+    @State private var tab: K2Tab = .now
+    @State private var quickOpen = false
+    @State private var activeSheet: K2QuickSheet?
+    @State private var pendingQuick: K2QuickSheet?
+    @State private var reward: KRewardMoment?
+    @State private var splashShown = true
+    private var scheme: ColorScheme? {
+        switch appearance { case "light": return .light; case "dark": return .dark; default: return nil }
+    }
+    private var style: K2Style { K2Style(dark: (scheme ?? systemScheme) == .dark) }
+    private var animation: Animation? { KR1Motion.spring(reduceMotion: reduceMotion, mode: motion) }
+
+    var body: some View {
+        ZStack {
+            K2Background(style: style)
+            VStack(spacing: 0) {
+                NavigationStack {
+                    Group {
+                        switch tab {
+                        case .now: K2HomeScreen(style: style)
+                        case .tasks: K2TaskScreen(style: style)
+                        case .calendar: K2CalendarScreen(style: style)
+                        case .areas: K2AreasScreen(style: style)
+                        }
+                    }
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .toolbar(.hidden, for: .navigationBar)
+                    .background(K2Background(style: style))
+                }
+                .id(tab)
+                dock
+            }
+            if let reward, rewardsEnabled {
+                // Nur ein kurzer Erledigt-Moment – kein eigenes Leistungs-Scoring.
+                K2SuccessOverlay(title: reward.taskTitle, style: style)
+                    .id(reward.id).transition(.opacity).zIndex(4)
+                    .allowsHitTesting(false)
+            }
+            if splashShown { K2Splash(style: style).transition(.opacity).zIndex(8) }
+        }
+        .preferredColorScheme(scheme)
+        .tint(style.accent)
+        .sheet(isPresented: $quickOpen, onDismiss: {
+            if let next = pendingQuick {
+                pendingQuick = nil
+                activeSheet = next
+            }
+        }) { quickSheet }
+        .sheet(item: $activeSheet) { sheet in
+            switch sheet {
+            case .thought: QuickThoughtSheet()
+            case .task: AddTaskSheet()
+            case .appointment: AppointmentEditSheet(existing: nil)
+            case .journal: K2JournalCompose(style: style)
+            case .timer: KHouseholdTimerView()
+            }
+        }
+        .onReceive(NotificationCenter.default.publisher(for: .kompassTaskCompleted)) { message in
+            guard rewardsEnabled else { return }
+            let title = message.userInfo?["taskTitle"] as? String ?? "Deine Aufgabe"
+            if rewardHaptics { UINotificationFeedbackGenerator().notificationOccurred(.success) }
+            withAnimation(animation) { reward = KRewardMoment(taskTitle: title) }
+        }
+        .task(id: reward?.id) {
+            guard reward != nil else { return }
+            try? await Task.sleep(nanoseconds: 1_600_000_000)
+            if !Task.isCancelled { withAnimation(.easeOut(duration: 0.2)) { reward = nil } }
+        }
+        .task {
+            await KOMPASSReminders.syncAllAppointments(CalendarStore.shared.entries)
+            await KOMPASSReminders.syncAllTasks(state.tasks)
+        }
+        .task {
+            try? await Task.sleep(nanoseconds: 900_000_000)
+            withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.30)) { splashShown = false }
+        }
+    }
+
+    private var dock: some View {
+        HStack(spacing: 0) {
+            dockTab(.now)
+            dockTab(.tasks)
+            Button {
+                UIImpactFeedbackGenerator(style: .light).impactOccurred()
+                quickOpen = true
+            } label: {
+                Image(systemName: "plus")
+                    .font(.system(size: 25, weight: .medium))
+                    .frame(width: 53, height: 53)
+                    .foregroundStyle(style.dark ? Color.black : Color.white)
+                    .background(style.accent.gradient, in: Circle())
+                    .shadow(color: style.accent.opacity(0.24), radius: 8, y: 3)
+            }
+            .buttonStyle(KR1PressStyle())
+            .frame(maxWidth: .infinity)
+            .accessibilityLabel("Schnellerfassen")
+            dockTab(.calendar)
+            dockTab(.areas)
+        }
+        .padding(.horizontal, 10)
+        .padding(.top, 8)
+        .padding(.bottom, 5)
+        .background(style.surface)
+        .overlay(alignment: .top) { Rectangle().fill(style.border).frame(height: 0.6) }
+    }
+
+    private func dockTab(_ item: K2Tab) -> some View {
+        Button {
+            guard tab != item else { return }
+            UISelectionFeedbackGenerator().selectionChanged()
+            withAnimation(animation) { tab = item }
+        } label: {
+            VStack(spacing: 4) {
+                Image(systemName: tab == item ? item.symbol + ".fill" : item.symbol)
+                    .font(.system(size: 21, weight: .medium))
+                    .frame(height: 25)
+                Text(item.rawValue).font(.system(size: 10, weight: tab == item ? .bold : .medium))
+            }
+            .foregroundStyle(tab == item ? style.accent : style.secondaryInk)
+            .frame(maxWidth: .infinity)
+            .frame(height: 49)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityAddTraits(tab == item ? .isSelected : [])
+    }
+
+    private var quickSheet: some View {
+        NavigationStack {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 12) {
+                Text("Was möchtest du festhalten?")
+                    .font(.system(size: 23, weight: .bold, design: .rounded)).foregroundStyle(style.ink)
+                    .padding(.bottom, 4)
+                quickRow(.thought, label: "Gedanken einfangen", icon: "brain.head.profile")
+                quickRow(.task, label: "Aufgabe anlegen", icon: "checkmark.circle")
+                quickRow(.appointment, label: "Termin eintragen", icon: "calendar.badge.plus")
+                quickRow(.journal, label: "Journal schreiben", icon: "heart.text.square")
+                quickRow(.timer, label: "Haushaltstimer starten", icon: "timer")
+                }
+                .padding(20)
+            }
+            .background(K2Background(style: style))
+            .navigationTitle("Schnellerfassen")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar { ToolbarItem(placement: .topBarTrailing) { Button("Schließen") { quickOpen = false } } }
+        }
+        .presentationDetents([.medium, .large])
+    }
+    private func quickRow(_ target: K2QuickSheet, label: String, icon: String) -> some View {
+        Button {
+            // Zweite Sheet erst öffnen, nachdem das Schnellmenü geschlossen ist.
+            pendingQuick = target
+            quickOpen = false
+        } label: {
+            Label(label, systemImage: icon)
+                .font(.subheadline.weight(.semibold))
+                .foregroundStyle(style.ink)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(14)
+                .background(style.surface, in: RoundedRectangle(cornerRadius: 14))
+        }
+        .buttonStyle(.plain)
+    }
+}
+
+private struct K2Splash: View {
+    let style: K2Style
+    var body: some View {
+        ZStack {
+            K2Background(style: style)
+            VStack(spacing: 16) {
+                Image(systemName: "safari")
+                    .font(.system(size: 74, weight: .ultraLight))
+                    .foregroundStyle(style.accent)
+                Text("KOMPASS")
+                    .font(.system(size: 31, weight: .bold, design: .rounded))
+                    .tracking(2).foregroundStyle(style.ink)
+                Text("Dein Alltag. Dein Tempo.")
+                    .font(.subheadline).foregroundStyle(style.secondaryInk)
+            }
+        }
+        .ignoresSafeArea()
+        .accessibilityHidden(true)
+    }
+}
+
+private struct K2SuccessOverlay: View {
+    let title: String
+    let style: K2Style
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @AppStorage(KR1Motion.key) private var motion = "lebendig"
+    @State private var done = false
+    var body: some View {
+        VStack(spacing: 10) {
+            Image(systemName: "checkmark.seal.fill")
+                .font(.system(size: 54))
+                .symbolRenderingMode(.palette)
+                .foregroundStyle(style.accent, style.softAccent)
+                .scaleEffect(done ? 1 : 0.72)
+            Text("Geschafft!").font(.title2.bold()).foregroundStyle(style.ink)
+            Text(title).font(.subheadline).foregroundStyle(style.secondaryInk)
+                .multilineTextAlignment(.center).lineLimit(2)
+        }
+        .padding(24).frame(maxWidth: 290)
+        .background(style.surface, in: RoundedRectangle(cornerRadius: 24))
+        .shadow(color: style.accent.opacity(0.22), radius: 18)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .onAppear {
+            withAnimation(reduceMotion || motion == "ruhig" ? nil : .spring(response: 0.32, dampingFraction: 0.62)) { done = true }
+        }
+    }
+}
+
+private struct K2PageHeading: View {
+    let eyebrow: String
+    let title: String
+    let detail: String
+    let style: K2Style
+    var body: some View {
+        VStack(alignment: .leading, spacing: 7) {
+            Text(eyebrow.uppercased())
+                .font(.system(size: 11, weight: .semibold, design: .rounded))
+                .tracking(1.5).foregroundStyle(style.accent)
+            Text(title)
+                .font(.system(size: 33, weight: .bold, design: .rounded))
+                .tracking(-0.8).foregroundStyle(style.ink)
+                .minimumScaleFactor(0.8)
+            Text(detail).font(.subheadline).foregroundStyle(style.secondaryInk)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.top, 10)
+    }
+}
+
+private struct K2AreaLink: View {
+    let area: K2Area
+    let style: K2Style
+    var compact: Bool = false
+    @State private var showHouseholdTimer = false
+    @ViewBuilder private var destination: some View {
+        switch area {
+        case .thoughts: K2ThoughtsScreen(style: style)
+        case .wellbeing: WellbeingView()
+        case .medical: AppointmentModeView()
+        case .medication: MedicationView()
+        case .household: KHouseholdTimerView()
+        case .ai: LocalCompanionView()
+        case .tasks: TasksView()
+        case .calendar: CalendarView()
+        case .settings: K2SettingsScreen(style: style)
+        case .backup: BackupView()
+        }
+    }
+    var body: some View {
+        Group {
+            if area == .household {
+                Button { showHouseholdTimer = true } label: { tileContent }
+            } else {
+                NavigationLink(destination: destination) { tileContent }
+            }
+        }
+        .buttonStyle(KR1PressStyle())
+        .sheet(isPresented: $showHouseholdTimer) { KHouseholdTimerView() }
+        .accessibilityLabel(area.title)
+        .accessibilityHint("Bereich öffnen")
+    }
+    private var tileContent: some View {
+            VStack(alignment: .leading, spacing: compact ? 6 : 14) {
+                Image(systemName: area.symbol)
+                    .font(.system(size: compact ? 23 : 27, weight: .regular))
+                    .foregroundStyle(style.accent)
+                    .frame(width: compact ? 34 : 48, height: compact ? 34 : 48)
+                    .background(style.softAccent, in: RoundedRectangle(cornerRadius: 14))
+                Text(compact ? area.title.replacingOccurrences(of: "fänger", with: "") : area.title)
+                    .font(.system(size: compact ? 12 : 15, weight: .semibold, design: .rounded))
+                    .foregroundStyle(style.ink).lineLimit(2)
+                    .fixedSize(horizontal: false, vertical: true)
+                if !compact {
+                    Text(area.subtitle).font(.caption).foregroundStyle(style.secondaryInk)
+                        .lineLimit(2).fixedSize(horizontal: false, vertical: true)
+                }
+            }
+            .frame(maxWidth: .infinity, minHeight: compact ? 91 : 145, alignment: .topLeading)
+            .padding(compact ? 11 : 16)
+            .background(style.surface, in: RoundedRectangle(cornerRadius: compact ? 18 : 23))
+            .overlay(RoundedRectangle(cornerRadius: compact ? 18 : 23).strokeBorder(style.border, lineWidth: 0.7))
+    }
+}
+
+private struct K2HomeScreen: View {
+    @EnvironmentObject private var state: AppState
+    @ObservedObject private var calendar = CalendarStore.shared
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @AppStorage(KR1Motion.key) private var motion = "lebendig"
+    @AppStorage(K2Prefs.favorites) private var favoritesString = "thoughts,household,wellbeing"
+    @AppStorage("kompass.today.manualFocus.v1") private var manualFocus = false
+    @AppStorage("kompass.today.focusIDs.v1") private var focusIDs = ""
+    @State private var focus: KFocusRequest?
+    @State private var editFavorites = false
+    @State private var confirmMedication = false
+    let style: K2Style
+
+    private var favorites: [K2Area] {
+        favoritesString.split(separator: ",").compactMap { K2Area(rawValue: String($0)) }
+    }
+    private var available: [TaskItem] {
+        state.tasks.filter(\.isAvailable).sorted {
+            let a = $0.nextDueDate ?? .distantFuture
+            let b = $1.nextDueDate ?? .distantFuture
+            if a != b { return a < b }
+            return $0.created < $1.created
+        }
+    }
+    private var nextTask: TaskItem? {
+        if manualFocus {
+            let manualIDs = focusIDs.split(separator: ",").compactMap { UUID(uuidString: String($0)) }
+            if let chosen = manualIDs.compactMap({ id in available.first(where: { $0.id == id }) }).first {
+                return chosen
+            }
+        }
+        return available.first
+    }
+    private var nextStep: String? {
+        guard let task = nextTask else { return nil }
+        let now = Date()
+        return task.steps.first(where: {
+            !$0.done && !KStepWaitAvailability.isWaiting($0, among: task.steps, at: now)
+        })?.text ?? (task.steps.isEmpty ? task.firstStep : nil)
+    }
+    private var nextAppointment: KAppointment? {
+        calendar.entries.filter { $0.displayedStart >= Calendar.current.startOfDay(for: Date()) }
+            .sorted { $0.displayedStart < $1.displayedStart }.first
+    }
+    private var greeting: String {
+        switch Calendar.current.component(.hour, from: Date()) {
+        case ..<11: return "Guten Morgen"
+        case ..<17: return "Guten Tag"
+        default: return "Guten Abend"
+        }
+    }
+
+    var body: some View {
+        ScrollView(showsIndicators: false) {
+            VStack(alignment: .leading, spacing: 19) {
+                HStack(alignment: .center) {
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text("\(greeting) ☀️")
+                            .font(.subheadline).foregroundStyle(style.secondaryInk)
+                        Text("Mein Jetzt")
+                            .font(.system(size: 38, weight: .bold, design: .rounded))
+                            .tracking(-1.0).foregroundStyle(style.ink)
+                    }
+                    Spacer()
+                    NavigationLink { K2SettingsScreen(style: style) } label: {
+                        Image(systemName: "slider.horizontal.3")
+                            .font(.title3).foregroundStyle(style.ink)
+                            .frame(width: 47, height: 47)
+                            .background(style.surface, in: Circle())
+                    }
+                    .accessibilityLabel("Einstellungen öffnen")
+                }
+                Text(Date().formatted(.dateTime.weekday(.wide).day().month(.wide)))
+                    .font(.subheadline).foregroundStyle(style.secondaryInk)
+                    .padding(.top, -14)
+
+                K2Card(style: style, padding: 21) {
+                    VStack(alignment: .leading, spacing: 13) {
+                        Label("DEIN NÄCHSTER SCHRITT", systemImage: "scope")
+                            .font(.system(size: 12, weight: .bold, design: .rounded))
+                            .tracking(1.2).foregroundStyle(style.accent)
+                        if let task = nextTask {
+                            Text(task.title)
+                                .font(.system(size: 26, weight: .bold, design: .rounded))
+                                .foregroundStyle(style.ink)
+                                .fixedSize(horizontal: false, vertical: true)
+                            if let step = nextStep, !step.isEmpty {
+                                Text("Anfangen mit: \(step)")
+                                    .font(.subheadline).foregroundStyle(style.secondaryInk)
+                                    .fixedSize(horizontal: false, vertical: true)
+                            } else {
+                                Text("Du kannst ganz klein anfangen.")
+                                    .font(.subheadline).foregroundStyle(style.secondaryInk)
+                            }
+                            K2ActionButton(title: "Jetzt starten", icon: "play.fill", style: style) {
+                                UIImpactFeedbackGenerator(style: .light).impactOccurred()
+                                focus = KFocusRequest(id: task.id)
+                            }
+                        } else {
+                            Text("Heute ist Platz für dich.")
+                                .font(.title2.bold()).foregroundStyle(style.ink)
+                            Text("Gerade gibt es keinen fälligen Schritt. Du kannst dir Zeit lassen.")
+                                .font(.subheadline).foregroundStyle(style.secondaryInk)
+                        }
+                    }
+                }
+
+                if !state.takenToday { medicationCard }
+                if let item = nextAppointment { appointmentCard(item) }
+                HStack {
+                    Text("Deine Favoriten")
+                        .font(.title3.bold()).foregroundStyle(style.ink)
+                    Spacer()
+                    Button("Anpassen") { editFavorites = true }
+                        .font(.subheadline.weight(.semibold)).foregroundStyle(style.accent)
+                }
+                LazyVGrid(columns: [GridItem(.flexible(), spacing: 10), GridItem(.flexible(), spacing: 10)], spacing: 10) {
+                    ForEach(favorites) { area in K2AreaLink(area: area, style: style, compact: true) }
+                    if favorites.isEmpty {
+                        Button { editFavorites = true } label: {
+                            Label("Favorit hinzufügen", systemImage: "plus")
+                                .font(.subheadline.weight(.medium))
+                                .foregroundStyle(style.accent)
+                                .frame(maxWidth: .infinity, minHeight: 100)
+                                .background(style.surface, in: RoundedRectangle(cornerRadius: 18))
+                        }
+                    }
+                }
+                Text("Alles Weitere findest du über „Bereiche“ unten.")
+                    .font(.caption).foregroundStyle(style.secondaryInk)
+                    .frame(maxWidth: .infinity, alignment: .center)
+            }
+            .padding(.horizontal, 19).padding(.top, 17).padding(.bottom, 28)
+        }
+        .fullScreenCover(item: $focus) { request in KImmersiveFocusView(taskID: request.id) }
+        .sheet(isPresented: $editFavorites) { K2FavoritesEditor(style: style) }
+        .confirmationDialog("Einnahme bestätigen?", isPresented: $confirmMedication, titleVisibility: .visible) {
+            Button("Ja, ich habe \(state.settings.dailyDoseLabel) eingenommen") { state.markTaken() }
+            Button("Abbrechen", role: .cancel) {}
+        } message: {
+            Text("Nur bestätigen, wenn du das Medikament tatsächlich eingenommen hast. KOMPASS kann das nicht selbst überprüfen.")
+        }
+    }
+
+    private var medicationCard: some View {
+        K2Card(style: style, padding: 16) {
+            HStack(alignment: .top, spacing: 12) {
+                Image(systemName: "pills")
+                    .font(.title2).foregroundStyle(style.accent)
+                    .frame(width: 43, height: 43)
+                    .background(style.softAccent, in: RoundedRectangle(cornerRadius: 13))
+                VStack(alignment: .leading, spacing: 6) {
+                    Text("Medikament noch offen")
+                        .font(.headline).foregroundStyle(style.ink)
+                    Text(state.settings.dailyDoseLabel)
+                        .font(.subheadline).foregroundStyle(style.secondaryInk)
+                    if state.settings.stock > 0 {
+                        Button { confirmMedication = true } label: {
+                            Label("Einnahme erfassen", systemImage: "checkmark.circle")
+                                .font(.subheadline.weight(.semibold)).foregroundStyle(style.accent)
+                        }
+                        .padding(.top, 2)
+                    } else {
+                        NavigationLink { MedicationView() } label: {
+                            Label("Vorrat prüfen", systemImage: "exclamationmark.triangle")
+                                .font(.subheadline.weight(.semibold)).foregroundStyle(style.accent)
+                        }
+                        Text("Kein Vorrat hinterlegt – keine Einnahmebuchung möglich.")
+                            .font(.caption).foregroundStyle(style.secondaryInk)
+                    }
+                }
+                Spacer(minLength: 0)
+            }
+        }
+    }
+
+    private func appointmentCard(_ item: KAppointment) -> some View {
+        NavigationLink { KConstellationAppointmentDetail(id: item.id) } label: {
+            K2Card(style: style, padding: 16) {
+                HStack(spacing: 13) {
+                    Image(systemName: item.isAnnualBirthday ? "gift" : "calendar")
+                        .font(.title2).foregroundStyle(style.accent)
+                        .frame(width: 42, height: 42)
+                        .background(style.softAccent, in: RoundedRectangle(cornerRadius: 13))
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text("Nächster Termin").font(.caption.weight(.semibold)).foregroundStyle(style.accent)
+                        Text(item.title).font(.headline).foregroundStyle(style.ink)
+                            .lineLimit(2)
+                        Text(item.displayedStart.formatted(date: .abbreviated, time: item.isAnnualBirthday ? .omitted : .shortened))
+                            .font(.caption).foregroundStyle(style.secondaryInk)
+                    }
+                    Spacer(minLength: 0)
+                    Image(systemName: "chevron.right").foregroundStyle(style.secondaryInk)
+                }
+            }
+        }.buttonStyle(.plain)
+    }
+}
+
+private struct K2FavoritesEditor: View {
+    @Environment(\.dismiss) private var dismiss
+    @AppStorage(K2Prefs.favorites) private var favoritesString = "thoughts,household,wellbeing"
+    let style: K2Style
+    private var selected: [String] { favoritesString.split(separator: ",").map(String.init) }
+    var body: some View {
+        NavigationStack {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 12) {
+                    Text("Wähle bis zu vier Schnellzugriffe für „Mein Jetzt“.")
+                        .font(.subheadline).foregroundStyle(style.secondaryInk)
+                        .padding(.bottom, 8)
+                    ForEach(K2Area.allCases) { area in
+                        let isSelected = selected.contains(area.rawValue)
+                        Button { toggle(area) } label: {
+                            HStack(spacing: 12) {
+                                Image(systemName: area.symbol).frame(width: 26)
+                                    .foregroundStyle(style.accent)
+                                Text(area.title).foregroundStyle(style.ink)
+                                Spacer()
+                                Image(systemName: isSelected ? "checkmark.circle.fill" : "circle")
+                                    .foregroundStyle(isSelected ? style.accent : style.secondaryInk)
+                            }
+                            .font(.subheadline)
+                            .padding(15)
+                            .background(style.surface, in: RoundedRectangle(cornerRadius: 15))
+                        }
+                        .buttonStyle(.plain)
+                        .disabled(!isSelected && selected.count >= 4)
+                    }
+                }.padding(20)
+            }
+            .background(K2Background(style: style))
+            .navigationTitle("Meine Favoriten")
+            .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Fertig") { dismiss() } } }
+        }
+    }
+    private func toggle(_ area: K2Area) {
+        var list = selected
+        if let index = list.firstIndex(of: area.rawValue) { list.remove(at: index) }
+        else if list.count < 4 { list.append(area.rawValue) }
+        favoritesString = list.joined(separator: ",")
+    }
+}
+
+private struct K2AreasScreen: View {
+    @EnvironmentObject private var state: AppState
+    let style: K2Style
+    var body: some View {
+        ScrollView(showsIndicators: false) {
+            VStack(alignment: .leading, spacing: 18) {
+                K2PageHeading(eyebrow: "Alles an einem Ort", title: "Deine Bereiche", detail: "Direkt zum richtigen Platz – ohne Umwege.", style: style)
+                LazyVGrid(columns: [GridItem(.flexible(), spacing: 12), GridItem(.flexible(), spacing: 12)], spacing: 12) {
+                    ForEach(K2Area.allCases) { area in K2AreaLink(area: area, style: style) }
+                }
+                Text("Die Kacheln führen zu deinen vorhandenen KOMPASS-Funktionen. Deine Daten bleiben dabei dieselben.")
+                    .font(.footnote).foregroundStyle(style.secondaryInk)
+            }.padding(.horizontal, 18).padding(.top, 8).padding(.bottom, 30)
+        }
+    }
+}
+
+private enum K2TaskFilter: String, CaseIterable {
+    case open = "Offen", routines = "Routinen", completed = "Erledigt"
+}
+
+private struct K2TaskScreen: View {
+    @EnvironmentObject private var state: AppState
+    @State private var filter: K2TaskFilter = .open
+    @State private var addTask = false
+    @State private var editTaskID: UUID?
+    @State private var focus: KFocusRequest?
+    let style: K2Style
+    private var filtered: [TaskItem] {
+        switch filter {
+        case .open: return state.tasks.filter { $0.repeatEveryDays == nil && !$0.done }
+        case .routines: return state.tasks.filter { $0.repeatEveryDays != nil }
+        case .completed: return state.tasks.filter { $0.done }
+        }
+    }
+    var body: some View {
+        ScrollView(showsIndicators: false) {
+            VStack(alignment: .leading, spacing: 16) {
+                K2PageHeading(eyebrow: "Machbar statt überwältigend", title: "Deine Schritte", detail: "Was du brauchst, ist direkt erreichbar.", style: style)
+                HStack(spacing: 8) {
+                    ForEach(K2TaskFilter.allCases, id: \.self) { item in
+                        Button {
+                            withAnimation(.easeInOut(duration: 0.2)) { filter = item }
+                        } label: {
+                            Text(item.rawValue)
+                                .font(.subheadline.weight(.semibold))
+                                .foregroundStyle(filter == item ? (style.dark ? Color.black : Color.white) : style.secondaryInk)
+                                .padding(.horizontal, 14).padding(.vertical, 10)
+                                .background(filter == item ? style.accent : style.surface, in: Capsule())
+                        }.buttonStyle(.plain)
+                    }
+                }
+                if filtered.isEmpty {
+                    K2Card(style: style) {
+                        VStack(alignment: .leading, spacing: 7) {
+                            Label("Hier ist gerade nichts offen.", systemImage: "checkmark.circle")
+                                .font(.headline).foregroundStyle(style.ink)
+                            Text("Du kannst jederzeit etwas hinzufügen oder den Filter wechseln.")
+                                .font(.subheadline).foregroundStyle(style.secondaryInk)
+                        }
+                    }
+                } else {
+                    ForEach(filtered) { task in
+                        K2Card(style: style, padding: 15) {
+                            HStack(alignment: .top, spacing: 12) {
+                                Button {
+                                    state.completeTask(id: task.id)
+                                } label: {
+                                    Image(systemName: task.done ? "checkmark.circle.fill" : task.routinePaused ? "pause.circle" : "circle")
+                                        .foregroundStyle(style.accent)
+                                        .font(.title2)
+                                        .frame(width: 31, height: 39)
+                                }
+                                .buttonStyle(.plain)
+                                .disabled(!task.done && !task.isAvailable)
+                                .accessibilityLabel(task.done ? "Erledigung rückgängig machen" : "Aufgabe erledigen")
+                                VStack(alignment: .leading, spacing: 5) {
+                                    Text(task.title)
+                                        .font(.headline).foregroundStyle(style.ink)
+                                        .fixedSize(horizontal: false, vertical: true)
+                                    if let step = task.steps.first(where: { !$0.done })?.text ?? task.firstStep, !step.isEmpty {
+                                        Text(step).font(.caption).foregroundStyle(style.secondaryInk).lineLimit(2)
+                                    }
+                                    if let days = task.repeatEveryDays {
+                                        Text(days == 1 ? "Tägliche Routine" : "Alle \(days) Tage")
+                                            .font(.caption2).foregroundStyle(style.accent)
+                                    }
+                                    if let due = task.nextDueDate {
+                                        Text(due.formatted(date: .abbreviated, time: .omitted))
+                                            .font(.caption2).foregroundStyle(style.secondaryInk)
+                                    }
+                                }
+                                Spacer(minLength: 0)
+                                Button { editTaskID = task.id } label: {
+                                    Image(systemName: "ellipsis.circle")
+                                        .font(.title3).foregroundStyle(style.secondaryInk)
+                                        .frame(width: 36, height: 36)
+                                }
+                                .accessibilityLabel("Aufgabe bearbeiten")
+                            }
+                            if !task.done && task.isAvailable {
+                                Button { focus = KFocusRequest(id: task.id) } label: {
+                                    Label("Schritt für Schritt starten", systemImage: "play.circle.fill")
+                                        .font(.subheadline.weight(.semibold))
+                                        .foregroundStyle(style.accent)
+                                        .frame(maxWidth: .infinity, alignment: .leading)
+                                        .padding(.top, 6)
+                                }
+                            }
+                        }
+                    }
+                }
+                Button { addTask = true } label: {
+                    Label("Neue Aufgabe", systemImage: "plus.circle.fill")
+                        .font(.subheadline.weight(.semibold))
+                        .frame(maxWidth: .infinity).padding(14)
+                        .foregroundStyle(style.accent)
+                        .background(style.surface, in: RoundedRectangle(cornerRadius: 14))
+                }
+            }.padding(.horizontal, 19).padding(.top, 8).padding(.bottom, 30)
+        }
+        .sheet(isPresented: $addTask) { AddTaskSheet() }
+        .sheet(isPresented: Binding(get: { editTaskID != nil }, set: { if !$0 { editTaskID = nil } })) {
+            if let id = editTaskID { EditTaskSheet(taskID: id) }
+        }
+        .fullScreenCover(item: $focus) { request in KImmersiveFocusView(taskID: request.id) }
+    }
+}
+
+private struct K2CalendarScreen: View {
+    @ObservedObject private var calendar = CalendarStore.shared
+    @State private var newAppointment = false
+    @State private var showAll = false
+    let style: K2Style
+    private var upcoming: [KAppointment] {
+        calendar.entries.filter { $0.displayedStart >= Calendar.current.startOfDay(for: Date()) }
+            .sorted { $0.displayedStart < $1.displayedStart }
+    }
+    var body: some View {
+        ScrollView(showsIndicators: false) {
+            VStack(alignment: .leading, spacing: 17) {
+                K2PageHeading(eyebrow: "Dein Zeitgefühl", title: "Kalender", detail: "Das Nächste zuerst. Alles andere bei Bedarf.", style: style)
+                HStack(spacing: 10) {
+                    Button { newAppointment = true } label: {
+                        Label("Termin hinzufügen", systemImage: "plus.circle.fill")
+                            .font(.subheadline.weight(.semibold))
+                            .foregroundStyle(style.dark ? Color.black : Color.white)
+                            .padding(13).background(style.accent, in: Capsule())
+                    }
+                    NavigationLink { CalendarView() } label: {
+                        Label("Alle Termine", systemImage: "calendar")
+                            .font(.subheadline.weight(.semibold))
+                            .foregroundStyle(style.ink)
+                            .padding(13).background(style.surface, in: Capsule())
+                    }
+                }
+                Text("Anstehend").font(.title3.bold()).foregroundStyle(style.ink)
+                    .padding(.top, 4)
+                if upcoming.isEmpty {
+                    K2Card(style: style) {
+                        Label("Gerade keine anstehenden Termine", systemImage: "calendar.badge.checkmark")
+                            .font(.subheadline).foregroundStyle(style.secondaryInk)
+                    }
+                }
+                ForEach(showAll ? upcoming : Array(upcoming.prefix(5))) { item in
+                    NavigationLink { KConstellationAppointmentDetail(id: item.id) } label: {
+                        K2Card(style: style, padding: 16) {
+                            HStack(spacing: 15) {
+                                VStack(spacing: 4) {
+                                    Text(item.displayedStart.formatted(.dateTime.day()))
+                                        .font(.system(size: 27, weight: .bold, design: .rounded))
+                                    Text(item.displayedStart.formatted(.dateTime.month(.abbreviated)))
+                                        .font(.caption.weight(.semibold))
+                                }
+                                .foregroundStyle(style.accent)
+                                .frame(width: 45)
+                                VStack(alignment: .leading, spacing: 5) {
+                                    Text(item.title).font(.headline).foregroundStyle(style.ink).lineLimit(2)
+                                    Text(item.displayedStart.formatted(date: .abbreviated, time: item.isAnnualBirthday ? .omitted : .shortened))
+                                        .font(.caption).foregroundStyle(style.secondaryInk)
+                                    if !item.taskIDs.isEmpty || !item.thoughtIDs.isEmpty {
+                                        Label("Mit Aufgaben oder Gedanken verknüpft", systemImage: "link")
+                                            .font(.caption2).foregroundStyle(style.accent)
+                                    }
+                                }
+                                Spacer(minLength: 0)
+                                Image(systemName: "chevron.right").font(.caption).foregroundStyle(style.secondaryInk)
+                            }
+                        }
+                    }.buttonStyle(.plain)
+                }
+                if upcoming.count > 5 {
+                    Button(showAll ? "Weniger anzeigen" : "Alle \(upcoming.count) Termine anzeigen") {
+                        showAll.toggle()
+                    }.font(.subheadline.weight(.semibold)).foregroundStyle(style.accent)
+                }
+            }.padding(.horizontal, 19).padding(.top, 8).padding(.bottom, 30)
+        }
+        .sheet(isPresented: $newAppointment) { AppointmentEditSheet(existing: nil) }
+    }
+}
+
+private struct K2ThoughtsScreen: View {
+    @ObservedObject private var thoughts = ThoughtsStore.shared
+    @State private var capture = false
+    let style: K2Style
+    private var inbox: [CapturedThought] { thoughts.entries.filter { !$0.archived } }
+    var body: some View {
+        ScrollView(showsIndicators: false) {
+            VStack(alignment: .leading, spacing: 17) {
+                K2PageHeading(eyebrow: "Raus aus dem Kopf", title: "Gedanken", detail: "Noch nichts sortieren müssen.", style: style)
+                K2Card(style: style) {
+                    VStack(alignment: .leading, spacing: 12) {
+                        Text("Was beschäftigt dich?")
+                            .font(.title3.bold()).foregroundStyle(style.ink)
+                        Text("Ein Gedanke darf einfach erst einmal hier sein.")
+                            .font(.subheadline).foregroundStyle(style.secondaryInk)
+                        K2ActionButton(title: "Sprechen oder schreiben", icon: "mic", style: style) { capture = true }
+                    }
+                }
+                Text("Dein Eingangskorb").font(.title3.bold()).foregroundStyle(style.ink)
+                if inbox.isEmpty {
+                    Text("Noch kein Gedanke vorhanden.")
+                        .foregroundStyle(style.secondaryInk).font(.subheadline)
+                }
+                ForEach(inbox.prefix(6)) { item in
+                    NavigationLink { ThoughtEditorView(id: item.id) } label: {
+                        K2Card(style: style, padding: 15) {
+                            HStack {
+                                Text(item.text).font(.subheadline).foregroundStyle(style.ink)
+                                    .lineLimit(3)
+                                Spacer()
+                                Image(systemName: "chevron.right")
+                                    .foregroundStyle(style.secondaryInk)
+                            }
+                        }
+                    }.buttonStyle(.plain)
+                }
+                NavigationLink { ThoughtsView() } label: {
+                    Label("Alle Gedanken verwalten", systemImage: "tray.full")
+                        .font(.subheadline.weight(.semibold)).foregroundStyle(style.accent)
+                }
+            }.padding(.horizontal, 19).padding(.top, 8).padding(.bottom, 30)
+        }
+        .sheet(isPresented: $capture) { QuickThoughtSheet() }
+    }
+}
+
+private struct K2SettingsScreen: View {
+    @AppStorage(K2Prefs.appearance) private var appearance = "automatic"
+    @AppStorage(KR1Motion.key) private var motion = "lebendig"
+    let style: K2Style
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 18) {
+                K2PageHeading(eyebrow: "Du bestimmst", title: "Dein KOMPASS", detail: "So, wie sich die App für dich gut anfühlt.", style: style)
+                K2Card(style: style) {
+                    VStack(alignment: .leading, spacing: 14) {
+                        Label("Darstellung", systemImage: "circle.lefthalf.filled")
+                            .font(.headline).foregroundStyle(style.ink)
+                        Picker("Erscheinungsbild", selection: $appearance) {
+                            Text("Wie iOS").tag("automatic")
+                            Text("Hell").tag("light")
+                            Text("Dunkel").tag("dark")
+                        }.pickerStyle(.segmented)
+                        Text("Die Wahl ändert nur die neue Oberfläche; vorhandene Designwelten bleiben gespeichert.")
+                            .font(.caption).foregroundStyle(style.secondaryInk)
+                    }
+                }
+                K2Card(style: style) {
+                    VStack(alignment: .leading, spacing: 14) {
+                        Label("Animationen", systemImage: "sparkles")
+                            .font(.headline).foregroundStyle(style.ink)
+                        Picker("Bewegung", selection: $motion) {
+                            Text("Ruhig").tag("ruhig")
+                            Text("Lebendig").tag("lebendig")
+                            Text("Wow").tag("wow")
+                        }.pickerStyle(.segmented)
+                        Text("„Bewegung reduzieren“ in iOS und der Stromsparmodus gehen vor.")
+                            .font(.caption).foregroundStyle(style.secondaryInk)
+                    }
+                }
+                NavigationLink { PreferencesView() } label: {
+                    K2Card(style: style) {
+                        Label("Weitere Einstellungen", systemImage: "gearshape")
+                            .foregroundStyle(style.ink).font(.headline)
+                    }
+                }.buttonStyle(.plain)
+                NavigationLink { BackupView() } label: {
+                    K2Card(style: style) {
+                        Label("Daten & Backup", systemImage: "externaldrive")
+                            .foregroundStyle(style.ink).font(.headline)
+                    }
+                }.buttonStyle(.plain)
+            }.padding(.horizontal, 19).padding(.top, 8).padding(.bottom, 30)
+        }
+    }
+}
+
+private struct K2JournalCompose: View {
+    @EnvironmentObject private var state: AppState
+    @Environment(\.dismiss) private var dismiss
+    @State private var title = ""
+    @State private var bodyText = ""
+    @State private var mood: Int?
+    let style: K2Style
+    var body: some View {
+        NavigationStack {
+            Form {
+                Section("Dein Eintrag") {
+                    TextField("Überschrift (optional)", text: $title)
+                    TextField("Was möchtest du festhalten?", text: $bodyText, axis: .vertical)
+                        .lineLimit(4...12)
+                }
+                Section("Stimmung – freiwillig") {
+                    HStack {
+                        ForEach(1...5, id: \.self) { n in
+                            Button { mood = mood == n ? nil : n } label: {
+                                Text(["😞", "😕", "😐", "🙂", "😊"][n - 1])
+                                    .font(.title2)
+                                    .frame(maxWidth: .infinity)
+                                    .padding(.vertical, 8)
+                                    .background(mood == n ? style.softAccent : .clear, in: RoundedRectangle(cornerRadius: 10))
+                            }.buttonStyle(.plain)
+                        }
+                    }
+                }
+            }
+            .navigationTitle("Neuer Journaleintrag")
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) { Button("Abbrechen") { dismiss() } }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Speichern") {
+                        let value = JournalEntry(mood: mood,
+                            title: title.trimmingCharacters(in: .whitespacesAndNewlines),
+                            body: bodyText.trimmingCharacters(in: .whitespacesAndNewlines))
+                        state.journal.insert(value, at: 0)
+                        dismiss()
+                    }
+                    .disabled(title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && bodyText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                }
+            }
+        }
+    }
+}
