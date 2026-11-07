@@ -5,7 +5,7 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
   build:
@@ -93,3 +93,48 @@ jobs:
           if-no-files-found: error
           retention-days: 30
           compression-level: 0
+
+      # Zusaetzlicher Downloadweg: Die IPA direkt als GitHub-Release-Asset.
+      # Die bisherige Actions-Artefakt-ZIP bleibt weiterhin verfuegbar.
+      - name: IPA als direkten GitHub-Release-Download bereitstellen
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+
+          command -v gh >/dev/null 2>&1 || {
+            echo "FEHLER: GitHub CLI (gh) nicht vorhanden."
+            exit 1
+          }
+
+          # Neue Kennung auch fuer wiederholte Ausfuehrungen eines Builds.
+          TAG="iphone-build-${GITHUB_RUN_NUMBER}-attempt-${GITHUB_RUN_ATTEMPT}"
+          IPA_SHA256=$(shasum -a 256 KOMPASS.ipa | awk '{print $1}')
+          IPA_SIZE=$(stat -f '%z' KOMPASS.ipa)
+
+          cat > "$RUNNER_TEMP/kompass-release-notes.md" <<EOF
+          **KOMPASS iPhone – direkter IPA-Download**
+
+          Diese Release enthaelt die fertig gebaute \`KOMPASS.ipa\`, ohne zusaetzliche Artefakt-ZIP.
+
+          - Build: ${GITHUB_RUN_NUMBER}, Versuch: ${GITHUB_RUN_ATTEMPT}
+          - Git-Commit: \`${GITHUB_SHA}\`
+          - Dateigroesse: ${IPA_SIZE} Bytes
+          - SHA-256: \`${IPA_SHA256}\`
+
+          **Hinweis:** Diese IPA ist ohne Apple-Code-Signatur erstellt und muss vor der Installation wie gewohnt ueber SideStore signiert werden. Die Release sagt nichts ueber einen erfolgreichen iPhone-Funktionstest aus.
+          EOF
+
+          gh release create "$TAG" KOMPASS.ipa \
+            --title "KOMPASS iPhone – Build ${GITHUB_RUN_NUMBER}.${GITHUB_RUN_ATTEMPT}" \
+            --notes-file "$RUNNER_TEMP/kompass-release-notes.md" \
+            --target "$GITHUB_SHA" \
+            --prerelease \
+            --latest=false
+
+          RELEASE_URL=$(gh release view "$TAG" --json url --jq .url)
+          echo "### KOMPASS direkt als IPA herunterladen" >> "$GITHUB_STEP_SUMMARY"
+          echo "[Release mit KOMPASS.ipa oeffnen]($RELEASE_URL)" >> "$GITHUB_STEP_SUMMARY"
+          echo "IPA-SHA-256: \`$IPA_SHA256\`" >> "$GITHUB_STEP_SUMMARY"
+          echo "Release: $RELEASE_URL"
