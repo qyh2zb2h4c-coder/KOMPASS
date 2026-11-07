@@ -24,8 +24,8 @@ targets:
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: de.kompass.privat.app
-        CURRENT_PROJECT_VERSION: 190
-        MARKETING_VERSION: 1.9.0
+        CURRENT_PROJECT_VERSION: 191
+        MARKETING_VERSION: 1.9.1
         INFOPLIST_KEY_NSMicrophoneUsageDescription: 'KOMPASS benötigt das Mikrofon nur, wenn du einen Gedanken einsprechen möchtest.'
         INFOPLIST_KEY_NSSpeechRecognitionUsageDescription: 'KOMPASS wandelt deine Sprache auf deinen Wunsch in bearbeitbaren Text um.'
         INFOPLIST_KEY_NSCalendarsFullAccessUsageDescription: 'KOMPASS zeigt Apple-Kalendertermine nur zur manuellen Auswahl an. Die Originaltermine bleiben unverändert.'
