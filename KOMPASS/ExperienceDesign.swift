@@ -164,6 +164,39 @@ struct KWorldHeader: View {
     }
 }
 
+// R1.2 Buildfix: Diese von mehreren Bestandsansichten verwendete Kachel
+// muss beim Wechsel zum neuen gemeinsamen Designsystem erhalten bleiben.
+struct KActionTile: View {
+    let icon: String
+    let title: String
+    let subtitle: String
+    let world: KWorld
+    var body: some View {
+        HStack(spacing: 15) {
+            Image(systemName: icon)
+                .font(.system(size: 21, weight: .medium))
+                .foregroundStyle(world.accent)
+                .frame(width: 53, height: 53)
+                .background(world.accent.opacity(0.12), in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+                .overlay(RoundedRectangle(cornerRadius: 18).strokeBorder(world.accent.opacity(0.18)))
+            VStack(alignment: .leading, spacing: 5) {
+                Text(title).font(.subheadline.weight(.bold)).foregroundStyle(world.ink)
+                Text(subtitle).font(.caption).foregroundStyle(world.muted).lineLimit(2)
+            }
+            Spacer(minLength: 3)
+            Image(systemName: "arrow.up.right")
+                .font(.caption.weight(.semibold))
+                .foregroundStyle(world.accent)
+                .frame(width: 30, height: 30)
+                .background(world.accent.opacity(0.10), in: Circle())
+        }
+        .padding(12)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(world.surface.opacity(0.65), in: RoundedRectangle(cornerRadius: 23, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: 23).strokeBorder(world.accent.opacity(0.18), lineWidth: 1))
+    }
+}
+
 // Das kurz sichtbare Markenerlebnis ersetzt NICHT den statischen iOS-Launchscreen.
 struct KOpening: View {
     let world: KWorld
