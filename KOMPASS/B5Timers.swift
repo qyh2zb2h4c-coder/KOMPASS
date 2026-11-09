@@ -12,6 +12,12 @@ struct KTimerRecord: Codable, Identifiable {
 }
 
 enum KTimerStore {
+    static let didChange = Notification.Name("kompass.b5.timers.changed")
+    private static func announceChange() {
+        DispatchQueue.main.async {
+            NotificationCenter.default.post(name: didChange, object: nil)
+        }
+    }
     private static let key = "kompass.b5.timers.v1"
     private static let defaultsPrefix = "kompass.b5.appliance.minutes."
     static let appliances = ["Waschmaschine", "Spülmaschine", "Trockner"]
@@ -41,7 +47,10 @@ enum KTimerStore {
         let item = KTimerRecord(id: id, title: title, endsAt: Date().addingTimeInterval(TimeInterval(duration * 60)), minutes: duration)
         var values = records().filter { $0.id != id }
         values.append(item)
-        if let data = try? JSONEncoder().encode(values) { UserDefaults.standard.set(data, forKey: key) }
+        if let data = try? JSONEncoder().encode(values) {
+            UserDefaults.standard.set(data, forKey: key)
+            announceChange()
+        }
         center.removePendingNotificationRequests(withIdentifiers: ["kompass.b5.timer." + id])
         if granted {
             let content = UNMutableNotificationContent()
@@ -56,7 +65,10 @@ enum KTimerStore {
     }
     static func stop(id: String) {
         let values = records().filter { $0.id != id }
-        if let data = try? JSONEncoder().encode(values) { UserDefaults.standard.set(data, forKey: key) }
+        if let data = try? JSONEncoder().encode(values) {
+            UserDefaults.standard.set(data, forKey: key)
+            announceChange()
+        }
         UNUserNotificationCenter.current().removePendingNotificationRequests(withIdentifiers: ["kompass.b5.timer." + id])
     }
 }
@@ -88,7 +100,7 @@ struct KLiveTimerCard: View {
                     Spacer()
                     Text(seconds == 0 ? "Abgelaufen" : "Läuft")
                         .font(.caption.weight(.semibold))
-                        .foregroundStyle(seconds == 0 ? Color.secondary : Color.green)
+                        .foregroundStyle(seconds == 0 ? Color.secondary : Color.orange)
                 }
                 Text(String(format: "%02d:%02d:%02d", seconds / 3600, (seconds % 3600) / 60, seconds % 60))
                     .font(.system(size: compact ? 25 : 39, weight: .bold, design: .rounded))
@@ -96,7 +108,7 @@ struct KLiveTimerCard: View {
                     .contentTransition(.numericText())
                     .accessibilityLabel("Verbleibende Zeit")
                 ProgressView(value: elapsed)
-                    .tint(.green)
+                    .tint(.orange)
                 HStack {
                     Text("Fertig um " + record.endsAt.formatted(date: .omitted, time: .shortened))
                         .font(.caption).foregroundStyle(.secondary)
@@ -169,6 +181,7 @@ struct KHouseholdTimerView: View {
                 .padding()
             }
             .navigationTitle("Haushaltstimer")
+            .kompassCanvas()
             .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Fertig") { dismiss() } } }
             .onAppear { minutes = KTimerStore.defaultMinutes(selected) }
         }

@@ -6,28 +6,37 @@ import UIKit
 struct KWorld {
     let theme: KOMPASSTheme
     init(_ name: String) { theme = KOMPASSTheme.named(name) }
-    var dark: Bool { theme.colorScheme == .dark }
-    var background: Color {
-        switch theme.id {
-        case "Zen": return Color(red: 0.965, green: 0.957, blue: 0.928)
-        case "Lavender": return Color(red: 0.972, green: 0.956, blue: 0.995)
-        case "Mono": return Color(red: 0.955, green: 0.958, blue: 0.959)
-        case "Forest": return Color(red: 0.033, green: 0.096, blue: 0.094)
-        case "Sunset": return Color(red: 0.102, green: 0.066, blue: 0.130)
-        case "Noir": return Color(red: 0.040, green: 0.048, blue: 0.070)
-        default: return Color(red: 0.055, green: 0.071, blue: 0.150)
+    // R1.2: bestehende Inhalte übernehmen nun die KLAR × NAH-Farben.
+    // Die gespeicherte historische Theme-Wahl wird nicht verändert; die neue
+    // Darstellung ist über kompass.k2.appearance.v1 steuerbar.
+    var dark: Bool {
+        switch UserDefaults.standard.string(forKey: "kompass.k2.appearance.v1") ?? "automatic" {
+        case "dark": return true
+        case "light": return false
+        default: return UITraitCollection.current.userInterfaceStyle == .dark
         }
     }
+    var background: Color {
+        dark ? Color(red: 0.106, green: 0.098, blue: 0.098)
+             : Color(red: 0.994, green: 0.972, blue: 0.948)
+    }
     var surface: Color {
-        dark ? Color(red: 0.16, green: 0.19, blue: 0.25).opacity(0.84) : .white.opacity(0.91)
+        dark ? Color(red: 0.17, green: 0.157, blue: 0.153) : .white
     }
-    var strongSurface: Color {
-        dark ? Color(red: 0.19, green: 0.21, blue: 0.30) : .white
+    var strongSurface: Color { surface }
+    var ink: Color {
+        dark ? Color(red: 0.97, green: 0.941, blue: 0.906)
+             : Color(red: 0.19, green: 0.20, blue: 0.22)
     }
-    var ink: Color { dark ? .white : Color(red: 0.13, green: 0.15, blue: 0.19) }
-    var muted: Color { dark ? Color.white.opacity(0.67) : Color.black.opacity(0.58) }
-    var accent: Color { theme.accent }
-    var secondary: Color { theme.secondary }
+    var muted: Color {
+        dark ? Color(red: 0.73, green: 0.70, blue: 0.67)
+             : Color(red: 0.43, green: 0.42, blue: 0.42)
+    }
+    var accent: Color {
+        dark ? Color(red: 0.99, green: 0.65, blue: 0.39)
+             : Color(red: 0.90, green: 0.41, blue: 0.12)
+    }
+    var secondary: Color { Color(red: 0.98, green: 0.72, blue: 0.48) }
     var artName: String { "World\(theme.id)" }
     var headline: String {
         switch theme.id {
@@ -51,25 +60,22 @@ struct KWorld {
 
 struct KWorldBackground: View {
     let world: KWorld
+    @Environment(\.colorScheme) private var scheme
     var body: some View {
-        Group {
-            if world.theme.id == "Aurora" {
-                KR1FluidField()
-            } else {
-                GeometryReader { proxy in
-                    ZStack(alignment: .top) {
-                        world.background
-                        Image(world.artName).resizable().scaledToFill()
-                            .frame(width: proxy.size.width, height: proxy.size.height * 0.77)
-                            .clipped()
-                            .opacity(world.dark ? 0.63 : 0.35)
-                        LinearGradient(colors: [.clear, world.background.opacity(0.67), world.background], startPoint: .top, endPoint: .bottom)
-                    }
-                    .frame(width: proxy.size.width, height: proxy.size.height)
-                    .clipped()
-                }.ignoresSafeArea()
-            }
+        // Auch alte Unteransichten bekommen denselben zurückhaltenden Hintergrund
+        // wie Mein Jetzt – ohne animierte alte Weltbilder und Neon-Leuchteffekte.
+        ZStack {
+            let dark = scheme == .dark
+            let base = dark ? Color(red: 0.106, green: 0.098, blue: 0.098)
+                            : Color(red: 0.994, green: 0.972, blue: 0.948)
+            base
+            LinearGradient(
+                colors: [Color(red: 0.97, green: 0.66, blue: 0.40).opacity(dark ? 0.10 : 0.13), .clear, base],
+                startPoint: .topTrailing,
+                endPoint: .bottomLeading
+            )
         }
+        .ignoresSafeArea()
         .allowsHitTesting(false)
         .accessibilityHidden(true)
     }
@@ -79,23 +85,17 @@ struct KGlassCard<Content: View>: View {
     let world: KWorld
     var padding: CGFloat = 19
     @ViewBuilder var content: Content
+    @Environment(\.colorScheme) private var scheme
     var body: some View {
+        let dark = scheme == .dark
+        let surface = dark ? Color(red: 0.17, green: 0.157, blue: 0.153) : Color.white
         VStack(alignment: .leading, spacing: 13) { content }
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(padding)
-            .background {
-                RoundedRectangle(cornerRadius: 26, style: .continuous)
-                    .fill(world.dark ? Color(red: 0.091, green: 0.113, blue: 0.211).opacity(0.92) : Color.white.opacity(0.92))
-                    .overlay {
-                        RoundedRectangle(cornerRadius: 26, style: .continuous)
-                            .fill(LinearGradient(colors: [world.accent.opacity(world.dark ? 0.13 : 0.05), .clear, world.secondary.opacity(0.05)], startPoint: .topLeading, endPoint: .bottomTrailing))
-                    }
-                    .overlay {
-                        if world.theme.id == "Aurora" { KR1GradientBorder(corner: 26) }
-                        else { RoundedRectangle(cornerRadius: 26).strokeBorder(world.ink.opacity(0.095), lineWidth: 1) }
-                    }
-                    .shadow(color: world.dark ? world.accent.opacity(0.105) : .black.opacity(0.05), radius: 19, y: 9)
-            }
+            .background(surface, in: RoundedRectangle(cornerRadius: 23, style: .continuous))
+            .overlay(RoundedRectangle(cornerRadius: 23, style: .continuous)
+                .strokeBorder(Color(red: 0.78, green: 0.64, blue: 0.51).opacity(dark ? 0.24 : 0.20), lineWidth: 0.8))
+            .shadow(color: .black.opacity(dark ? 0.11 : 0.04), radius: 13, y: 6)
     }
 }
 
@@ -130,63 +130,37 @@ struct KWorldHeader: View {
     let subtitle: String
     let icon: String
     let world: KWorld
+    @Environment(\.colorScheme) private var scheme
     var body: some View {
+        let dark = scheme == .dark
+        let ink = dark ? Color(red: 0.97, green: 0.94, blue: 0.91)
+                       : Color(red: 0.19, green: 0.20, blue: 0.22)
+        let muted = dark ? Color(red: 0.73, green: 0.70, blue: 0.67)
+                         : Color(red: 0.43, green: 0.42, blue: 0.42)
+        let orange = dark ? Color(red: 0.99, green: 0.65, blue: 0.39)
+                          : Color(red: 0.90, green: 0.41, blue: 0.12)
         HStack(alignment: .center, spacing: 14) {
-            VStack(alignment: .leading, spacing: 10) {
-                KR1Brow(text: kicker)
+            VStack(alignment: .leading, spacing: 9) {
+                Text(kicker.uppercased())
+                    .font(.system(size: 11, weight: .semibold, design: .rounded))
+                    .tracking(1.6).foregroundStyle(orange)
                 Text(title)
-                    .font(.system(size: 34, weight: .bold, design: .rounded))
-                    .tracking(-1.3).foregroundStyle(world.ink)
-                    .minimumScaleFactor(0.80)
+                    .font(.system(size: 32, weight: .bold, design: .rounded))
+                    .tracking(-0.9).foregroundStyle(ink)
                     .fixedSize(horizontal: false, vertical: true)
                 Text(subtitle)
-                    .font(.subheadline).foregroundStyle(world.muted)
+                    .font(.subheadline).foregroundStyle(muted)
                     .fixedSize(horizontal: false, vertical: true)
             }
             Spacer(minLength: 2)
-            ZStack {
-                Circle().fill(world.accent.opacity(0.16)).blur(radius: 14)
-                Image(systemName: icon)
-                    .font(.system(size: 24, weight: .medium))
-                    .foregroundStyle(world.accent)
-                    .shadow(color: world.accent.opacity(0.38), radius: 10)
-            }
-            .frame(width: 65, height: 65)
-            .overlay(Circle().strokeBorder(world.accent.opacity(0.24)))
-            .accessibilityHidden(true)
+            Image(systemName: icon)
+                .font(.system(size: 24, weight: .medium))
+                .foregroundStyle(orange)
+                .frame(width: 57, height: 57)
+                .background(orange.opacity(0.11), in: RoundedRectangle(cornerRadius: 17))
+                .accessibilityHidden(true)
         }
         .padding(.top, 12).padding(.bottom, 11)
-    }
-}
-
-struct KActionTile: View {
-    let icon: String
-    let title: String
-    let subtitle: String
-    let world: KWorld
-    var body: some View {
-        HStack(spacing: 15) {
-            Image(systemName: icon)
-                .font(.system(size: 21, weight: .medium))
-                .foregroundStyle(world.accent)
-                .frame(width: 53, height: 53)
-                .background(world.accent.opacity(0.12), in: RoundedRectangle(cornerRadius: 18, style: .continuous))
-                .overlay(RoundedRectangle(cornerRadius: 18).strokeBorder(world.accent.opacity(0.18)))
-            VStack(alignment: .leading, spacing: 5) {
-                Text(title).font(.subheadline.weight(.bold)).foregroundStyle(world.ink)
-                Text(subtitle).font(.caption).foregroundStyle(world.muted).lineLimit(2)
-            }
-            Spacer(minLength: 3)
-            Image(systemName: "arrow.up.right")
-                .font(.caption.weight(.semibold))
-                .foregroundStyle(world.accent)
-                .frame(width: 30, height: 30)
-                .background(world.accent.opacity(0.10), in: Circle())
-        }
-        .padding(12)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(world.surface.opacity(0.65), in: RoundedRectangle(cornerRadius: 23, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: 23).strokeBorder(world.accent.opacity(0.18), lineWidth: 1))
     }
 }
 
@@ -228,13 +202,17 @@ struct KOpening: View {
 // Die bestehenden detaillierten Editoren und Formulare werden ebenfalls in die
 // neue Farb- und Hintergrundwelt integriert. Ihre Fachlogik bleibt unangetastet.
 private struct KDetailCanvasModifier: ViewModifier {
-    @EnvironmentObject private var state: AppState
+    @Environment(\.colorScheme) private var scheme
     func body(content: Content) -> some View {
-        let world = KWorld(state.settings.theme)
+        let dark = scheme == .dark
+        let orange = dark ? Color(red: 0.99, green: 0.65, blue: 0.39)
+                          : Color(red: 0.90, green: 0.41, blue: 0.12)
+        let base = dark ? Color(red: 0.106, green: 0.098, blue: 0.098)
+                        : Color(red: 0.994, green: 0.972, blue: 0.948)
         content
             .scrollContentBackground(.hidden)
-            .background(KWorldBackground(world: world))
-            .tint(world.accent)
+            .background(base.ignoresSafeArea())
+            .tint(orange)
     }
 }
 

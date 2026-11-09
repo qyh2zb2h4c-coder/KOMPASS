@@ -4,13 +4,13 @@ import UIKit
 // R1: Gemeinsame, rein visuelle Sprache für NEON FLOW × LIQUID LIFE.
 // Keine Migration und keinerlei Zugriff auf Daten-/KI- oder Backup-Schlüssel.
 enum KR1Palette {
-    static let night = Color(red: 0.035, green: 0.044, blue: 0.105)
-    static let midnight = Color(red: 0.058, green: 0.073, blue: 0.155)
-    static let violet = Color(red: 0.60, green: 0.35, blue: 1.00)
-    static let electric = Color(red: 0.28, green: 0.53, blue: 1.00)
-    static let cyan = Color(red: 0.24, green: 0.89, blue: 0.94)
-    static let pink = Color(red: 1.00, green: 0.43, blue: 0.72)
-    static let silver = Color(red: 0.79, green: 0.83, blue: 0.99)
+    static let night = Color(red: 0.106, green: 0.098, blue: 0.098)
+    static let midnight = Color(red: 0.17, green: 0.157, blue: 0.153)
+    static let violet = Color(red: 0.90, green: 0.41, blue: 0.12)
+    static let electric = Color(red: 0.99, green: 0.65, blue: 0.39)
+    static let cyan = Color(red: 0.97, green: 0.63, blue: 0.31)
+    static let pink = Color(red: 0.96, green: 0.75, blue: 0.54)
+    static let silver = Color(red: 0.97, green: 0.94, blue: 0.90)
     static var spectrum: [Color] { [violet, electric, cyan, violet, pink] }
     static var shine: LinearGradient {
         LinearGradient(colors: [violet, electric, cyan], startPoint: .topLeading, endPoint: .bottomTrailing)

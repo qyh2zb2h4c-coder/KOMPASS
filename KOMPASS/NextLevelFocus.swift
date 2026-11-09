@@ -195,7 +195,6 @@ struct KImmersiveFocusView: View {
                 .padding(.horizontal, 22)
             }
         }
-        .preferredColorScheme(world.theme.colorScheme)
         .tint(world.accent)
         .onAppear {
             if reduceMotion { arrived = true }

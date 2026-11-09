@@ -454,6 +454,8 @@ private struct K2HomeScreen: View {
     @State private var focus: KFocusRequest?
     @State private var editFavorites = false
     @State private var confirmMedication = false
+    @State private var showActiveTimers = false
+    @State private var timerChangeRevision = 0
     let style: K2Style
 
     private var favorites: [K2Area] {
@@ -550,6 +552,10 @@ private struct K2HomeScreen: View {
                     }
                 }
 
+                // Der alte B5-Speicher bleibt die einzige Quelle für Gerätetimer
+                // und Einwirkzeiten. TimelineView aktualisiert die Restzeit auch
+                // ohne einen laufenden Hintergrund-Timer.
+                activeTimersSection
                 if !state.takenToday { medicationCard }
                 if let item = nextAppointment { appointmentCard(item) }
                 HStack {
@@ -579,11 +585,48 @@ private struct K2HomeScreen: View {
         }
         .fullScreenCover(item: $focus) { request in KImmersiveFocusView(taskID: request.id) }
         .sheet(isPresented: $editFavorites) { K2FavoritesEditor(style: style) }
+        .sheet(isPresented: $showActiveTimers) { K2TimerOverview(style: style) }
+        // Ein Start/Stop aus Timeransicht, Fokus oder NFC kann die Karte sofort
+        // neu aufbauen; beim Zurückkehren aus der App wird der Speicher neu gelesen.
+        .onReceive(NotificationCenter.default.publisher(for: KTimerStore.didChange)) { _ in
+            timerChangeRevision += 1
+        }
+        .onAppear { timerChangeRevision += 1 }
         .confirmationDialog("Einnahme bestätigen?", isPresented: $confirmMedication, titleVisibility: .visible) {
             Button("Ja, ich habe \(state.settings.dailyDoseLabel) eingenommen") { state.markTaken() }
             Button("Abbrechen", role: .cancel) {}
         } message: {
             Text("Nur bestätigen, wenn du das Medikament tatsächlich eingenommen hast. KOMPASS kann das nicht selbst überprüfen.")
+        }
+    }
+
+    private var activeTimersSection: some View {
+        TimelineView(.periodic(from: .now, by: 1)) { context in
+            // Timerwechsel-Revision ist bewusst eine Abhängigkeit dieser Ansicht.
+            let _ = timerChangeRevision
+            let running = KTimerStore.records()
+                .filter { $0.endsAt > context.date }
+                .sorted { $0.endsAt < $1.endsAt }
+            if !running.isEmpty {
+                K2Card(style: style, padding: 16) {
+                    VStack(alignment: .leading, spacing: 12) {
+                        HStack {
+                            Label("Aktive Timer", systemImage: "timer")
+                                .font(.headline).foregroundStyle(style.ink)
+                            Spacer()
+                            Button("Alle ansehen") { showActiveTimers = true }
+                                .font(.caption.weight(.semibold)).foregroundStyle(style.accent)
+                        }
+                        ForEach(running) { timer in
+                            Button { showActiveTimers = true } label: {
+                                K2TimerRow(record: timer, now: context.date, style: style)
+                            }
+                            .buttonStyle(.plain)
+                            .accessibilityHint("Öffnet die Timerverwaltung")
+                        }
+                    }
+                }
+            }
         }
     }
 
@@ -639,6 +682,110 @@ private struct K2HomeScreen: View {
                 }
             }
         }.buttonStyle(.plain)
+    }
+}
+
+// Aktive Timer auf „Mein Jetzt“: dieselben Daten und Endzeiten wie B5.
+// Der Countdown ist eine Anzeige, kein zweiter Timer und kein zweiter Reminder.
+private struct K2TimerRow: View {
+    let record: KTimerRecord
+    let now: Date
+    let style: K2Style
+
+    var body: some View {
+        let seconds = max(0, Int(ceil(record.endsAt.timeIntervalSince(now))))
+        let total = max(1, record.minutes * 60)
+        let progress = max(0, min(1, 1 - Double(seconds) / Double(total)))
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(alignment: .center, spacing: 10) {
+                Image(systemName: record.id.hasPrefix("appliance.") ? "washer" : "hourglass")
+                    .foregroundStyle(style.accent)
+                    .frame(width: 27)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(record.title).font(.subheadline.weight(.semibold))
+                        .foregroundStyle(style.ink).lineLimit(2)
+                    Text("Fertig um " + record.endsAt.formatted(date: .omitted, time: .shortened))
+                        .font(.caption2).foregroundStyle(style.secondaryInk)
+                }
+                Spacer(minLength: 5)
+                Text(String(format: "%02d:%02d:%02d", seconds / 3600, (seconds % 3600) / 60, seconds % 60))
+                    .font(.system(size: 18, weight: .bold, design: .rounded))
+                    .monospacedDigit().contentTransition(.numericText())
+                    .foregroundStyle(style.ink)
+            }
+            ProgressView(value: progress).tint(style.accent)
+        }
+        .padding(11)
+        .background(style.secondarySurface, in: RoundedRectangle(cornerRadius: 14))
+    }
+}
+
+// Beide Timerarten zusammen anzeigen. Gerätetimer führen zur bestehenden
+// Timerverwaltung, Einwirkzeiten zur zugehörigen Aufgabe im Fokusmodus.
+private struct K2TimerOverview: View {
+    @EnvironmentObject private var state: AppState
+    @Environment(\.dismiss) private var dismiss
+    @State private var showApplianceTimers = false
+    @State private var stepFocus: KFocusRequest?
+    @State private var timerChangeRevision = 0
+    let style: K2Style
+
+    var body: some View {
+        NavigationStack {
+            ScrollView {
+                TimelineView(.periodic(from: .now, by: 1)) { context in
+                    let _ = timerChangeRevision
+                    let running = KTimerStore.records()
+                        .filter { $0.endsAt > context.date }
+                        .sorted { $0.endsAt < $1.endsAt }
+                    VStack(alignment: .leading, spacing: 12) {
+                        if running.isEmpty {
+                            K2Card(style: style) {
+                                Text("Gerade läuft kein Timer.")
+                                    .foregroundStyle(style.secondaryInk)
+                            }
+                        }
+                        ForEach(running) { timer in
+                            Button { open(timer) } label: {
+                                K2Card(style: style, padding: 12) {
+                                    K2TimerRow(record: timer, now: context.date, style: style)
+                                }
+                            }
+                            .buttonStyle(.plain)
+                        }
+                        Button { showApplianceTimers = true } label: {
+                            Label("Haushaltstimer verwalten", systemImage: "washer")
+                                .font(.subheadline.weight(.semibold))
+                                .foregroundStyle(style.accent)
+                        }
+                        .padding(.top, 8)
+                    }
+                    .padding(18)
+                }
+            }
+            .background(K2Background(style: style))
+            .navigationTitle("Laufende Timer")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar { ToolbarItem(placement: .topBarTrailing) { Button("Schließen") { dismiss() } } }
+        }
+        .onReceive(NotificationCenter.default.publisher(for: KTimerStore.didChange)) { _ in
+            timerChangeRevision += 1
+        }
+        .sheet(isPresented: $showApplianceTimers) { KHouseholdTimerView() }
+        .fullScreenCover(item: $stepFocus) { request in
+            KImmersiveFocusView(taskID: request.id)
+        }
+    }
+
+    private func open(_ timer: KTimerRecord) {
+        if timer.id.hasPrefix("step."),
+           let task = state.tasks.first(where: {
+               $0.steps.contains(where: { "step." + $0.id.uuidString == timer.id })
+           }) {
+            stepFocus = KFocusRequest(id: task.id)
+        } else {
+            showApplianceTimers = true
+        }
     }
 }
 
@@ -714,6 +861,7 @@ private struct K2TaskScreen: View {
     @State private var addTask = false
     @State private var editTaskID: UUID?
     @State private var focus: KFocusRequest?
+    @State private var showCoachPicker = false
     let style: K2Style
     private var filtered: [TaskItem] {
         switch filter {
@@ -738,6 +886,28 @@ private struct K2TaskScreen: View {
                                 .background(filter == item ? style.accent : style.surface, in: Capsule())
                         }.buttonStyle(.plain)
                     }
+                }
+                K2Card(style: style, padding: 16) {
+                    HStack(alignment: .center, spacing: 13) {
+                        Image(systemName: "sparkles.rectangle.stack")
+                            .font(.title2).foregroundStyle(style.accent)
+                            .frame(width: 45, height: 45)
+                            .background(style.softAccent, in: RoundedRectangle(cornerRadius: 14))
+                        VStack(alignment: .leading, spacing: 3) {
+                            Text("Dein Aufgaben-Coach")
+                                .font(.headline).foregroundStyle(style.ink)
+                            Text("Eine Aufgabe auswählen und leichter anfangen.")
+                                .font(.caption).foregroundStyle(style.secondaryInk)
+                        }
+                        Spacer(minLength: 3)
+                        Button { showCoachPicker = true } label: {
+                            Image(systemName: "arrow.right.circle.fill")
+                                .font(.title).foregroundStyle(style.accent)
+                        }
+                        .accessibilityLabel("Aufgaben-Coach öffnen")
+                    }
+                    .contentShape(Rectangle())
+                    .onTapGesture { showCoachPicker = true }
                 }
                 if filtered.isEmpty {
                     K2Card(style: style) {
@@ -780,21 +950,21 @@ private struct K2TaskScreen: View {
                                     }
                                 }
                                 Spacer(minLength: 0)
-                                Button { editTaskID = task.id } label: {
+                                Menu {
+                                    if !task.done && task.isAvailable {
+                                        Button("Fokus starten", systemImage: "play.circle") {
+                                            focus = KFocusRequest(id: task.id)
+                                        }
+                                    }
+                                    Button("Bearbeiten", systemImage: "pencil") {
+                                        editTaskID = task.id
+                                    }
+                                } label: {
                                     Image(systemName: "ellipsis.circle")
                                         .font(.title3).foregroundStyle(style.secondaryInk)
                                         .frame(width: 36, height: 36)
                                 }
-                                .accessibilityLabel("Aufgabe bearbeiten")
-                            }
-                            if !task.done && task.isAvailable {
-                                Button { focus = KFocusRequest(id: task.id) } label: {
-                                    Label("Schritt für Schritt starten", systemImage: "play.circle.fill")
-                                        .font(.subheadline.weight(.semibold))
-                                        .foregroundStyle(style.accent)
-                                        .frame(maxWidth: .infinity, alignment: .leading)
-                                        .padding(.top, 6)
-                                }
+                                .accessibilityLabel("Weitere Aktionen für \(task.title)")
                             }
                         }
                     }
@@ -809,10 +979,65 @@ private struct K2TaskScreen: View {
             }.padding(.horizontal, 19).padding(.top, 8).padding(.bottom, 30)
         }
         .sheet(isPresented: $addTask) { AddTaskSheet() }
+        .sheet(isPresented: $showCoachPicker) { K2CoachPicker(style: style) }
         .sheet(isPresented: Binding(get: { editTaskID != nil }, set: { if !$0 { editTaskID = nil } })) {
             if let id = editTaskID { EditTaskSheet(taskID: id) }
         }
         .fullScreenCover(item: $focus) { request in KImmersiveFocusView(taskID: request.id) }
+    }
+}
+
+// Der Coach bekommt einen einzigen sichtbaren Einstieg. Die Aufgaben selbst
+// erhalten kein großes zweites UI-Element; ihre Fokusaktion bleibt im Menü.
+private struct K2CoachPicker: View {
+    @EnvironmentObject private var state: AppState
+    @Environment(\.dismiss) private var dismiss
+    let style: K2Style
+    private var available: [TaskItem] {
+        state.tasks.filter { !$0.done && $0.isAvailable }
+            .sorted { ($0.nextDueDate ?? .distantFuture) < ($1.nextDueDate ?? .distantFuture) }
+    }
+    var body: some View {
+        NavigationStack {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 13) {
+                    Text("Welche Aufgabe möchtest du angehen?")
+                        .font(.title2.bold()).foregroundStyle(style.ink)
+                        .padding(.bottom, 5)
+                    if available.isEmpty {
+                        K2Card(style: style) {
+                            Text("Im Moment gibt es keine offene, verfügbare Aufgabe.")
+                                .foregroundStyle(style.secondaryInk)
+                        }
+                    }
+                    ForEach(available) { task in
+                        NavigationLink {
+                            TaskCoachView(taskID: task.id)
+                        } label: {
+                            K2Card(style: style, padding: 16) {
+                                HStack(spacing: 13) {
+                                    Image(systemName: "scope")
+                                        .foregroundStyle(style.accent)
+                                    Text(task.title)
+                                        .font(.subheadline.weight(.semibold)).foregroundStyle(style.ink)
+                                    Spacer()
+                                    Image(systemName: "chevron.right")
+                                        .foregroundStyle(style.secondaryInk)
+                                }
+                            }
+                        }.buttonStyle(.plain)
+                    }
+                }.padding(19)
+            }
+            .background(K2Background(style: style))
+            .navigationTitle("Aufgaben-Coach")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button("Schließen") { dismiss() }
+                }
+            }
+        }
     }
 }
 
@@ -952,7 +1177,7 @@ private struct K2SettingsScreen: View {
                             Text("Hell").tag("light")
                             Text("Dunkel").tag("dark")
                         }.pickerStyle(.segmented)
-                        Text("Die Wahl ändert nur die neue Oberfläche; vorhandene Designwelten bleiben gespeichert.")
+                        Text("Die Einstellung gilt auch für die angebundenen Unteransichten; deine bisherigen Design-Einstellungen bleiben gespeichert.")
                             .font(.caption).foregroundStyle(style.secondaryInk)
                     }
                 }
@@ -1016,6 +1241,7 @@ private struct K2JournalCompose: View {
                 }
             }
             .navigationTitle("Neuer Journaleintrag")
+            .kompassCanvas()
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("Abbrechen") { dismiss() } }
                 ToolbarItem(placement: .confirmationAction) {

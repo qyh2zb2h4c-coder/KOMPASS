@@ -759,12 +759,12 @@ struct LocalCompanionView: View {
                     KR1Brow(text: "DEIN KI-BEGLEITER")
                     Text("Gedanken werden leichter, wenn sie Raum bekommen.")
                         .font(.system(size: 24, weight: .bold, design: .rounded))
-                        .foregroundStyle(world.ink)
+                        .foregroundStyle(.white)
                         .fixedSize(horizontal: false, vertical: true)
                     Label(provider.isCloud ? "Cloud-Anbieter ausgewählt" : "Lokale Apple-KI ausgewählt",
                           systemImage: provider.isCloud ? "cloud" : "iphone")
                         .font(.caption.weight(.medium))
-                        .foregroundStyle(world.muted)
+                        .foregroundStyle(KR1Palette.silver)
                 }
                 Spacer(minLength: 0)
                 ZStack {

@@ -301,7 +301,7 @@ struct QuickThoughtSheet: View {
                     Toggle("Für meinen nächsten Termin", isOn: $appointment)
                 }
             }
-            .navigationTitle("Gedanke festhalten")
+            .navigationTitle("Gedanke")
             .kompassCanvas()
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {

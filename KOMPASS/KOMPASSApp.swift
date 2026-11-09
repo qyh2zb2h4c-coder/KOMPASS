@@ -92,7 +92,7 @@ struct KOMPASSKeyboardTapDismiss: UIViewRepresentable {
     var body: some Scene {
         WindowGroup {
             RootView().environmentObject(state)
-                .tint(KOMPASSTheme.named(state.settings.theme).accent)
+                .tint(Color(red: 0.90, green: 0.41, blue: 0.12)) // KLAR × NAH, auch in modalen Navigationleisten
         }
     }
 }
@@ -935,9 +935,9 @@ struct WellbeingView: View {
                             KR1Brow(text: "DEIN GESCHÜTZTER MOMENT")
                             Text("Alles darf sein.")
                                 .font(.system(size: 30, weight: .bold, design: .rounded))
-                                .foregroundStyle(KWorld(state.settings.theme).ink)
+                                .foregroundStyle(.white)
                             Text("Du entscheidest, was du teilen möchtest – und wann.")
-                                .font(.subheadline).foregroundStyle(KWorld(state.settings.theme).muted)
+                                .font(.subheadline).foregroundStyle(KR1Palette.silver)
                         }
                         Spacer(minLength: 0)
                         Image(systemName: "heart.text.square.fill")
