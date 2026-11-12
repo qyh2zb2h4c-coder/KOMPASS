@@ -77,15 +77,7 @@ struct KImmersiveFocusView: View {
                                     .font(.caption.weight(.semibold))
                             }
                             .foregroundStyle(world.muted)
-                            GeometryReader { geometry in
-                                ZStack(alignment: .leading) {
-                                    Capsule().fill(world.accent.opacity(0.12))
-                                    Capsule().fill(KR1Palette.shine)
-                                        .frame(width: max(0, geometry.size.width * taskProgress))
-                                        .shadow(color: world.accent.opacity(0.45), radius: 9)
-                                }
-                            }
-                            .frame(height: 7)
+                            KR1ShimmerBar(progress: taskProgress, tint: world.accent, height: 7)
                         }
                         .padding(.horizontal, 8)
                     }

@@ -249,7 +249,7 @@ struct K2ExperienceRoot: View {
         }
         .task(id: reward?.id) {
             guard reward != nil else { return }
-            try? await Task.sleep(for: .milliseconds(reduceMotion ? 1200 : (motion == "wow" ? 2300 : 1900)))
+            try? await Task.sleep(for: .milliseconds(reduceMotion ? 1200 : (motion == "wow" ? 3100 : 1900)))
             if !Task.isCancelled {
                 withAnimation(reduceMotion ? nil : .easeOut(duration: 0.20)) { reward = nil }
             }
@@ -260,7 +260,7 @@ struct K2ExperienceRoot: View {
         }
         .task {
             // Tatsächlich sichtbarer Einmal-Startmoment, kein endloser Loop.
-            try? await Task.sleep(for: .milliseconds(reduceMotion ? 250 : 1450))
+            try? await Task.sleep(for: .milliseconds(reduceMotion ? 250 : (motion == "wow" ? 3050 : (motion == "lebendig" ? 2550 : 1650))))
             guard !Task.isCancelled else { return }
             withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.22)) { splashShown = false }
         }
@@ -444,6 +444,14 @@ private struct K2FocusPortal: View {
                     .position(x: actual.midX, y: actual.midY)
                     .shadow(color: .black.opacity(expanded ? 0 : 0.12), radius: expanded ? 0 : 16)
                     .accessibilityHidden(true)
+                if motion == "wow" && !reduceMotion && !ProcessInfo.processInfo.isLowPowerModeEnabled {
+                    K2MorphLightShow(expanded: expanded, accent: style.accent)
+                        .opacity(contentVisible || closing ? 0 : 1)
+                        .allowsHitTesting(false)
+                        .accessibilityHidden(true)
+                }
+                // Fokusinhalt bleibt in der iPhone-Safe-Area; nur das darunterliegende
+                // Bühnenbild darf weiterhin in Notch/Dynamic Island hineinreichen.
                 KImmersiveFocusView(taskID: request.id, onClose: dismissFocus)
                     .opacity(contentVisible ? 1 : 0)
                     .allowsHitTesting(contentVisible && !closing)
@@ -451,7 +459,8 @@ private struct K2FocusPortal: View {
             }
             .frame(width: geometry.size.width, height: geometry.size.height)
         }
-        .ignoresSafeArea()
+        // P0: Kein ignoresSafeArea auf dem gesamten Portal!
+        // Sonst liegt die echte Schließen-Taste unter der Statusleiste.
         .task {
             guard canMorph else {
                 expanded = true
@@ -462,7 +471,7 @@ private struct K2FocusPortal: View {
             try? await Task.sleep(for: .milliseconds(70))
             guard !Task.isCancelled else { return }
             withAnimation(morphAnimation) { expanded = true }
-            try? await Task.sleep(for: .milliseconds(motion == "ruhig" ? 230 : (motion == "wow" ? 350 : 285)))
+            try? await Task.sleep(for: .milliseconds(motion == "ruhig" ? 230 : (motion == "wow" ? 700 : 285)))
             guard !Task.isCancelled else { return }
             withAnimation(.easeOut(duration: motion == "ruhig" ? 0.18 : 0.29)) {
                 contentVisible = true
@@ -486,65 +495,154 @@ private struct K2FocusPortal: View {
     }
 }
 
+// Kurze, nicht interaktive Wow-Inszenierung beim Entfalten der Fokuskarte.
+// Die Fachansicht/Schließen-Taste bleiben oberhalb dieses Effekts.
+private struct K2MorphLightShow: View {
+    let expanded: Bool
+    let accent: Color
+    var body: some View {
+        GeometryReader { proxy in
+            let span = min(proxy.size.width, proxy.size.height)
+            ZStack {
+                Circle()
+                    .stroke(accent.opacity(expanded ? 0 : 0.78), lineWidth: 3)
+                    .frame(width: span * 0.53, height: span * 0.53)
+                    .scaleEffect(expanded ? 2.8 : 0.35)
+                Circle()
+                    .stroke(Color.white.opacity(expanded ? 0 : 0.55), lineWidth: 1.4)
+                    .frame(width: span * 0.48, height: span * 0.48)
+                    .scaleEffect(expanded ? 3.4 : 0.55)
+                ForEach(0..<18, id: \.self) { index in
+                    let angle = Double(index) * (Double.pi * 2 / 18)
+                    Capsule()
+                        .fill(index.isMultiple(of: 3) ? Color.white : accent)
+                        .frame(width: index.isMultiple(of: 3) ? 5 : 3,
+                               height: index.isMultiple(of: 3) ? 34 : 20)
+                        .rotationEffect(.radians(angle + Double.pi / 2))
+                        .offset(x: expanded ? CGFloat(cos(angle)) * span * 0.77 : 0,
+                                y: expanded ? CGFloat(sin(angle)) * span * 0.98 : 0)
+                        .opacity(expanded ? 0 : 0.9)
+                }
+                Image(systemName: "sparkle")
+                    .font(.system(size: 41, weight: .ultraLight))
+                    .foregroundStyle(Color.white.opacity(expanded ? 0 : 0.85))
+                    .scaleEffect(expanded ? 3.2 : 0.25)
+            }
+            .position(x: proxy.size.width / 2, y: proxy.size.height / 2)
+            .frame(width: proxy.size.width, height: proxy.size.height)
+        }
+        .allowsHitTesting(false)
+    }
+}
+
 private struct K2Splash: View {
     let style: K2Style
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @AppStorage(KR1Motion.key) private var motion = "lebendig"
     @State private var ringProgress: CGFloat = 0
     @State private var emblemVisible = false
+    @State private var revealedLetters = 0
     @State private var captionVisible = false
+    @State private var lightSweep = false
+    private let letters = Array("KOMPASS")
 
+    private var dramatic: Bool { motion == "wow" && !reduceMotion && !ProcessInfo.processInfo.isLowPowerModeEnabled }
+    private var canAnimate: Bool { !reduceMotion && !ProcessInfo.processInfo.isLowPowerModeEnabled }
     var body: some View {
         ZStack {
             K2Background(style: style)
-            VStack(spacing: 17) {
+            if dramatic {
+                Circle()
+                    .fill(style.accent.opacity(0.12))
+                    .frame(width: 325, height: 325)
+                    .blur(radius: 55)
+                    .scaleEffect(lightSweep ? 1.65 : 0.6)
+                    .opacity(lightSweep ? 0.25 : 0.9)
+                    .allowsHitTesting(false)
+            }
+            VStack(spacing: 19) {
                 ZStack {
                     Circle()
-                        .stroke(style.accent.opacity(0.12), lineWidth: 4)
-                        .frame(width: 126, height: 126)
+                        .stroke(style.accent.opacity(0.14), lineWidth: 3)
+                        .frame(width: 142, height: 142)
                     Circle()
                         .trim(from: 0.01, to: max(0.015, ringProgress))
                         .stroke(style.accent.gradient,
-                                style: StrokeStyle(lineWidth: 4.5, lineCap: .round))
-                        .frame(width: 126, height: 126)
+                                style: StrokeStyle(lineWidth: 5, lineCap: .round))
+                        .frame(width: 142, height: 142)
                         .rotationEffect(.degrees(-90))
+                        .shadow(color: style.accent.opacity(dramatic ? 0.65 : 0.15), radius: dramatic ? 15 : 4)
+                    if dramatic {
+                        Circle()
+                            .trim(from: 0.04, to: 0.21)
+                            .stroke(Color.white.opacity(0.65), style: StrokeStyle(lineWidth: 1.5, lineCap: .round))
+                            .frame(width: 157, height: 157)
+                            .rotationEffect(.degrees(lightSweep ? 300 : -65))
+                    }
                     Image(systemName: "safari")
-                        .font(.system(size: 68, weight: .ultraLight))
+                        .font(.system(size: 72, weight: .ultraLight))
                         .foregroundStyle(style.accent)
-                        .scaleEffect(emblemVisible ? 1 : 0.72)
-                        .opacity(emblemVisible ? 1 : 0.22)
+                        .scaleEffect(emblemVisible ? 1 : 0.5)
+                        .rotationEffect(.degrees(dramatic && !emblemVisible ? -24 : 0))
+                        .opacity(emblemVisible ? 1 : 0.06)
                 }
-                Text("KOMPASS")
-                    .font(.system(size: 31, weight: .bold, design: .rounded))
-                    .tracking(2)
-                    .foregroundStyle(style.ink)
-                    .opacity(emblemVisible ? 1 : 0)
-                    .offset(y: emblemVisible ? 0 : 9)
+                .frame(height: 170)
+                HStack(spacing: 2) {
+                    ForEach(letters.indices, id: \.self) { index in
+                        Text(String(letters[index]))
+                            .font(.system(size: 34, weight: .heavy, design: .rounded))
+                            .foregroundStyle(style.ink)
+                            .opacity(revealedLetters > index ? 1 : 0)
+                            .offset(y: revealedLetters > index ? 0 : (dramatic ? 32 : 15))
+                            .scaleEffect(revealedLetters > index ? 1 : 0.65)
+                            .rotation3DEffect(.degrees(dramatic && revealedLetters <= index ? -55 : 0), axis: (x: 1, y: 0, z: 0))
+                            .shadow(color: style.accent.opacity(dramatic && revealedLetters > index ? 0.28 : 0), radius: 8)
+                    }
+                }
+                .minimumScaleFactor(0.75)
+                .lineLimit(1)
+                .accessibilityLabel("KOMPASS")
+                Capsule()
+                    .fill(style.accent.gradient)
+                    .frame(width: lightSweep ? 134 : 4, height: 2)
+                    .opacity(revealedLetters == letters.count ? 0.75 : 0)
                 Text("Dein Alltag. Dein Tempo.")
-                    .font(.subheadline)
+                    .font(.subheadline.weight(.medium))
                     .foregroundStyle(style.secondaryInk)
                     .opacity(captionVisible ? 1 : 0)
-                    .offset(y: captionVisible ? 0 : 8)
+                    .offset(y: captionVisible ? 0 : 13)
             }
+            .padding(.horizontal, 22)
         }
         .ignoresSafeArea()
         .accessibilityHidden(true)
         .task {
-            if reduceMotion {
+            guard canAnimate else {
                 ringProgress = 0.94
                 emblemVisible = true
+                revealedLetters = letters.count
                 captionVisible = true
+                lightSweep = true
                 return
             }
-            try? await Task.sleep(for: .milliseconds(95))
+            try? await Task.sleep(for: .milliseconds(90))
             guard !Task.isCancelled else { return }
-            withAnimation(.easeOut(duration: motion == "ruhig" ? 0.48 : 0.85)) {
-                ringProgress = motion == "ruhig" ? 0.70 : 0.94
+            withAnimation(.easeOut(duration: motion == "ruhig" ? 0.44 : 0.90)) {
+                ringProgress = 0.94
                 emblemVisible = true
+                lightSweep = true
             }
-            try? await Task.sleep(for: .milliseconds(320))
+            try? await Task.sleep(for: .milliseconds(motion == "ruhig" ? 210 : 440))
             guard !Task.isCancelled else { return }
-            withAnimation(.easeOut(duration: 0.43)) { captionVisible = true }
+            for index in letters.indices {
+                guard !Task.isCancelled else { return }
+                withAnimation(.spring(response: dramatic ? 0.43 : 0.30, dampingFraction: 0.77)) {
+                    revealedLetters = index + 1
+                }
+                try? await Task.sleep(for: .milliseconds(motion == "ruhig" ? 82 : (dramatic ? 148 : 110)))
+            }
+            guard !Task.isCancelled else { return }
+            withAnimation(.easeOut(duration: 0.35)) { captionVisible = true }
         }
     }
 }
@@ -552,6 +650,8 @@ private struct K2Splash: View {
 // Vier klar unterscheidbare, kurze Bestätigungen – kein Punktesystem, keine
 // manipulativen Streaks. Ruhig reduziert Partikel auf null (kein Ruckeln),
 // Lebendig/Wow bieten unterschiedliche Trajektorien und farbige Symbole.
+// Vier klar unterscheidbare Abschluss-Choreografien ohne Leistungspunktesystem.
+// Nur im opt-in-Wow-Modus mit Lichtwellen, Ringimpulsen und Partikelbahnen.
 private struct K2SuccessOverlay: View {
     let title: String
     let style: K2Style
@@ -560,11 +660,14 @@ private struct K2SuccessOverlay: View {
     @AppStorage(KR1Motion.key) private var motion = "lebendig"
     @AppStorage("kompass.visuals.calm.v1") private var calmWorlds = false
     @State private var burst = false
+    @State private var halo = false
+    @State private var arrived = false
 
     private var quiet: Bool {
         reduceMotion || calmWorlds || motion == "ruhig" || ProcessInfo.processInfo.isLowPowerModeEnabled
     }
-    private var count: Int { motion == "wow" ? 32 : 16 }
+    private var wow: Bool { motion == "wow" && !quiet }
+    private var count: Int { wow ? 52 : 16 }
     private var headline: String {
         switch variant % 4 {
         case 0: return "Geschafft!"
@@ -589,67 +692,106 @@ private struct K2SuccessOverlay: View {
         default: return "heart.circle.fill"
         }
     }
-    private func particleX(_ index: Int) -> CGFloat {
+    private func particlePoint(_ index: Int) -> CGPoint {
         let angle = Double(index) * 2.3999632297 + Double(variant) * 0.58
-        let range: Double = motion == "wow" ? 143 : 104
-        if variant % 4 == 2 { return CGFloat(sin(angle) * range * 0.80) }
-        return CGFloat(cos(angle) * range)
-    }
-    private func particleY(_ index: Int) -> CGFloat {
-        let angle = Double(index) * 2.3999632297 + Double(variant) * 0.58
-        let range: Double = motion == "wow" ? 126 : 94
-        if variant % 4 == 1 { return CGFloat(-65 - Double(index % 5) * 18) }
-        if variant % 4 == 3 { return CGFloat(sin(angle) * range * 0.70 - 20) }
-        return CGFloat(sin(angle) * range)
+        let range = wow ? 215.0 : 105.0
+        switch variant % 4 {
+        case 0: // Sternenexplosion nach außen
+            return CGPoint(x: CGFloat(cos(angle) * range), y: CGFloat(sin(angle) * range * 0.90))
+        case 1: // Goldregen nach oben
+            return CGPoint(x: CGFloat(cos(angle) * range * 0.75), y: CGFloat(-80 - Double(index % 7) * (wow ? 22 : 12)))
+        case 2: // Spiralbewegung
+            let spiral = range * (0.35 + Double(index % 11) / 16)
+            return CGPoint(x: CGFloat(cos(angle + 1) * spiral), y: CGFloat(sin(angle + 1) * spiral))
+        default: // Seitliche Lichtflügel
+            return CGPoint(x: CGFloat((index.isMultiple(of: 2) ? 1.0 : -1.0) * range * (0.4 + Double(index % 7) / 12)),
+                           y: CGFloat(sin(angle) * range * 0.6))
+        }
     }
     var body: some View {
-        VStack(spacing: 10) {
-            ZStack {
-                if !quiet {
-                    ForEach(0..<count, id: \.self) { index in
-                        Capsule(style: .continuous)
-                            .fill(index.isMultiple(of: 3) ? style.accent :
-                                  (index.isMultiple(of: 2) ? Color(red: 0.99, green: 0.75, blue: 0.48) : style.softAccent))
-                            .frame(width: index.isMultiple(of: 4) ? 7 : 5,
-                                   height: index.isMultiple(of: 3) ? 16 : 8)
-                            .rotationEffect(.degrees(burst ? Double(index * 53 % 360) : 0))
-                            .offset(x: burst ? particleX(index) : 0,
-                                    y: burst ? particleY(index) : 0)
-                            .opacity(burst ? 0 : 0.98)
+        ZStack {
+            if wow {
+                // Zwei nacheinander expandierende Halo-Ringe sowie vertikale Lichtachse.
+                Circle()
+                    .stroke(style.accent.opacity(halo ? 0 : 0.75), lineWidth: halo ? 0.7 : 5)
+                    .frame(width: 250, height: 250)
+                    .scaleEffect(halo ? 2.75 : 0.18)
+                Circle()
+                    .stroke(Color.white.opacity(halo ? 0 : 0.68), lineWidth: 2)
+                    .frame(width: 180, height: 180)
+                    .scaleEffect(halo ? 3.6 : 0.35)
+                Capsule()
+                    .fill(LinearGradient(colors: [.clear, style.accent.opacity(0.23), .clear], startPoint: .top, endPoint: .bottom))
+                    .frame(width: halo ? 4 : 70, height: halo ? 520 : 80)
+                    .opacity(halo ? 0 : 0.9)
+            }
+            VStack(spacing: 10) {
+                ZStack {
+                    if !quiet {
+                        ForEach(0..<count, id: \.self) { index in
+                            let point = particlePoint(index)
+                            Capsule(style: .continuous)
+                                .fill(index.isMultiple(of: 3) ? style.accent :
+                                      (index.isMultiple(of: 2) ? Color(red: 1, green: 0.89, blue: 0.68) : style.softAccent))
+                                .frame(width: index.isMultiple(of: 4) ? 7 : 4,
+                                       height: index.isMultiple(of: 3) ? 19 : 9)
+                                .rotationEffect(.degrees(burst ? Double(index * 53 % 360) : 0))
+                                .offset(x: burst ? point.x : 0,
+                                        y: burst ? point.y : 0)
+                                .scaleEffect(burst ? 0.38 : 1)
+                                .opacity(burst ? 0 : 0.95)
+                        }
                     }
+                    if wow {
+                        Circle()
+                            .stroke(style.accent.opacity(halo ? 0 : 0.85), lineWidth: 4)
+                            .frame(width: 68, height: 68)
+                            .scaleEffect(halo ? 2.45 : 0.5)
+                    }
+                    Image(systemName: symbol)
+                        .font(.system(size: quiet ? 43 : (wow ? 72 : 59), weight: .medium))
+                        .symbolRenderingMode(.palette)
+                        .foregroundStyle(style.accent, style.softAccent)
+                        .scaleEffect(quiet ? 1 : (arrived ? 1 : 0.25))
+                        .rotationEffect(.degrees(quiet ? 0 : (arrived ? 0 : -28)))
+                        .shadow(color: style.accent.opacity(wow ? 0.60 : 0.12), radius: wow ? 18 : 4)
                 }
-                Image(systemName: symbol)
-                    .font(.system(size: quiet ? 43 : 59, weight: .medium))
-                    .symbolRenderingMode(.palette)
-                    .foregroundStyle(style.accent, style.softAccent)
-                    .scaleEffect(quiet ? 1 : (burst ? 1 : 0.52))
-                    .rotationEffect(.degrees(quiet ? 0 : (burst ? 0 : -9)))
-            }
-            .frame(height: 84)
-            Text(headline)
-                .font(.system(size: 23, weight: .bold, design: .rounded))
-                .foregroundStyle(style.ink)
-                .multilineTextAlignment(.center)
-            Text(title).font(.subheadline.weight(.medium)).foregroundStyle(style.secondaryInk)
-                .multilineTextAlignment(.center).lineLimit(2)
-            if !quiet {
-                Text(subtitle).font(.caption).foregroundStyle(style.accent)
+                .frame(height: wow ? 101 : 84)
+                Text(headline)
+                    .font(.system(size: wow ? 26 : 23, weight: .bold, design: .rounded))
+                    .foregroundStyle(style.ink)
                     .multilineTextAlignment(.center)
-                    .padding(.top, 2)
+                Text(title)
+                    .font(.subheadline.weight(.medium))
+                    .foregroundStyle(style.secondaryInk)
+                    .multilineTextAlignment(.center).lineLimit(2)
+                if !quiet {
+                    Text(subtitle)
+                        .font(.caption.weight(wow ? .semibold : .regular))
+                        .foregroundStyle(style.accent)
+                        .multilineTextAlignment(.center)
+                        .padding(.top, 3)
+                }
             }
+            .padding(.horizontal, 23)
+            .padding(.vertical, quiet ? 17 : (wow ? 32 : 26))
+            .frame(maxWidth: 330)
+            .background(style.surface, in: RoundedRectangle(cornerRadius: 25, style: .continuous))
+            .overlay(RoundedRectangle(cornerRadius: 25, style: .continuous)
+                .strokeBorder(style.accent.opacity(quiet ? 0.12 : (wow ? 0.62 : 0.25)), lineWidth: wow ? 1.5 : 0.8))
+            .shadow(color: style.accent.opacity(quiet ? 0.04 : (wow ? 0.38 : 0.23)), radius: quiet ? 3 : (wow ? 34 : 22), y: 9)
+            .scaleEffect(quiet ? 1 : (arrived ? 1 : (wow ? 0.72 : 0.90)))
         }
-        .padding(.horizontal, 23)
-        .padding(.vertical, quiet ? 17 : 26)
-        .frame(maxWidth: 312)
-        .background(style.surface, in: RoundedRectangle(cornerRadius: 25, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: 25, style: .continuous)
-            .strokeBorder(style.accent.opacity(quiet ? 0.12 : 0.25), lineWidth: 0.8))
-        .shadow(color: style.accent.opacity(quiet ? 0.04 : 0.23), radius: quiet ? 3 : 22, y: 9)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .allowsHitTesting(false)
         .onAppear {
-            guard !quiet else { burst = true; return }
-            withAnimation(.spring(response: motion == "wow" ? 0.54 : 0.43, dampingFraction: 0.77)) {
+            guard !quiet else { burst = true; arrived = true; halo = true; return }
+            withAnimation(.spring(response: wow ? 0.65 : 0.43, dampingFraction: wow ? 0.64 : 0.77)) {
                 burst = true
+                arrived = true
+            }
+            if wow {
+                withAnimation(.easeOut(duration: 1.25)) { halo = true }
             }
         }
         .accessibilityElement(children: .combine)
@@ -1019,7 +1161,7 @@ private struct K2TimerRow: View {
                     .monospacedDigit().contentTransition(.numericText())
                     .foregroundStyle(style.ink)
             }
-            ProgressView(value: progress).tint(style.accent)
+            KR1ShimmerBar(progress: progress, tint: style.accent, height: 7, isActive: seconds > 0)
         }
         .padding(11)
         .background(style.secondarySurface, in: RoundedRectangle(cornerRadius: 14))

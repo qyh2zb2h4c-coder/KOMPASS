@@ -107,8 +107,7 @@ struct KLiveTimerCard: View {
                     .monospacedDigit()
                     .contentTransition(.numericText())
                     .accessibilityLabel("Verbleibende Zeit")
-                ProgressView(value: elapsed)
-                    .tint(.orange)
+                KR1ShimmerBar(progress: elapsed, tint: .orange, height: 8, isActive: seconds > 0)
                 HStack {
                     Text("Fertig um " + record.endsAt.formatted(date: .omitted, time: .shortened))
                         .font(.caption).foregroundStyle(.secondary)

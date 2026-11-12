@@ -34,6 +34,54 @@ enum KR1Motion {
     }
 }
 
+// Glanzlauf nur über der tatsächlich gefüllten Balkenfläche.
+// Aktiv = periodisch (Timer läuft), statisch = einmaliges Auftauchen;
+// der echte Fortschritt wird ausschließlich vom aufrufenden View geliefert.
+struct KR1ShimmerBar: View {
+    let progress: Double
+    let tint: Color
+    var height: CGFloat = 7
+    var isActive = false
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @AppStorage(KR1Motion.key) private var motion = "lebendig"
+    @State private var sweep = false
+
+    private var enabled: Bool {
+        !reduceMotion && motion != "ruhig" && !ProcessInfo.processInfo.isLowPowerModeEnabled
+    }
+    var body: some View {
+        GeometryReader { geometry in
+            let filled = geometry.size.width * CGFloat(max(0, min(1, progress)))
+            let streak = max(24, filled * 0.32)
+            ZStack(alignment: .leading) {
+                Capsule().fill(tint.opacity(0.15))
+                Capsule()
+                    .fill(LinearGradient(colors: [tint.opacity(0.80), tint], startPoint: .leading, endPoint: .trailing))
+                    .frame(width: filled)
+                    .overlay(alignment: .leading) {
+                        if enabled && filled > 10 {
+                            LinearGradient(colors: [.clear, Color.white.opacity(motion == "wow" ? 0.9 : 0.55), .clear],
+                                           startPoint: .leading, endPoint: .trailing)
+                                .frame(width: streak)
+                                .offset(x: sweep ? filled : -streak)
+                                .animation(isActive
+                                    ? .linear(duration: motion == "wow" ? 1.0 : 1.35)
+                                        .repeatForever(autoreverses: false).delay(1.6)
+                                    : .easeOut(duration: 1.15), value: sweep)
+                        }
+                    }
+                    .clipShape(Capsule())
+            }
+        }
+        .frame(height: height)
+        .onAppear { sweep = enabled }
+        .onChange(of: enabled) { _, newValue in sweep = newValue }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("Fortschritt")
+        .accessibilityValue("\(Int(max(0, min(1, progress)) * 100)) Prozent")
+    }
+}
+
 struct KR1FluidField: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.scenePhase) private var phase
