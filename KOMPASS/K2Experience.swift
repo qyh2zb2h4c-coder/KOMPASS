@@ -175,7 +175,7 @@ struct K2ExperienceRoot: View {
                     Group {
                         switch tab {
                         case .now: K2HomeScreen(focus: $portalFocus, focusNamespace: focusNamespace, style: style)
-                        case .tasks: K2TaskScreen(style: style, focus: $portalFocus)
+                        case .tasks: K2TaskScreen(focus: $portalFocus, style: style)
                         case .calendar: K2CalendarScreen(style: style)
                         case .areas: K2AreasScreen(style: style)
                         }
