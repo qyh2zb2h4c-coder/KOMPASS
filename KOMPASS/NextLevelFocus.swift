@@ -24,6 +24,10 @@ struct KImmersiveFocusView: View {
     @State private var waitStarting = false
     @State private var notificationNotice = ""
     let taskID: UUID
+    // Optionaler Rückweg für den KLAR×NAH-Morph. Alle bestehenden
+    // FullScreenCover-Aufrufstellen nutzen weiterhin das gewohnte dismiss().
+    var onClose: (() -> Void)? = nil
+    private func closeFocus() { if let onClose { onClose() } else { dismiss() } }
 
     private var world: KWorld { KWorld(state.settings.theme) }
     private var task: TaskItem? { state.tasks.first { $0.id == taskID } }
@@ -217,7 +221,7 @@ struct KImmersiveFocusView: View {
             Button("Ja, abgeschlossen") {
                 if task?.isAvailable == true {
                     state.completeTask(id: taskID)
-                    dismiss()
+                    closeFocus()
                 }
             }
             Button("Noch nicht", role: .cancel) { }
@@ -235,7 +239,7 @@ struct KImmersiveFocusView: View {
                     .font(.caption).foregroundStyle(world.muted)
             }
             Spacer()
-            Button { dismiss() } label: {
+            Button { closeFocus() } label: {
                 Image(systemName: "xmark")
                     .font(.system(size: 15, weight: .bold))
                     .foregroundStyle(world.ink)

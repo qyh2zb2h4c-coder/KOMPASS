@@ -274,6 +274,7 @@ struct QuickThoughtSheet: View {
                         Label(speech.isRecording ? "Aufnahme beenden" : (speech.isFinishing ? "Erkennung abschließen …" : "Gedanken einsprechen"), systemImage: speech.isRecording ? "stop.circle.fill" : "mic.fill")
                     }
                     .disabled(speech.isFinishing)
+                    if speech.isRecording { KKlarNahVoiceWave() }
                     if speech.isFinishing {
                         Text("Der letzte Audioteil wird noch verarbeitet.")
                             .font(.caption).foregroundStyle(.secondary)

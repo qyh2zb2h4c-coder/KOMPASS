@@ -1,7 +1,7 @@
 import SwiftUI
 import UIKit
 
-// KLAR × NAH – erster realer UI-Nachweis für die bestehende KOMPASS-App.
+// KLAR × NAH – weiterentwickeltes D1-Design mit Karten-Morphing und Schnellaktionen.
 // Kein neues Aufgaben-, Kalender-, Medikamenten- oder Backup-Datenmodell.
 // Neue lokale Darstellungseinstellungen liegen bewusst in eigenen UserDefaults-Keys.
 private enum K2Prefs {
@@ -156,9 +156,11 @@ struct K2ExperienceRoot: View {
     @State private var tab: K2Tab = .now
     @State private var quickOpen = false
     @State private var activeSheet: K2QuickSheet?
-    @State private var pendingQuick: K2QuickSheet?
     @State private var reward: KRewardMoment?
     @State private var splashShown = true
+    @State private var portalFocus: KFocusRequest?
+    @Namespace private var focusNamespace
+    @Namespace private var quickNamespace
     private var scheme: ColorScheme? {
         switch appearance { case "light": return .light; case "dark": return .dark; default: return nil }
     }
@@ -172,8 +174,8 @@ struct K2ExperienceRoot: View {
                 NavigationStack {
                     Group {
                         switch tab {
-                        case .now: K2HomeScreen(style: style)
-                        case .tasks: K2TaskScreen(style: style)
+                        case .now: K2HomeScreen(style: style, focus: $portalFocus, focusNamespace: focusNamespace)
+                        case .tasks: K2TaskScreen(style: style, focus: $portalFocus)
                         case .calendar: K2CalendarScreen(style: style)
                         case .areas: K2AreasScreen(style: style)
                         }
@@ -183,7 +185,19 @@ struct K2ExperienceRoot: View {
                     .background(K2Background(style: style))
                 }
                 .id(tab)
-                dock
+                if portalFocus == nil { dock }
+            }
+            .accessibilityHidden(portalFocus != nil || quickOpen)
+            if let request = portalFocus {
+                K2FocusPortal(request: request, style: style, namespace: focusNamespace) {
+                    withAnimation(animation) { portalFocus = nil }
+                }
+                .zIndex(5)
+            }
+            if quickOpen {
+                quickOverlay
+                    .transition(reduceMotion || motion == "ruhig" ? .opacity : .opacity.combined(with: .scale(scale: 0.92, anchor: .bottom)))
+                    .zIndex(7)
             }
             if let reward, rewardsEnabled {
                 // Nur ein kurzer Erledigt-Moment – kein eigenes Leistungs-Scoring.
@@ -195,12 +209,6 @@ struct K2ExperienceRoot: View {
         }
         .preferredColorScheme(scheme)
         .tint(style.accent)
-        .sheet(isPresented: $quickOpen, onDismiss: {
-            if let next = pendingQuick {
-                pendingQuick = nil
-                activeSheet = next
-            }
-        }) { quickSheet }
         .sheet(item: $activeSheet) { sheet in
             switch sheet {
             case .thought: QuickThoughtSheet()
@@ -237,13 +245,14 @@ struct K2ExperienceRoot: View {
             dockTab(.tasks)
             Button {
                 UIImpactFeedbackGenerator(style: .light).impactOccurred()
-                quickOpen = true
+                withAnimation(animation) { quickOpen = true }
             } label: {
                 Image(systemName: "plus")
                     .font(.system(size: 25, weight: .medium))
                     .frame(width: 53, height: 53)
                     .foregroundStyle(style.dark ? Color.black : Color.white)
                     .background(style.accent.gradient, in: Circle())
+                    .matchedGeometryEffect(id: "klarNah.quick.plus", in: quickNamespace, isSource: !quickOpen)
                     .shadow(color: style.accent.opacity(0.24), radius: 8, y: 3)
             }
             .buttonStyle(KR1PressStyle())
@@ -280,47 +289,123 @@ struct K2ExperienceRoot: View {
         .accessibilityAddTraits(tab == item ? .isSelected : [])
     }
 
-    private var quickSheet: some View {
-        NavigationStack {
-            ScrollView {
-                VStack(alignment: .leading, spacing: 12) {
-                Text("Was möchtest du festhalten?")
-                    .font(.system(size: 23, weight: .bold, design: .rounded)).foregroundStyle(style.ink)
-                    .padding(.bottom, 4)
-                quickRow(.thought, label: "Gedanken einfangen", icon: "brain.head.profile")
+    // Das zentrale Plus öffnet eine Ebene in derselben Ansicht; kein doppelter
+    // Sheet-Wechsel. Die Ziel-Formulare bleiben unverändert.
+    private var quickOverlay: some View {
+        ZStack(alignment: .bottom) {
+            Color.black.opacity(style.dark ? 0.60 : 0.30)
+                .ignoresSafeArea()
+                .onTapGesture { withAnimation(animation) { quickOpen = false } }
+            VStack(alignment: .leading, spacing: 12) {
+                HStack(spacing: 13) {
+                    Image(systemName: "plus")
+                        .font(.system(size: 21, weight: .semibold))
+                        .foregroundStyle(style.dark ? Color.black : Color.white)
+                        .frame(width: 49, height: 49)
+                        .background(style.accent.gradient, in: Circle())
+                        .matchedGeometryEffect(id: "klarNah.quick.plus", in: quickNamespace, isSource: true)
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text("Schnell festhalten")
+                            .font(.system(.title3, design: .rounded, weight: .bold))
+                            .foregroundStyle(style.ink)
+                        Text("Eine Sache reicht für den Anfang.")
+                            .font(.caption).foregroundStyle(style.secondaryInk)
+                    }
+                    Spacer(minLength: 4)
+                    Button {
+                        withAnimation(animation) { quickOpen = false }
+                    } label: {
+                        Image(systemName: "xmark")
+                            .font(.subheadline.weight(.semibold))
+                            .foregroundStyle(style.secondaryInk)
+                            .frame(width: 40, height: 40)
+                            .background(style.secondarySurface, in: Circle())
+                    }
+                    .accessibilityLabel("Schnellaktionen schließen")
+                }
+                quickRow(.thought, label: "Gedanke einfangen", icon: "brain.head.profile")
                 quickRow(.task, label: "Aufgabe anlegen", icon: "checkmark.circle")
                 quickRow(.appointment, label: "Termin eintragen", icon: "calendar.badge.plus")
                 quickRow(.journal, label: "Journal schreiben", icon: "heart.text.square")
                 quickRow(.timer, label: "Haushaltstimer starten", icon: "timer")
-                }
-                .padding(20)
             }
-            .background(K2Background(style: style))
-            .navigationTitle("Schnellerfassen")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar { ToolbarItem(placement: .topBarTrailing) { Button("Schließen") { quickOpen = false } } }
+            .padding(18)
+            .frame(maxWidth: 560)
+            .background(style.surface, in: RoundedRectangle(cornerRadius: 27, style: .continuous))
+            .overlay(RoundedRectangle(cornerRadius: 27, style: .continuous)
+                .strokeBorder(style.border, lineWidth: 0.8))
+            .shadow(color: .black.opacity(0.20), radius: 25, y: 10)
+            .padding(.horizontal, 13)
+            .padding(.bottom, 12)
         }
-        .presentationDetents([.medium, .large])
     }
+
     private func quickRow(_ target: K2QuickSheet, label: String, icon: String) -> some View {
         Button {
-            // Zweite Sheet erst öffnen, nachdem das Schnellmenü geschlossen ist.
-            pendingQuick = target
-            quickOpen = false
+            withAnimation(animation) { quickOpen = false }
+            activeSheet = target
         } label: {
-            Label(label, systemImage: icon)
-                .font(.subheadline.weight(.semibold))
-                .foregroundStyle(style.ink)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(14)
-                .background(style.surface, in: RoundedRectangle(cornerRadius: 14))
+            HStack(spacing: 14) {
+                Image(systemName: icon).font(.system(size: 19))
+                    .foregroundStyle(style.accent)
+                    .frame(width: 34, height: 34)
+                    .background(style.softAccent, in: RoundedRectangle(cornerRadius: 11))
+                Text(label).font(.subheadline.weight(.semibold)).foregroundStyle(style.ink)
+                Spacer(minLength: 0)
+                Image(systemName: "arrow.up.right").font(.caption.weight(.semibold))
+                    .foregroundStyle(style.secondaryInk)
+            }
+            .padding(11)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(style.secondarySurface.opacity(style.dark ? 0.65 : 0.50), in: RoundedRectangle(cornerRadius: 15))
         }
-        .buttonStyle(.plain)
+        .buttonStyle(KR1PressStyle())
+        .accessibilityHint("Öffnet das vorhandene Formular")
+    }
+
+}
+
+// Gemeinsame Ebene für den Karten-zu-Fokus-Übergang. Kein zusätzliches
+// Datenmodell, kein Reset des Fokus-Timers und keine neue Timerregistrierung.
+private struct K2FocusPortal: View {
+    let request: KFocusRequest
+    let style: K2Style
+    let namespace: Namespace.ID
+    let close: () -> Void
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @AppStorage(KR1Motion.key) private var motion = "lebendig"
+    @State private var reveal = false
+
+    var body: some View {
+        ZStack {
+            RoundedRectangle(cornerRadius: reveal ? 0 : 23, style: .continuous)
+                .fill(style.background)
+                .matchedGeometryEffect(id: "klarNah.focus.hero", in: namespace, isSource: true)
+                .ignoresSafeArea()
+            KImmersiveFocusView(taskID: request.id, onClose: close)
+                .opacity(reveal ? 1 : 0)
+                .allowsHitTesting(reveal)
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .task {
+            if reduceMotion || motion == "ruhig" {
+                reveal = true
+            } else {
+                try? await Task.sleep(for: .milliseconds(220))
+                guard !Task.isCancelled else { return }
+                withAnimation(.easeOut(duration: motion == "wow" ? 0.32 : 0.22)) {
+                    reveal = true
+                }
+            }
+        }
     }
 }
 
 private struct K2Splash: View {
     let style: K2Style
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @AppStorage(KR1Motion.key) private var motion = "lebendig"
+    @State private var appeared = false
     var body: some View {
         ZStack {
             K2Background(style: style)
@@ -334,9 +419,16 @@ private struct K2Splash: View {
                 Text("Dein Alltag. Dein Tempo.")
                     .font(.subheadline).foregroundStyle(style.secondaryInk)
             }
+            .opacity(appeared ? 1 : 0.30)
+            .scaleEffect(appeared ? 1 : 0.92)
         }
         .ignoresSafeArea()
         .accessibilityHidden(true)
+        .onAppear {
+            if KR1Motion.shouldAnimate(reduceMotion: reduceMotion, mode: motion) {
+                withAnimation(.spring(response: 0.57, dampingFraction: 0.79)) { appeared = true }
+            } else { appeared = true }
+        }
     }
 }
 
@@ -348,11 +440,26 @@ private struct K2SuccessOverlay: View {
     @State private var done = false
     var body: some View {
         VStack(spacing: 10) {
-            Image(systemName: "checkmark.seal.fill")
+            ZStack {
+                if KR1Motion.shouldAnimate(reduceMotion: reduceMotion, mode: motion) {
+                    ForEach(0..<(motion == "wow" ? 10 : 5), id: \.self) { index in
+                        let angle = Double(index) * (2 * Double.pi / Double(motion == "wow" ? 10 : 5))
+                        Circle()
+                            .fill(index.isMultiple(of: 2) ? style.accent : Color(red: 0.99, green: 0.75, blue: 0.48))
+                            .frame(width: index.isMultiple(of: 2) ? 7 : 5, height: index.isMultiple(of: 2) ? 7 : 5)
+                            .offset(x: done ? CGFloat(cos(angle)) * 95 : 0,
+                                    y: done ? CGFloat(sin(angle)) * 87 : 0)
+                            .opacity(done ? 0 : 0.85)
+                            .animation(.easeOut(duration: motion == "wow" ? 1.0 : 0.75), value: done)
+                    }
+                }
+                Image(systemName: "checkmark.seal.fill")
                 .font(.system(size: 54))
                 .symbolRenderingMode(.palette)
                 .foregroundStyle(style.accent, style.softAccent)
                 .scaleEffect(done ? 1 : 0.72)
+            }
+            .frame(height: 72)
             Text("Geschafft!").font(.title2.bold()).foregroundStyle(style.ink)
             Text(title).font(.subheadline).foregroundStyle(style.secondaryInk)
                 .multilineTextAlignment(.center).lineLimit(2)
@@ -362,7 +469,7 @@ private struct K2SuccessOverlay: View {
         .shadow(color: style.accent.opacity(0.22), radius: 18)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .onAppear {
-            withAnimation(reduceMotion || motion == "ruhig" ? nil : .spring(response: 0.32, dampingFraction: 0.62)) { done = true }
+            withAnimation(KR1Motion.spring(reduceMotion: reduceMotion, mode: motion)) { done = true }
         }
     }
 }
@@ -451,7 +558,8 @@ private struct K2HomeScreen: View {
     @AppStorage(K2Prefs.favorites) private var favoritesString = "thoughts,household,wellbeing"
     @AppStorage("kompass.today.manualFocus.v1") private var manualFocus = false
     @AppStorage("kompass.today.focusIDs.v1") private var focusIDs = ""
-    @State private var focus: KFocusRequest?
+    @Binding var focus: KFocusRequest?
+    let focusNamespace: Namespace.ID
     @State private var editFavorites = false
     @State private var confirmMedication = false
     @State private var showActiveTimers = false
@@ -497,12 +605,20 @@ private struct K2HomeScreen: View {
         }
     }
 
+    private var greetingSymbol: String {
+        switch Calendar.current.component(.hour, from: Date()) {
+        case ..<11: return "☀️"
+        case ..<17: return "🌤️"
+        default: return "🌙"
+        }
+    }
+
     var body: some View {
         ScrollView(showsIndicators: false) {
             VStack(alignment: .leading, spacing: 19) {
                 HStack(alignment: .center) {
                     VStack(alignment: .leading, spacing: 4) {
-                        Text("\(greeting) ☀️")
+                        Text("\(greeting) \(greetingSymbol)")
                             .font(.subheadline).foregroundStyle(style.secondaryInk)
                         Text("Mein Jetzt")
                             .font(.system(size: 38, weight: .bold, design: .rounded))
@@ -541,7 +657,9 @@ private struct K2HomeScreen: View {
                             }
                             K2ActionButton(title: "Jetzt starten", icon: "play.fill", style: style) {
                                 UIImpactFeedbackGenerator(style: .light).impactOccurred()
-                                focus = KFocusRequest(id: task.id)
+                                withAnimation(KR1Motion.spring(reduceMotion: reduceMotion, mode: motion)) {
+                                    focus = KFocusRequest(id: task.id)
+                                }
                             }
                         } else {
                             Text("Heute ist Platz für dich.")
@@ -551,6 +669,7 @@ private struct K2HomeScreen: View {
                         }
                     }
                 }
+                .matchedGeometryEffect(id: "klarNah.focus.hero", in: focusNamespace, isSource: focus == nil)
 
                 // Der alte B5-Speicher bleibt die einzige Quelle für Gerätetimer
                 // und Einwirkzeiten. TimelineView aktualisiert die Restzeit auch
@@ -583,7 +702,6 @@ private struct K2HomeScreen: View {
             }
             .padding(.horizontal, 19).padding(.top, 17).padding(.bottom, 28)
         }
-        .fullScreenCover(item: $focus) { request in KImmersiveFocusView(taskID: request.id) }
         .sheet(isPresented: $editFavorites) { K2FavoritesEditor(style: style) }
         .sheet(isPresented: $showActiveTimers) { K2TimerOverview(style: style) }
         // Ein Start/Stop aus Timeransicht, Fokus oder NFC kann die Karte sofort
@@ -860,7 +978,7 @@ private struct K2TaskScreen: View {
     @State private var filter: K2TaskFilter = .open
     @State private var addTask = false
     @State private var editTaskID: UUID?
-    @State private var focus: KFocusRequest?
+    @Binding var focus: KFocusRequest?
     @State private var showCoachPicker = false
     let style: K2Style
     private var filtered: [TaskItem] {
@@ -983,7 +1101,6 @@ private struct K2TaskScreen: View {
         .sheet(isPresented: Binding(get: { editTaskID != nil }, set: { if !$0 { editTaskID = nil } })) {
             if let id = editTaskID { EditTaskSheet(taskID: id) }
         }
-        .fullScreenCover(item: $focus) { request in KImmersiveFocusView(taskID: request.id) }
     }
 }
 
@@ -1163,6 +1280,7 @@ private struct K2ThoughtsScreen: View {
 private struct K2SettingsScreen: View {
     @AppStorage(K2Prefs.appearance) private var appearance = "automatic"
     @AppStorage(KR1Motion.key) private var motion = "lebendig"
+    @State private var iconError: String?
     let style: K2Style
     var body: some View {
         ScrollView {
@@ -1194,6 +1312,39 @@ private struct K2SettingsScreen: View {
                             .font(.caption).foregroundStyle(style.secondaryInk)
                     }
                 }
+                K2Card(style: style) {
+                    VStack(alignment: .leading, spacing: 13) {
+                        Label("KOMPASS-Identität", systemImage: "app.badge")
+                            .font(.headline).foregroundStyle(style.ink)
+                        HStack(spacing: 14) {
+                            Image("KlarNahBrand")
+                                .resizable().interpolation(.high)
+                                .frame(width: 72, height: 72)
+                                .clipShape(RoundedRectangle(cornerRadius: 17, style: .continuous))
+                                .accessibilityHidden(true)
+                            VStack(alignment: .leading, spacing: 4) {
+                                Text("KLAR × NAH")
+                                    .font(.subheadline.weight(.bold)).foregroundStyle(style.ink)
+                                Text("Ein eigener Weg statt eines klassischen Kompass-Symbols.")
+                                    .font(.caption).foregroundStyle(style.secondaryInk)
+                            }
+                        }
+                        Button {
+                            guard UIApplication.shared.supportsAlternateIcons else {
+                                iconError = "Diese Installation unterstützt alternative App-Icons nicht. Dein bisheriges Icon bleibt unverändert."
+                                return
+                            }
+                            UIApplication.shared.setAlternateIconName("AppIconKlarNah") { error in
+                                if let error { DispatchQueue.main.async { iconError = error.localizedDescription } }
+                            }
+                        } label: {
+                            Label("Neues Icon freiwillig auswählen", systemImage: "app.fill")
+                                .font(.subheadline.weight(.semibold)).foregroundStyle(style.accent)
+                        }
+                        Text("Das aktuelle Icon wird nicht automatisch ersetzt. Der Wechsel kann eine iOS-Systemmeldung zeigen.")
+                            .font(.caption).foregroundStyle(style.secondaryInk)
+                    }
+                }
                 NavigationLink { PreferencesView() } label: {
                     K2Card(style: style) {
                         Label("Weitere Einstellungen", systemImage: "gearshape")
@@ -1208,6 +1359,10 @@ private struct K2SettingsScreen: View {
                 }.buttonStyle(.plain)
             }.padding(.horizontal, 19).padding(.top, 8).padding(.bottom, 30)
         }
+        .alert("App-Icon konnte nicht geändert werden", isPresented: Binding(
+            get: { iconError != nil }, set: { if !$0 { iconError = nil } }
+        )) { Button("OK", role: .cancel) { iconError = nil } }
+          message: { Text(iconError ?? "Unbekannter Fehler") }
     }
 }
 

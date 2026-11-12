@@ -228,3 +228,35 @@ private struct KR1Arrival: ViewModifier {
 extension View {
     func r1Arrival(_ delay: Double = 0) -> some View { modifier(KR1Arrival(delay: delay)) }
 }
+
+// Dezente Aufnahmeaktivität für die bereits vorhandene lokale Spracherkennung.
+// Keine Audioanalyse oder zusätzliche Mikrofonverarbeitung.
+struct KKlarNahVoiceWave: View {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @AppStorage(KR1Motion.key) private var motion = "lebendig"
+    @State private var active = false
+    private let bars: [CGFloat] = [0.45, 0.78, 0.54, 1.0, 0.61, 0.85, 0.42]
+    var body: some View {
+        HStack(alignment: .center, spacing: 4) {
+            Image(systemName: "waveform")
+                .foregroundStyle(KR1Palette.violet)
+                .accessibilityHidden(true)
+            ForEach(bars.indices, id: \.self) { i in
+                Capsule()
+                    .fill(KR1Palette.violet.opacity(i.isMultiple(of: 2) ? 0.92 : 0.58))
+                    .frame(width: 4, height: 10 + bars[i] * (active ? 18 : 9))
+                    .animation(.easeInOut(duration: 0.35 + Double(i % 3) * 0.15)
+                        .repeatForever(autoreverses: true).delay(Double(i) * 0.045), value: active)
+            }
+            Text("Aufnahme läuft")
+                .font(.caption.weight(.semibold))
+                .foregroundStyle(.secondary)
+                .padding(.leading, 6)
+        }
+        .frame(height: 35, alignment: .center)
+        .onAppear { active = KR1Motion.shouldAnimate(reduceMotion: reduceMotion, mode: motion) }
+        .onChange(of: reduceMotion) { _, _ in active = KR1Motion.shouldAnimate(reduceMotion: reduceMotion, mode: motion) }
+        .accessibilityElement(children: .combine)
+        .accessibilityLabel("Spracheingabe läuft")
+    }
+}
