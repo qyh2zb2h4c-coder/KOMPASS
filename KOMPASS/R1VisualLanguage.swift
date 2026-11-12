@@ -25,9 +25,12 @@ enum KR1Motion {
         !reduceMotion && mode != "ruhig" && !ProcessInfo.processInfo.isLowPowerModeEnabled
     }
     static func spring(reduceMotion: Bool, mode: String) -> Animation? {
-        shouldAnimate(reduceMotion: reduceMotion, mode: mode)
-          ? .spring(response: mode == "wow" ? 0.48 : 0.38, dampingFraction: mode == "wow" ? 0.73 : 0.85)
-          : nil
+        // "Ruhig" bedeutet leicht und flüssig, nicht abruptes Umschalten.
+        // Aufwändige Dauereffekte bleiben durch shouldAnimate() weiterhin aus.
+        guard !reduceMotion && !ProcessInfo.processInfo.isLowPowerModeEnabled else { return nil }
+        if mode == "ruhig" { return .easeInOut(duration: 0.19) }
+        return .spring(response: mode == "wow" ? 0.48 : 0.38,
+                       dampingFraction: mode == "wow" ? 0.73 : 0.85)
     }
 }
 

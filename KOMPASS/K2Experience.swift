@@ -1,12 +1,22 @@
 import SwiftUI
 import UIKit
 
-// KLAR × NAH – weiterentwickeltes D1-Design mit Karten-Morphing und Schnellaktionen.
+// KLAR × NAH – R1–R3-Korrektur: sichtbarer Fokus-Kartenübergang und variable Erfolgsmomente.
 // Kein neues Aufgaben-, Kalender-, Medikamenten- oder Backup-Datenmodell.
 // Neue lokale Darstellungseinstellungen liegen bewusst in eigenen UserDefaults-Keys.
 private enum K2Prefs {
     static let appearance = "kompass.k2.appearance.v1"  // automatic | light | dark
     static let favorites = "kompass.k2.favorites.v1"
+}
+
+// Der Ursprung des Fokus-Morphs wird im globalen Koordinatensystem ermittelt.
+// Damit wird die Animation nicht von der Navigationsstack-Hierarchie abhängig.
+private struct K2FocusHeroFrameKey: PreferenceKey {
+    static var defaultValue: CGRect = .zero
+    static func reduce(value: inout CGRect, nextValue: () -> CGRect) {
+        let next = nextValue()
+        if !next.isEmpty { value = next }
+    }
 }
 
 private struct K2Style {
@@ -159,6 +169,8 @@ struct K2ExperienceRoot: View {
     @State private var reward: KRewardMoment?
     @State private var splashShown = true
     @State private var portalFocus: KFocusRequest?
+    @State private var focusHeroFrame: CGRect = .zero
+    @State private var rewardVariant = 0
     @Namespace private var focusNamespace
     @Namespace private var quickNamespace
     private var scheme: ColorScheme? {
@@ -185,12 +197,17 @@ struct K2ExperienceRoot: View {
                     .background(K2Background(style: style))
                 }
                 .id(tab)
-                if portalFocus == nil { dock }
+                // Die Tab-Leiste behält beim Morph ihren Platz. Dadurch springt die
+                // Karte während der Animation nicht durch eine Layoutverschiebung.
+                dock
+                    .opacity(portalFocus == nil ? 1 : 0)
+                    .allowsHitTesting(portalFocus == nil)
             }
             .accessibilityHidden(portalFocus != nil || quickOpen)
             if let request = portalFocus {
-                K2FocusPortal(request: request, style: style, namespace: focusNamespace) {
-                    withAnimation(animation) { portalFocus = nil }
+                K2FocusPortal(request: request, style: style,
+                              heroFrame: tab == .now ? focusHeroFrame : .zero) {
+                    portalFocus = nil
                 }
                 .zIndex(5)
             }
@@ -201,7 +218,7 @@ struct K2ExperienceRoot: View {
             }
             if let reward, rewardsEnabled {
                 // Nur ein kurzer Erledigt-Moment – kein eigenes Leistungs-Scoring.
-                K2SuccessOverlay(title: reward.taskTitle, style: style)
+                K2SuccessOverlay(title: reward.taskTitle, style: style, variant: rewardVariant)
                     .id(reward.id).transition(.opacity).zIndex(4)
                     .allowsHitTesting(false)
             }
@@ -209,6 +226,9 @@ struct K2ExperienceRoot: View {
         }
         .preferredColorScheme(scheme)
         .tint(style.accent)
+        .onPreferenceChange(K2FocusHeroFrameKey.self) { frame in
+            if !frame.isEmpty { focusHeroFrame = frame }
+        }
         .sheet(item: $activeSheet) { sheet in
             switch sheet {
             case .thought: QuickThoughtSheet()
@@ -222,20 +242,27 @@ struct K2ExperienceRoot: View {
             guard rewardsEnabled else { return }
             let title = message.userInfo?["taskTitle"] as? String ?? "Deine Aufgabe"
             if rewardHaptics { UINotificationFeedbackGenerator().notificationOccurred(.success) }
-            withAnimation(animation) { reward = KRewardMoment(taskTitle: title) }
+            rewardVariant = (rewardVariant + 1) % 4
+            withAnimation(reduceMotion ? nil : .easeOut(duration: motion == "ruhig" ? 0.16 : 0.25)) {
+                reward = KRewardMoment(taskTitle: title)
+            }
         }
         .task(id: reward?.id) {
             guard reward != nil else { return }
-            try? await Task.sleep(nanoseconds: 1_600_000_000)
-            if !Task.isCancelled { withAnimation(.easeOut(duration: 0.2)) { reward = nil } }
+            try? await Task.sleep(for: .milliseconds(reduceMotion ? 1200 : (motion == "wow" ? 2300 : 1900)))
+            if !Task.isCancelled {
+                withAnimation(reduceMotion ? nil : .easeOut(duration: 0.20)) { reward = nil }
+            }
         }
         .task {
             await KOMPASSReminders.syncAllAppointments(CalendarStore.shared.entries)
             await KOMPASSReminders.syncAllTasks(state.tasks)
         }
         .task {
-            try? await Task.sleep(nanoseconds: 900_000_000)
-            withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.30)) { splashShown = false }
+            // Tatsächlich sichtbarer Einmal-Startmoment, kein endloser Loop.
+            try? await Task.sleep(for: .milliseconds(reduceMotion ? 250 : 1450))
+            guard !Task.isCancelled else { return }
+            withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.22)) { splashShown = false }
         }
     }
 
@@ -365,38 +392,96 @@ struct K2ExperienceRoot: View {
 
 }
 
-// Gemeinsame Ebene für den Karten-zu-Fokus-Übergang. Kein zusätzliches
-// Datenmodell, kein Reset des Fokus-Timers und keine neue Timerregistrierung.
+// Die Karte wird nicht per undurchsichtiger View-Überblendung ersetzt:
+// Eine sichtbare Kopie der Kartenfläche fährt von der gemessenen Quellposition
+// bis an die Displayränder; erst dann erscheint der unveränderte Fokusinhalt.
+// Die umgekehrte Bewegung läuft beim Schließen – auch bei unverändertem Timer.
 private struct K2FocusPortal: View {
     let request: KFocusRequest
     let style: K2Style
-    let namespace: Namespace.ID
+    let heroFrame: CGRect
     let close: () -> Void
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @AppStorage(KR1Motion.key) private var motion = "lebendig"
-    @State private var reveal = false
+    @State private var expanded = false
+    @State private var contentVisible = false
+    @State private var closing = false
+
+    private var hasOrigin: Bool {
+        !heroFrame.isEmpty && heroFrame.width > 80 && heroFrame.height > 80
+    }
+    private var canMorph: Bool { hasOrigin && !reduceMotion }
+    private var morphDuration: Double {
+        motion == "ruhig" ? 0.34 : (motion == "wow" ? 0.64 : 0.50)
+    }
+    private var morphAnimation: Animation {
+        if motion == "ruhig" { return .easeInOut(duration: morphDuration) }
+        return .spring(response: morphDuration, dampingFraction: motion == "wow" ? 0.78 : 0.88)
+    }
 
     var body: some View {
-        ZStack {
-            RoundedRectangle(cornerRadius: reveal ? 0 : 23, style: .continuous)
-                .fill(style.background)
-                .matchedGeometryEffect(id: "klarNah.focus.hero", in: namespace, isSource: true)
-                .ignoresSafeArea()
-            KImmersiveFocusView(taskID: request.id, onClose: close)
-                .opacity(reveal ? 1 : 0)
-                .allowsHitTesting(reveal)
-        }
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .task {
-            if reduceMotion || motion == "ruhig" {
-                reveal = true
-            } else {
-                try? await Task.sleep(for: .milliseconds(220))
-                guard !Task.isCancelled else { return }
-                withAnimation(.easeOut(duration: motion == "wow" ? 0.32 : 0.22)) {
-                    reveal = true
-                }
+        GeometryReader { geometry in
+            let global = geometry.frame(in: .global)
+            let origin = CGRect(x: heroFrame.minX - global.minX,
+                                y: heroFrame.minY - global.minY,
+                                width: heroFrame.width, height: heroFrame.height)
+            let actual = canMorph && !expanded ? origin : CGRect(origin: .zero, size: geometry.size)
+
+            ZStack {
+                // Die Hauptseite bleibt während der Kartenvergrößerung sichtbar.
+                // Erst im Vollbild schließt sich der Hintergrund nahtlos.
+                style.background.ignoresSafeArea()
+                    .opacity(contentVisible || !canMorph ? 1 : 0)
+                RoundedRectangle(cornerRadius: actual.width < geometry.size.width - 1 ? 23 : 0,
+                                 style: .continuous)
+                    .fill(expanded || !canMorph ? style.background : style.surface)
+                    .overlay {
+                        RoundedRectangle(cornerRadius: actual.width < geometry.size.width - 1 ? 23 : 0,
+                                         style: .continuous)
+                            .strokeBorder(style.accent.opacity(expanded ? 0 : 0.20), lineWidth: 1)
+                    }
+                    .frame(width: actual.width, height: actual.height)
+                    .position(x: actual.midX, y: actual.midY)
+                    .shadow(color: .black.opacity(expanded ? 0 : 0.12), radius: expanded ? 0 : 16)
+                    .accessibilityHidden(true)
+                KImmersiveFocusView(taskID: request.id, onClose: dismissFocus)
+                    .opacity(contentVisible ? 1 : 0)
+                    .allowsHitTesting(contentVisible && !closing)
+                    .accessibilityHidden(!contentVisible)
             }
+            .frame(width: geometry.size.width, height: geometry.size.height)
+        }
+        .ignoresSafeArea()
+        .task {
+            guard canMorph else {
+                expanded = true
+                contentVisible = true
+                return
+            }
+            // Eine echte Layout-Runde für die Anfangsposition zulassen.
+            try? await Task.sleep(for: .milliseconds(70))
+            guard !Task.isCancelled else { return }
+            withAnimation(morphAnimation) { expanded = true }
+            try? await Task.sleep(for: .milliseconds(motion == "ruhig" ? 230 : (motion == "wow" ? 350 : 285)))
+            guard !Task.isCancelled else { return }
+            withAnimation(.easeOut(duration: motion == "ruhig" ? 0.18 : 0.29)) {
+                contentVisible = true
+            }
+        }
+    }
+
+    private func dismissFocus() {
+        guard !closing else { return }
+        closing = true
+        guard canMorph else { close(); return }
+        withAnimation(.easeIn(duration: 0.14)) { contentVisible = false }
+        Task { @MainActor in
+            try? await Task.sleep(for: .milliseconds(170))
+            guard !Task.isCancelled else { return }
+            withAnimation(morphAnimation) { expanded = false }
+            try? await Task.sleep(for: .milliseconds(Int(morphDuration * 1000) + 90))
+            guard !Task.isCancelled else { return }
+            close()
         }
     }
 }
@@ -405,72 +490,169 @@ private struct K2Splash: View {
     let style: K2Style
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @AppStorage(KR1Motion.key) private var motion = "lebendig"
-    @State private var appeared = false
+    @State private var ringProgress: CGFloat = 0
+    @State private var emblemVisible = false
+    @State private var captionVisible = false
+
     var body: some View {
         ZStack {
             K2Background(style: style)
-            VStack(spacing: 16) {
-                Image(systemName: "safari")
-                    .font(.system(size: 74, weight: .ultraLight))
-                    .foregroundStyle(style.accent)
+            VStack(spacing: 17) {
+                ZStack {
+                    Circle()
+                        .stroke(style.accent.opacity(0.12), lineWidth: 4)
+                        .frame(width: 126, height: 126)
+                    Circle()
+                        .trim(from: 0.01, to: max(0.015, ringProgress))
+                        .stroke(style.accent.gradient,
+                                style: StrokeStyle(lineWidth: 4.5, lineCap: .round))
+                        .frame(width: 126, height: 126)
+                        .rotationEffect(.degrees(-90))
+                    Image(systemName: "safari")
+                        .font(.system(size: 68, weight: .ultraLight))
+                        .foregroundStyle(style.accent)
+                        .scaleEffect(emblemVisible ? 1 : 0.72)
+                        .opacity(emblemVisible ? 1 : 0.22)
+                }
                 Text("KOMPASS")
                     .font(.system(size: 31, weight: .bold, design: .rounded))
-                    .tracking(2).foregroundStyle(style.ink)
+                    .tracking(2)
+                    .foregroundStyle(style.ink)
+                    .opacity(emblemVisible ? 1 : 0)
+                    .offset(y: emblemVisible ? 0 : 9)
                 Text("Dein Alltag. Dein Tempo.")
-                    .font(.subheadline).foregroundStyle(style.secondaryInk)
+                    .font(.subheadline)
+                    .foregroundStyle(style.secondaryInk)
+                    .opacity(captionVisible ? 1 : 0)
+                    .offset(y: captionVisible ? 0 : 8)
             }
-            .opacity(appeared ? 1 : 0.30)
-            .scaleEffect(appeared ? 1 : 0.92)
         }
         .ignoresSafeArea()
         .accessibilityHidden(true)
-        .onAppear {
-            if KR1Motion.shouldAnimate(reduceMotion: reduceMotion, mode: motion) {
-                withAnimation(.spring(response: 0.57, dampingFraction: 0.79)) { appeared = true }
-            } else { appeared = true }
+        .task {
+            if reduceMotion {
+                ringProgress = 0.94
+                emblemVisible = true
+                captionVisible = true
+                return
+            }
+            try? await Task.sleep(for: .milliseconds(95))
+            guard !Task.isCancelled else { return }
+            withAnimation(.easeOut(duration: motion == "ruhig" ? 0.48 : 0.85)) {
+                ringProgress = motion == "ruhig" ? 0.70 : 0.94
+                emblemVisible = true
+            }
+            try? await Task.sleep(for: .milliseconds(320))
+            guard !Task.isCancelled else { return }
+            withAnimation(.easeOut(duration: 0.43)) { captionVisible = true }
         }
     }
 }
 
+// Vier klar unterscheidbare, kurze Bestätigungen – kein Punktesystem, keine
+// manipulativen Streaks. Ruhig reduziert Partikel auf null (kein Ruckeln),
+// Lebendig/Wow bieten unterschiedliche Trajektorien und farbige Symbole.
 private struct K2SuccessOverlay: View {
     let title: String
     let style: K2Style
+    let variant: Int
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @AppStorage(KR1Motion.key) private var motion = "lebendig"
-    @State private var done = false
+    @AppStorage("kompass.visuals.calm.v1") private var calmWorlds = false
+    @State private var burst = false
+
+    private var quiet: Bool {
+        reduceMotion || calmWorlds || motion == "ruhig" || ProcessInfo.processInfo.isLowPowerModeEnabled
+    }
+    private var count: Int { motion == "wow" ? 32 : 16 }
+    private var headline: String {
+        switch variant % 4 {
+        case 0: return "Geschafft!"
+        case 1: return "Ein Schritt geschafft!"
+        case 2: return "Das ist erledigt!"
+        default: return "Ein Haken mehr!"
+        }
+    }
+    private var subtitle: String {
+        switch variant % 4 {
+        case 0: return "Du hast dir einen Moment verdient."
+        case 1: return "Auch kleine Schritte zählen."
+        case 2: return "Du kannst stolz auf diesen Schritt sein."
+        default: return "Jetzt darf es auch einfach gut sein."
+        }
+    }
+    private var symbol: String {
+        switch variant % 4 {
+        case 0: return "checkmark.seal.fill"
+        case 1: return "sparkles"
+        case 2: return "star.circle.fill"
+        default: return "heart.circle.fill"
+        }
+    }
+    private func particleX(_ index: Int) -> CGFloat {
+        let angle = Double(index) * 2.3999632297 + Double(variant) * 0.58
+        let range: Double = motion == "wow" ? 143 : 104
+        if variant % 4 == 2 { return CGFloat(sin(angle) * range * 0.80) }
+        return CGFloat(cos(angle) * range)
+    }
+    private func particleY(_ index: Int) -> CGFloat {
+        let angle = Double(index) * 2.3999632297 + Double(variant) * 0.58
+        let range: Double = motion == "wow" ? 126 : 94
+        if variant % 4 == 1 { return CGFloat(-65 - Double(index % 5) * 18) }
+        if variant % 4 == 3 { return CGFloat(sin(angle) * range * 0.70 - 20) }
+        return CGFloat(sin(angle) * range)
+    }
     var body: some View {
         VStack(spacing: 10) {
             ZStack {
-                if KR1Motion.shouldAnimate(reduceMotion: reduceMotion, mode: motion) {
-                    ForEach(0..<(motion == "wow" ? 10 : 5), id: \.self) { index in
-                        let angle = Double(index) * (2 * Double.pi / Double(motion == "wow" ? 10 : 5))
-                        Circle()
-                            .fill(index.isMultiple(of: 2) ? style.accent : Color(red: 0.99, green: 0.75, blue: 0.48))
-                            .frame(width: index.isMultiple(of: 2) ? 7 : 5, height: index.isMultiple(of: 2) ? 7 : 5)
-                            .offset(x: done ? CGFloat(cos(angle)) * 95 : 0,
-                                    y: done ? CGFloat(sin(angle)) * 87 : 0)
-                            .opacity(done ? 0 : 0.85)
-                            .animation(.easeOut(duration: motion == "wow" ? 1.0 : 0.75), value: done)
+                if !quiet {
+                    ForEach(0..<count, id: \.self) { index in
+                        Capsule(style: .continuous)
+                            .fill(index.isMultiple(of: 3) ? style.accent :
+                                  (index.isMultiple(of: 2) ? Color(red: 0.99, green: 0.75, blue: 0.48) : style.softAccent))
+                            .frame(width: index.isMultiple(of: 4) ? 7 : 5,
+                                   height: index.isMultiple(of: 3) ? 16 : 8)
+                            .rotationEffect(.degrees(burst ? Double(index * 53 % 360) : 0))
+                            .offset(x: burst ? particleX(index) : 0,
+                                    y: burst ? particleY(index) : 0)
+                            .opacity(burst ? 0 : 0.98)
                     }
                 }
-                Image(systemName: "checkmark.seal.fill")
-                .font(.system(size: 54))
-                .symbolRenderingMode(.palette)
-                .foregroundStyle(style.accent, style.softAccent)
-                .scaleEffect(done ? 1 : 0.72)
+                Image(systemName: symbol)
+                    .font(.system(size: quiet ? 43 : 59, weight: .medium))
+                    .symbolRenderingMode(.palette)
+                    .foregroundStyle(style.accent, style.softAccent)
+                    .scaleEffect(quiet ? 1 : (burst ? 1 : 0.52))
+                    .rotationEffect(.degrees(quiet ? 0 : (burst ? 0 : -9)))
             }
-            .frame(height: 72)
-            Text("Geschafft!").font(.title2.bold()).foregroundStyle(style.ink)
-            Text(title).font(.subheadline).foregroundStyle(style.secondaryInk)
+            .frame(height: 84)
+            Text(headline)
+                .font(.system(size: 23, weight: .bold, design: .rounded))
+                .foregroundStyle(style.ink)
+                .multilineTextAlignment(.center)
+            Text(title).font(.subheadline.weight(.medium)).foregroundStyle(style.secondaryInk)
                 .multilineTextAlignment(.center).lineLimit(2)
+            if !quiet {
+                Text(subtitle).font(.caption).foregroundStyle(style.accent)
+                    .multilineTextAlignment(.center)
+                    .padding(.top, 2)
+            }
         }
-        .padding(24).frame(maxWidth: 290)
-        .background(style.surface, in: RoundedRectangle(cornerRadius: 24))
-        .shadow(color: style.accent.opacity(0.22), radius: 18)
+        .padding(.horizontal, 23)
+        .padding(.vertical, quiet ? 17 : 26)
+        .frame(maxWidth: 312)
+        .background(style.surface, in: RoundedRectangle(cornerRadius: 25, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: 25, style: .continuous)
+            .strokeBorder(style.accent.opacity(quiet ? 0.12 : 0.25), lineWidth: 0.8))
+        .shadow(color: style.accent.opacity(quiet ? 0.04 : 0.23), radius: quiet ? 3 : 22, y: 9)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .onAppear {
-            withAnimation(KR1Motion.spring(reduceMotion: reduceMotion, mode: motion)) { done = true }
+            guard !quiet else { burst = true; return }
+            withAnimation(.spring(response: motion == "wow" ? 0.54 : 0.43, dampingFraction: 0.77)) {
+                burst = true
+            }
         }
+        .accessibilityElement(children: .combine)
     }
 }
 
@@ -669,7 +851,13 @@ private struct K2HomeScreen: View {
                         }
                     }
                 }
-                .matchedGeometryEffect(id: "klarNah.focus.hero", in: focusNamespace, isSource: focus == nil)
+                .opacity(focus == nil ? 1 : 0)
+                .background {
+                    GeometryReader { geometry in
+                        Color.clear.preference(key: K2FocusHeroFrameKey.self,
+                                               value: geometry.frame(in: .global))
+                    }
+                }
 
                 // Der alte B5-Speicher bleibt die einzige Quelle für Gerätetimer
                 // und Einwirkzeiten. TimelineView aktualisiert die Restzeit auch
