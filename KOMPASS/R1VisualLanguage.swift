@@ -35,50 +35,177 @@ enum KR1Motion {
 }
 
 // Glanzlauf nur über der tatsächlich gefüllten Balkenfläche.
-// Aktiv = periodisch (Timer läuft), statisch = einmaliges Auftauchen;
-// der echte Fortschritt wird ausschließlich vom aufrufenden View geliefert.
+// Aktiv = schneller, statisch = langsamer. Der Sweep wird berechnet statt nur einmalig animiert,
+// damit der Schimmer im Wow-Modus jederzeit sichtbar bleibt.
 struct KR1ShimmerBar: View {
     let progress: Double
     let tint: Color
     var height: CGFloat = 7
     var isActive = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.scenePhase) private var phase
     @AppStorage(KR1Motion.key) private var motion = "lebendig"
-    @State private var sweep = false
 
     private var enabled: Bool {
-        !reduceMotion && motion != "ruhig" && !ProcessInfo.processInfo.isLowPowerModeEnabled
+        !reduceMotion && motion != "ruhig" && !ProcessInfo.processInfo.isLowPowerModeEnabled && phase == .active
     }
     var body: some View {
         GeometryReader { geometry in
             let filled = geometry.size.width * CGFloat(max(0, min(1, progress)))
-            let streak = max(24, filled * 0.32)
+            let streak = max(34, filled * (motion == "wow" ? 0.44 : 0.32))
             ZStack(alignment: .leading) {
-                Capsule().fill(tint.opacity(0.15))
+                Capsule().fill(tint.opacity(0.16))
                 Capsule()
-                    .fill(LinearGradient(colors: [tint.opacity(0.80), tint], startPoint: .leading, endPoint: .trailing))
+                    .fill(LinearGradient(colors: [tint.opacity(0.72), tint, tint.opacity(0.86)], startPoint: .leading, endPoint: .trailing))
                     .frame(width: filled)
                     .overlay(alignment: .leading) {
-                        if enabled && filled > 10 {
-                            LinearGradient(colors: [.clear, Color.white.opacity(motion == "wow" ? 0.9 : 0.55), .clear],
-                                           startPoint: .leading, endPoint: .trailing)
-                                .frame(width: streak)
-                                .offset(x: sweep ? filled : -streak)
-                                .animation(isActive
-                                    ? .linear(duration: motion == "wow" ? 1.0 : 1.35)
-                                        .repeatForever(autoreverses: false).delay(1.6)
-                                    : .easeOut(duration: 1.15), value: sweep)
+                        if filled > 10 {
+                            if enabled {
+                                TimelineView(.animation(minimumInterval: 1.0 / 30.0, paused: !enabled)) { context in
+                                    let cycle = isActive ? (motion == "wow" ? 0.95 : 1.35) : (motion == "wow" ? 2.0 : 2.7)
+                                    let phase = context.date.timeIntervalSinceReferenceDate.truncatingRemainder(dividingBy: cycle) / cycle
+                                    let offset = (-streak) + (filled + streak * 1.45) * phase
+                                    ZStack {
+                                        LinearGradient(colors: [.clear, Color.white.opacity(motion == "wow" ? 0.92 : 0.58), .clear],
+                                                       startPoint: .leading, endPoint: .trailing)
+                                            .frame(width: streak)
+                                            .offset(x: offset)
+                                        if motion == "wow" {
+                                            LinearGradient(colors: [.clear, tint.opacity(0.55), .clear],
+                                                           startPoint: .leading, endPoint: .trailing)
+                                                .frame(width: streak * 0.72)
+                                                .offset(x: offset - streak * 0.24)
+                                                .blendMode(.screen)
+                                        }
+                                    }
+                                }
+                            }
                         }
                     }
                     .clipShape(Capsule())
             }
         }
         .frame(height: height)
-        .onAppear { sweep = enabled }
-        .onChange(of: enabled) { _, newValue in sweep = newValue }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("Fortschritt")
         .accessibilityValue("\(Int(max(0, min(1, progress)) * 100)) Prozent")
+    }
+}
+
+// Native, mit ihrer Quellkachel verbundene Zoom-Navigation ab iOS 18.
+// Im Wow-Modus darf die angetippte Kachel in die neue Seite übergehen und beim
+// Zurücknavigieren wieder zu ihrer ursprünglichen Position schrumpfen.
+// Ruhig, Reduce Motion und ältere iOS-Versionen benutzen unveränderte Navigation.
+struct KR1ZoomLink<Destination: View, Label: View>: View {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @AppStorage(KR1Motion.key) private var motion = "lebendig"
+    @Namespace private var zoomNamespace
+    private let zoomID = "kompass.card.portal"
+    private let destination: () -> Destination
+    private let label: () -> Label
+
+    init(@ViewBuilder destination: @escaping () -> Destination,
+         @ViewBuilder label: @escaping () -> Label) {
+        self.destination = destination
+        self.label = label
+    }
+
+    @ViewBuilder var body: some View {
+        if #available(iOS 18.0, *), motion == "wow",
+           !reduceMotion, !ProcessInfo.processInfo.isLowPowerModeEnabled {
+            NavigationLink {
+                destination()
+                    .navigationTransition(.zoom(sourceID: zoomID, in: zoomNamespace))
+            } label: {
+                label().matchedTransitionSource(id: zoomID, in: zoomNamespace)
+            }
+        } else {
+            NavigationLink { destination() } label: { label() }
+        }
+    }
+}
+
+// Für Bereichskacheln, die ein vorhandenes SwiftUI-Sheet statt einer
+// Navigationsseite öffnen: Quellkachel und Sheet als zusammenhängender Übergang.
+struct KR1ZoomSheetButton<Destination: View, Label: View>: View {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @AppStorage(KR1Motion.key) private var motion = "lebendig"
+    @Namespace private var zoomNamespace
+    @State private var presented = false
+    private let zoomID = "kompass.sheet.portal"
+    private let destination: () -> Destination
+    private let label: () -> Label
+
+    init(@ViewBuilder destination: @escaping () -> Destination,
+         @ViewBuilder label: @escaping () -> Label) {
+        self.destination = destination
+        self.label = label
+    }
+
+    @ViewBuilder var body: some View {
+        if #available(iOS 18.0, *), motion == "wow",
+           !reduceMotion, !ProcessInfo.processInfo.isLowPowerModeEnabled {
+            Button { presented = true } label: { label() }
+                .matchedTransitionSource(id: zoomID, in: zoomNamespace)
+                .sheet(isPresented: $presented) {
+                    destination().navigationTransition(.zoom(sourceID: zoomID, in: zoomNamespace))
+                }
+        } else {
+            Button { presented = true } label: { label() }
+                .sheet(isPresented: $presented) { destination() }
+        }
+    }
+}
+
+// Bewegte Lichtflächen für Karten, Kacheln und Buttons.
+// Im Wow-Modus deutlich kräftiger, in Lebendig spürbar, in Ruhig komplett still.
+struct KR1LiveSurface: View {
+    let tint: Color
+    var corner: CGFloat = 23
+    var intensity: CGFloat = 1
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.scenePhase) private var phase
+    @AppStorage(KR1Motion.key) private var motion = "lebendig"
+
+    private var active: Bool {
+        KR1Motion.shouldAnimate(reduceMotion: reduceMotion, mode: motion) && phase == .active
+    }
+
+    var body: some View {
+        TimelineView(.animation(minimumInterval: 1.0 / 24.0, paused: !active)) { context in
+            let t = context.date.timeIntervalSinceReferenceDate
+            let speed = motion == "wow" ? 1.15 : 0.62
+            let travelX = CGFloat(cos(t * speed)) * 88 * intensity
+            let travelY = CGFloat(sin(t * speed * 0.84)) * 56 * intensity
+            let driftX = CGFloat(sin(t * speed * 0.63)) * 124 * intensity
+            let driftY = CGFloat(cos(t * speed * 0.58)) * 86 * intensity
+            let cycle = motion == "wow" ? 2.15 : 3.0
+            let sweep = CGFloat(t.truncatingRemainder(dividingBy: cycle) / cycle)
+            ZStack {
+                if active {
+                    Circle()
+                        .fill(tint.opacity(motion == "wow" ? 0.18 : 0.09))
+                        .frame(width: motion == "wow" ? 190 : 150, height: motion == "wow" ? 190 : 150)
+                        .blur(radius: motion == "wow" ? 34 : 30)
+                        .offset(x: travelX, y: travelY)
+                    Circle()
+                        .fill(Color.white.opacity(motion == "wow" ? 0.10 : 0.045))
+                        .frame(width: motion == "wow" ? 108 : 78, height: motion == "wow" ? 108 : 78)
+                        .blur(radius: motion == "wow" ? 18 : 16)
+                        .offset(x: driftX, y: driftY)
+                    LinearGradient(colors: [.clear, Color.white.opacity(motion == "wow" ? 0.18 : 0.08), .clear],
+                                   startPoint: .topLeading, endPoint: .bottomTrailing)
+                        .rotationEffect(.degrees(-14))
+                        .offset(x: -240 + sweep * 480)
+                        .blendMode(.screen)
+                }
+                RoundedRectangle(cornerRadius: corner, style: .continuous)
+                    .strokeBorder(tint.opacity(active ? (motion == "wow" ? 0.28 : 0.12) : 0), lineWidth: active && motion == "wow" ? 1.2 : 0.8)
+            }
+        }
+        .clipShape(RoundedRectangle(cornerRadius: corner, style: .continuous))
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
     }
 }
 
@@ -194,10 +321,17 @@ struct KR1HeroFrame<Content: View>: View {
 
 struct KR1PressStyle: ButtonStyle {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @AppStorage(KR1Motion.key) private var motion = "lebendig"
+    private var isWow: Bool {
+        motion == "wow" && !reduceMotion && !ProcessInfo.processInfo.isLowPowerModeEnabled
+    }
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
-            .scaleEffect(configuration.isPressed && !reduceMotion ? 0.965 : 1)
-            .animation(reduceMotion ? nil : .spring(response: 0.22, dampingFraction: 0.72), value: configuration.isPressed)
+            .scaleEffect(configuration.isPressed && !reduceMotion ? (isWow ? 0.935 : 0.965) : 1)
+            .rotation3DEffect(.degrees(configuration.isPressed && isWow ? 3.5 : 0), axis: (x: 1, y: 0, z: 0))
+            .brightness(configuration.isPressed && isWow ? 0.055 : 0)
+            .animation(reduceMotion ? nil : .spring(response: isWow ? 0.34 : 0.22,
+                                                      dampingFraction: isWow ? 0.58 : 0.72), value: configuration.isPressed)
     }
 }
 
@@ -227,14 +361,23 @@ struct KR1AreaTile: View {
     let title: String
     let subtitle: String
     let world: KWorld
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.scenePhase) private var phase
+    @AppStorage(KR1Motion.key) private var motion = "lebendig"
+    private var overdrive: Bool {
+        KR1Motion.shouldAnimate(reduceMotion: reduceMotion, mode: motion) && motion == "wow" && phase == .active
+    }
     var body: some View {
         VStack(alignment: .leading, spacing: 13) {
-            Image(systemName: icon)
-                .font(.system(size: 25, weight: .regular))
-                .foregroundStyle(world.accent)
-                .frame(width: 54, height: 54)
-                .background(world.accent.opacity(0.18), in: RoundedRectangle(cornerRadius: 18))
-                .overlay(RoundedRectangle(cornerRadius: 18).strokeBorder(world.accent.opacity(0.24)))
+            ZStack {
+                if overdrive { KR1Pulse(active: true).frame(width: 54, height: 54) }
+                Image(systemName: icon)
+                    .font(.system(size: 25, weight: .regular))
+                    .foregroundStyle(world.accent)
+                    .frame(width: 54, height: 54)
+                    .background(world.accent.opacity(0.18), in: RoundedRectangle(cornerRadius: 18))
+                    .overlay(RoundedRectangle(cornerRadius: 18).strokeBorder(world.accent.opacity(0.24)))
+            }
             VStack(alignment: .leading, spacing: 5) {
                 Text(title).font(.system(size: 16, weight: .bold, design: .rounded))
                     .foregroundStyle(world.ink).lineLimit(2)
@@ -251,8 +394,10 @@ struct KR1AreaTile: View {
         .background {
             RoundedRectangle(cornerRadius: 26, style: .continuous)
                 .fill(world.surface)
+                .overlay(KR1LiveSurface(tint: world.accent, corner: 26, intensity: overdrive ? 1.05 : 0.72))
                 .overlay(KR1GradientBorder(corner: 26))
         }
+        .shadow(color: world.accent.opacity(overdrive ? 0.14 : 0.05), radius: overdrive ? 18 : 10, y: 8)
     }
 }
 

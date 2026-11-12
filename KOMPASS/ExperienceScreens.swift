@@ -292,7 +292,7 @@ struct KExperienceTasks: View {
                 Button { showHouseholdTimers = true } label: {
                     KActionTile(icon: "hourglass", title: "Haushaltstimer", subtitle: "Waschmaschine, Spülmaschine und mehr", world: world)
                 }.buttonStyle(KR1PressStyle())
-                NavigationLink { TasksView() } label: {
+                KR1ZoomLink { TasksView() } label: {
                     KActionTile(icon: "slider.horizontal.3", title: "Alle Aufgaben verwalten", subtitle: "Planen, erinnern, bearbeiten", world: world)
                 }.buttonStyle(KR1PressStyle())
             }
@@ -435,7 +435,7 @@ struct KExperienceCalendar: View {
                     KSectionHeading("Deine nächsten Termine")
                     ForEach(Array(upcoming.prefix(4))) { appointmentCard($0) }
                 }
-                NavigationLink { CalendarView() } label: {
+                KR1ZoomLink { CalendarView() } label: {
                     KActionTile(icon: "calendar.badge.plus", title: "Komplette Terminübersicht", subtitle: "Vergangene Termine, Details und Bearbeitung", world: world)
                 }.buttonStyle(.plain)
             }
@@ -503,7 +503,7 @@ struct KExperienceCalendar: View {
             .background(world.surface, in: RoundedRectangle(cornerRadius: 15))
     }
     private func timelineEvent(_ item: KAppointment) -> some View {
-        NavigationLink { KConstellationAppointmentDetail(id: item.id) } label: {
+        KR1ZoomLink { KConstellationAppointmentDetail(id: item.id) } label: {
             HStack(alignment: .top, spacing: 12) {
                 Text(item.isAnnualBirthday ? "🎂" : item.displayedStart.formatted(date: .omitted, time: .shortened))
                     .font(.system(size: 11, weight: .bold, design: .rounded))
@@ -540,7 +540,7 @@ struct KExperienceCalendar: View {
     }
 
     private func appointmentCard(_ item: KAppointment) -> some View {
-        NavigationLink { KConstellationAppointmentDetail(id: item.id) } label: {
+        KR1ZoomLink { KConstellationAppointmentDetail(id: item.id) } label: {
             KGlassCard(world: world) {
                 HStack(spacing: 14) {
                     VStack(spacing: 3) {
@@ -607,7 +607,7 @@ struct KExperienceMind: View {
                     }
                     .buttonStyle(KLuminousButtonStyle(world: world))
                 }
-                NavigationLink { AppointmentModeView() } label: {
+                KR1ZoomLink { AppointmentModeView() } label: {
                     KGlassCard(world: world) {
                         HStack(spacing: 13) {
                             Image(systemName: "stethoscope")
@@ -633,7 +633,7 @@ struct KExperienceMind: View {
                     }
                 } else {
                     ForEach(Array(inbox.prefix(5))) { item in
-                        NavigationLink { ThoughtEditorView(id: item.id) } label: {
+                        KR1ZoomLink { ThoughtEditorView(id: item.id) } label: {
                             KGlassCard(world: world) {
                                 HStack(alignment: .top, spacing: 12) {
                                     Image(systemName: "sparkle").foregroundStyle(world.accent).padding(.top, 3)
@@ -651,16 +651,16 @@ struct KExperienceMind: View {
                     }
                 }
                 KSectionHeading("Unterstützung")
-                NavigationLink { LocalCompanionView() } label: {
+                KR1ZoomLink { LocalCompanionView() } label: {
                     KActionTile(icon: "bubble.left.and.text.bubble.right", title: "KI-Begleiter", subtitle: "Fragen stellen · Gedanken ordnen", world: world)
                 }.buttonStyle(.plain)
-                NavigationLink { WellbeingView() } label: {
+                KR1ZoomLink { WellbeingView() } label: {
                     KActionTile(icon: "heart.text.square", title: "Wohlbefinden & Journal", subtitle: "So geht es dir wirklich", world: world)
                 }.buttonStyle(.plain)
-                NavigationLink { ThoughtsView() } label: {
+                KR1ZoomLink { ThoughtsView() } label: {
                     KActionTile(icon: "tray.full", title: "Alle Gedanken verwalten", subtitle: "Archivieren, sortieren und verknüpfen", world: world)
                 }.buttonStyle(.plain)
-                NavigationLink { KExperienceHub() } label: {
+                KR1ZoomLink { KExperienceHub() } label: {
                     KActionTile(icon: "square.grid.2x2", title: "Mein Raum", subtitle: "Mehr Bereiche und Einstellungen", world: world)
                 }.buttonStyle(.plain)
             }
@@ -692,30 +692,30 @@ struct KExperienceHub: View {
                         KR1Emblem(size: 115, progress: 0.8)
                     }
                 }
-                NavigationLink { KOMPASSThemeGallery() } label: {
+                KR1ZoomLink { KOMPASSThemeGallery() } label: {
                     KActionTile(icon: "paintpalette.fill", title: "Theme-Studio", subtitle: "Design und Home-Bildschirm-Icon ändern", world: world)
                 }.buttonStyle(.plain)
-                NavigationLink { KVisualSettingsView() } label: {
+                KR1ZoomLink { KVisualSettingsView() } label: {
                     KActionTile(icon: "party.popper.fill", title: "Effekte & Belohnungen", subtitle: "Konfetti, Haptik und lebendige Welten", world: world)
                 }.buttonStyle(.plain)
                 KSectionHeading("Deine Bereiche")
                 LazyVGrid(columns: [GridItem(.flexible(), spacing: 12), GridItem(.flexible(), spacing: 12)], spacing: 12) {
-                    NavigationLink { ThoughtsView() } label: {
+                    KR1ZoomLink { ThoughtsView() } label: {
                         KR1AreaTile(icon: "brain.head.profile", title: "Gedanken", subtitle: "Einfach festhalten", world: world)
                     }
-                    NavigationLink { WellbeingView() } label: {
+                    KR1ZoomLink { WellbeingView() } label: {
                         KR1AreaTile(icon: "heart.text.square", title: "Wohlbefinden", subtitle: "Raum zum Fühlen", world: world)
                     }
-                    NavigationLink { AppointmentModeView() } label: {
+                    KR1ZoomLink { AppointmentModeView() } label: {
                         KR1AreaTile(icon: "stethoscope", title: "Arztgespräche", subtitle: "Gut vorbereitet", world: world)
                     }
-                    NavigationLink { LocalCompanionView() } label: {
+                    KR1ZoomLink { LocalCompanionView() } label: {
                         KR1AreaTile(icon: "sparkles", title: "KI-Begleiter", subtitle: "Gedanken ordnen", world: world)
                     }
-                    NavigationLink { MedicationView() } label: {
+                    KR1ZoomLink { MedicationView() } label: {
                         KR1AreaTile(icon: "pills", title: "Medikation", subtitle: "Einnahme & Termine", world: world)
                     }
-                    NavigationLink { KVisualSettingsView() } label: {
+                    KR1ZoomLink { KVisualSettingsView() } label: {
                         KR1AreaTile(icon: "waveform.path", title: "Erlebnis", subtitle: "Licht & Effekte", world: world)
                     }
                 }
@@ -731,7 +731,7 @@ struct KExperienceHub: View {
         }
     }
     private func hubLink<Destination: View>(_ title: String, _ subtitle: String, _ icon: String, destination: Destination) -> some View {
-        NavigationLink { destination } label: {
+        KR1ZoomLink { destination } label: {
             KActionTile(icon: icon, title: title, subtitle: subtitle, world: world)
         }.buttonStyle(.plain)
     }

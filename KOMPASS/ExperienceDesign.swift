@@ -86,6 +86,12 @@ struct KGlassCard<Content: View>: View {
     var padding: CGFloat = 19
     @ViewBuilder var content: Content
     @Environment(\.colorScheme) private var scheme
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.scenePhase) private var phase
+    @AppStorage(KR1Motion.key) private var motion = "lebendig"
+    private var overdrive: Bool {
+        KR1Motion.shouldAnimate(reduceMotion: reduceMotion, mode: motion) && motion == "wow" && phase == .active
+    }
     var body: some View {
         let dark = scheme == .dark
         let surface = dark ? Color(red: 0.17, green: 0.157, blue: 0.153) : Color.white
@@ -93,9 +99,11 @@ struct KGlassCard<Content: View>: View {
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(padding)
             .background(surface, in: RoundedRectangle(cornerRadius: 23, style: .continuous))
+            .overlay(KR1LiveSurface(tint: world.accent, corner: 23, intensity: overdrive ? 1.0 : 0.7))
             .overlay(RoundedRectangle(cornerRadius: 23, style: .continuous)
                 .strokeBorder(Color(red: 0.78, green: 0.64, blue: 0.51).opacity(dark ? 0.24 : 0.20), lineWidth: 0.8))
             .shadow(color: .black.opacity(dark ? 0.11 : 0.04), radius: 13, y: 6)
+            .shadow(color: world.accent.opacity(overdrive ? 0.12 : 0.04), radius: overdrive ? 20 : 10, y: 8)
     }
 }
 
@@ -171,14 +179,23 @@ struct KActionTile: View {
     let title: String
     let subtitle: String
     let world: KWorld
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.scenePhase) private var phase
+    @AppStorage(KR1Motion.key) private var motion = "lebendig"
+    private var overdrive: Bool {
+        KR1Motion.shouldAnimate(reduceMotion: reduceMotion, mode: motion) && motion == "wow" && phase == .active
+    }
     var body: some View {
         HStack(spacing: 15) {
-            Image(systemName: icon)
-                .font(.system(size: 21, weight: .medium))
-                .foregroundStyle(world.accent)
-                .frame(width: 53, height: 53)
-                .background(world.accent.opacity(0.12), in: RoundedRectangle(cornerRadius: 18, style: .continuous))
-                .overlay(RoundedRectangle(cornerRadius: 18).strokeBorder(world.accent.opacity(0.18)))
+            ZStack {
+                if overdrive { KR1Pulse(active: true).frame(width: 53, height: 53) }
+                Image(systemName: icon)
+                    .font(.system(size: 21, weight: .medium))
+                    .foregroundStyle(world.accent)
+                    .frame(width: 53, height: 53)
+                    .background(world.accent.opacity(0.12), in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+                    .overlay(RoundedRectangle(cornerRadius: 18).strokeBorder(world.accent.opacity(0.18)))
+            }
             VStack(alignment: .leading, spacing: 5) {
                 Text(title).font(.subheadline.weight(.bold)).foregroundStyle(world.ink)
                 Text(subtitle).font(.caption).foregroundStyle(world.muted).lineLimit(2)
@@ -193,7 +210,9 @@ struct KActionTile: View {
         .padding(12)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(world.surface.opacity(0.65), in: RoundedRectangle(cornerRadius: 23, style: .continuous))
+        .overlay(KR1LiveSurface(tint: world.accent, corner: 23, intensity: overdrive ? 1.0 : 0.72))
         .overlay(RoundedRectangle(cornerRadius: 23).strokeBorder(world.accent.opacity(0.18), lineWidth: 1))
+        .shadow(color: world.accent.opacity(overdrive ? 0.12 : 0.04), radius: overdrive ? 18 : 8, y: 7)
     }
 }
 
