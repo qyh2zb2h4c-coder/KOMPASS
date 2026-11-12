@@ -98,8 +98,11 @@ struct KGlassCard<Content: View>: View {
         VStack(alignment: .leading, spacing: 13) { content }
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(padding)
-            .background(surface, in: RoundedRectangle(cornerRadius: 23, style: .continuous))
-            .overlay(KR1LiveSurface(tint: world.accent, corner: 23, intensity: overdrive ? 1.0 : 0.7))
+            .background {
+                RoundedRectangle(cornerRadius: 23, style: .continuous)
+                    .fill(surface)
+                    .overlay(KR1LiveSurface(tint: world.accent, corner: 23, intensity: overdrive ? 1.0 : 0.7))
+            }
             .overlay(RoundedRectangle(cornerRadius: 23, style: .continuous)
                 .strokeBorder(Color(red: 0.78, green: 0.64, blue: 0.51).opacity(dark ? 0.24 : 0.20), lineWidth: 0.8))
             .shadow(color: .black.opacity(dark ? 0.11 : 0.04), radius: 13, y: 6)
@@ -209,8 +212,11 @@ struct KActionTile: View {
         }
         .padding(12)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(world.surface.opacity(0.65), in: RoundedRectangle(cornerRadius: 23, style: .continuous))
-        .overlay(KR1LiveSurface(tint: world.accent, corner: 23, intensity: overdrive ? 1.0 : 0.72))
+        .background {
+            RoundedRectangle(cornerRadius: 23, style: .continuous)
+                .fill(world.surface.opacity(0.65))
+                .overlay(KR1LiveSurface(tint: world.accent, corner: 23, intensity: overdrive ? 1.0 : 0.72))
+        }
         .overlay(RoundedRectangle(cornerRadius: 23).strokeBorder(world.accent.opacity(0.18), lineWidth: 1))
         .shadow(color: world.accent.opacity(overdrive ? 0.12 : 0.04), radius: overdrive ? 18 : 8, y: 7)
     }

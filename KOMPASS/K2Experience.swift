@@ -70,8 +70,11 @@ private struct K2Card<Content: View>: View {
         content()
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(padding)
-            .background(style.surface, in: RoundedRectangle(cornerRadius: 23, style: .continuous))
-            .overlay(KR1LiveSurface(tint: style.accent, corner: 23, intensity: overdrive ? 1.05 : 0.74))
+            .background {
+                RoundedRectangle(cornerRadius: 23, style: .continuous)
+                    .fill(style.surface)
+                    .overlay(KR1LiveSurface(tint: style.accent, corner: 23, intensity: overdrive ? 1.05 : 0.74))
+            }
             .overlay(RoundedRectangle(cornerRadius: 23, style: .continuous).strokeBorder(style.border, lineWidth: 0.7))
             .shadow(color: .black.opacity(style.dark ? 0.11 : 0.042), radius: 13, y: 6)
             .shadow(color: style.accent.opacity(overdrive ? 0.14 : 0.04), radius: overdrive ? 18 : 10, y: 8)
@@ -96,8 +99,11 @@ private struct K2ActionButton: View {
                 .frame(maxWidth: .infinity)
                 .padding(.vertical, 15)
                 .foregroundStyle(style.dark ? Color(red: 0.13, green: 0.11, blue: 0.09) : Color.white)
-                .background(style.accent.gradient, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
-                .overlay(KR1LiveSurface(tint: .white, corner: 16, intensity: overdrive ? 0.95 : 0.55))
+                .background {
+                    RoundedRectangle(cornerRadius: 16, style: .continuous)
+                        .fill(style.accent.gradient)
+                        .overlay(KR1LiveSurface(tint: .white, corner: 16, intensity: overdrive ? 0.95 : 0.55))
+                }
                 .shadow(color: style.accent.opacity(overdrive ? 0.28 : 0.10), radius: overdrive ? 18 : 8, y: 5)
         }
         .buttonStyle(KR1PressStyle())
@@ -888,8 +894,11 @@ private struct K2AreaLink: View {
             }
             .frame(maxWidth: .infinity, minHeight: compact ? 91 : 145, alignment: .topLeading)
             .padding(compact ? 11 : 16)
-            .background(style.surface, in: RoundedRectangle(cornerRadius: compact ? 18 : 23))
-            .overlay(KR1LiveSurface(tint: style.accent, corner: compact ? 18 : 23, intensity: compact ? 0.58 : 0.82))
+            .background {
+                RoundedRectangle(cornerRadius: compact ? 18 : 23, style: .continuous)
+                    .fill(style.surface)
+                    .overlay(KR1LiveSurface(tint: style.accent, corner: compact ? 18 : 23, intensity: compact ? 0.58 : 0.82))
+            }
             .overlay(RoundedRectangle(cornerRadius: compact ? 18 : 23).strokeBorder(style.border, lineWidth: 0.7))
     }
 }

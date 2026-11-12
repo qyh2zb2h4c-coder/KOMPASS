@@ -159,6 +159,9 @@ struct KR1ZoomSheetButton<Destination: View, Label: View>: View {
 
 // Bewegte Lichtflächen für Karten, Kacheln und Buttons.
 // Im Wow-Modus deutlich kräftiger, in Lebendig spürbar, in Ruhig komplett still.
+// Helligkeitsbewegung nur INNERHALB der tatsächlichen Karten-/Buttonfläche.
+// Besonders wichtig: SwiftUI-Overlays dürfen sich nicht nach der intrinsischen
+// 150-190pt-Größe der Glow-Kreise richten, sonst übermalen sie Nachbarkarten.
 struct KR1LiveSurface: View {
     let tint: Color
     var corner: CGFloat = 23
@@ -172,38 +175,51 @@ struct KR1LiveSurface: View {
     }
 
     var body: some View {
-        TimelineView(.animation(minimumInterval: 1.0 / 24.0, paused: !active)) { context in
-            let t = context.date.timeIntervalSinceReferenceDate
-            let speed = motion == "wow" ? 1.15 : 0.62
-            let travelX = CGFloat(cos(t * speed)) * 88 * intensity
-            let travelY = CGFloat(sin(t * speed * 0.84)) * 56 * intensity
-            let driftX = CGFloat(sin(t * speed * 0.63)) * 124 * intensity
-            let driftY = CGFloat(cos(t * speed * 0.58)) * 86 * intensity
-            let cycle = motion == "wow" ? 2.15 : 3.0
-            let sweep = CGFloat(t.truncatingRemainder(dividingBy: cycle) / cycle)
-            ZStack {
-                if active {
-                    Circle()
-                        .fill(tint.opacity(motion == "wow" ? 0.18 : 0.09))
-                        .frame(width: motion == "wow" ? 190 : 150, height: motion == "wow" ? 190 : 150)
-                        .blur(radius: motion == "wow" ? 34 : 30)
-                        .offset(x: travelX, y: travelY)
-                    Circle()
-                        .fill(Color.white.opacity(motion == "wow" ? 0.10 : 0.045))
-                        .frame(width: motion == "wow" ? 108 : 78, height: motion == "wow" ? 108 : 78)
-                        .blur(radius: motion == "wow" ? 18 : 16)
-                        .offset(x: driftX, y: driftY)
-                    LinearGradient(colors: [.clear, Color.white.opacity(motion == "wow" ? 0.18 : 0.08), .clear],
-                                   startPoint: .topLeading, endPoint: .bottomTrailing)
-                        .rotationEffect(.degrees(-14))
-                        .offset(x: -240 + sweep * 480)
+        GeometryReader { proxy in
+            let width = max(0, proxy.size.width)
+            let height = max(0, proxy.size.height)
+            TimelineView(.animation(minimumInterval: motion == "wow" ? 1.0 / 20.0 : 1.0 / 12.0,
+                                    paused: !active)) { context in
+                let t = context.date.timeIntervalSinceReferenceDate
+                let speed = motion == "wow" ? 1.15 : 0.62
+                let travelX = CGFloat(cos(t * speed)) * 88 * intensity
+                let travelY = CGFloat(sin(t * speed * 0.84)) * 56 * intensity
+                let driftX = CGFloat(sin(t * speed * 0.63)) * 124 * intensity
+                let driftY = CGFloat(cos(t * speed * 0.58)) * 86 * intensity
+                let cycle = motion == "wow" ? 2.15 : 3.0
+                let sweep = CGFloat(t.truncatingRemainder(dividingBy: cycle) / cycle)
+                ZStack {
+                    Color.clear
+                    if active {
+                        Circle()
+                            .fill(tint.opacity(motion == "wow" ? 0.15 : 0.065))
+                            .frame(width: 130, height: 130)
+                            .blur(radius: 26)
+                            .offset(x: travelX, y: travelY)
+                        Circle()
+                            .fill(Color.white.opacity(motion == "wow" ? 0.085 : 0.028))
+                            .frame(width: 80, height: 80)
+                            .blur(radius: 16)
+                            .offset(x: driftX, y: driftY)
+                        LinearGradient(
+                            colors: [.clear,
+                                     Color.white.opacity(motion == "wow" ? 0.15 : 0.055),
+                                     .clear],
+                            startPoint: .topLeading, endPoint: .bottomTrailing
+                        )
+                        // The gradient MUST be sized to the host, not to its own
+                        // infinitely flexible proposed layout.
+                        .frame(width: width, height: height)
+                        .offset(x: -width + sweep * (2 * width))
                         .blendMode(.screen)
+                    }
                 }
-                RoundedRectangle(cornerRadius: corner, style: .continuous)
-                    .strokeBorder(tint.opacity(active ? (motion == "wow" ? 0.28 : 0.12) : 0), lineWidth: active && motion == "wow" ? 1.2 : 0.8)
+                .frame(width: width, height: height)
+                .clipped()
             }
+            .frame(width: width, height: height)
+            .clipShape(RoundedRectangle(cornerRadius: corner, style: .continuous))
         }
-        .clipShape(RoundedRectangle(cornerRadius: corner, style: .continuous))
         .allowsHitTesting(false)
         .accessibilityHidden(true)
     }
