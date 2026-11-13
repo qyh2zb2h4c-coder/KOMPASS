@@ -9,9 +9,10 @@ struct KLivingLight: View {
     @Environment(\.scenePhase) private var scenePhase
     @AppStorage("kompass.visuals.liveWorlds.v1") private var liveWorlds = true
     @AppStorage("kompass.visuals.calm.v1") private var calm = false
+    @AppStorage(KR1Motion.key) private var motion = "lebendig"
 
     private var paused: Bool {
-        reduceMotion || !liveWorlds || calm || scenePhase != .active || ProcessInfo.processInfo.isLowPowerModeEnabled
+        motion != "wow" || reduceMotion || !liveWorlds || calm || scenePhase != .active || ProcessInfo.processInfo.isLowPowerModeEnabled
     }
 
     var body: some View {
@@ -52,7 +53,7 @@ struct KLuminousButtonStyle: ButtonStyle {
             .font(.subheadline.weight(.bold))
             .frame(maxWidth: .infinity)
             .padding(.vertical, 15)
-            .foregroundStyle(world.dark ? Color.black : Color.white)
+            .foregroundStyle(KDesignPalette.adaptive(world.theme.id, .actionText))
             .background {
                 RoundedRectangle(cornerRadius: 17, style: .continuous)
                     .fill(LinearGradient(colors: [world.accent, world.secondary.opacity(0.94)], startPoint: .topLeading, endPoint: .bottomTrailing))
@@ -72,9 +73,10 @@ struct KOrbitalCompass: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @AppStorage("kompass.visuals.liveWorlds.v1") private var liveWorlds = true
     @AppStorage("kompass.visuals.calm.v1") private var calm = false
+    @AppStorage(KR1Motion.key) private var motion = "lebendig"
     @Environment(\.scenePhase) private var scenePhase
     private var pauseOrbit: Bool {
-        reduceMotion || !liveWorlds || calm || scenePhase != .active || ProcessInfo.processInfo.isLowPowerModeEnabled
+        motion != "wow" || reduceMotion || !liveWorlds || calm || scenePhase != .active || ProcessInfo.processInfo.isLowPowerModeEnabled
     }
 
     var body: some View {

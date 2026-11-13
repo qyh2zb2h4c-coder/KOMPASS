@@ -92,7 +92,7 @@ struct KOMPASSKeyboardTapDismiss: UIViewRepresentable {
     var body: some Scene {
         WindowGroup {
             RootView().environmentObject(state)
-                .tint(Color(red: 0.90, green: 0.41, blue: 0.12)) // KLAR × NAH, auch in modalen Navigationleisten
+                .tint(KDesignPalette.adaptive(KDesignPalette.mirroredWorld, .primary)) // Farbwelt auch in modalen Ansichten
         }
     }
 }
@@ -1204,10 +1204,10 @@ struct PreferencesView: View {
                 NavigationLink {
                     KOMPASSThemeGallery()
                 } label: {
-                    Label("Theme-Studio – 7 Designs", systemImage: "paintpalette.fill")
+                    Label("Designwelten – 3 Designs", systemImage: "paintpalette.fill")
                 }
                 LabeledContent("Aktiv", value: KOMPASSTheme.named(state.settings.theme).title)
-                Text("Dein Theme wird lokal gespeichert. Du kannst jederzeit wechseln.")
+                Text("Drei Farbwelten – jede kann hell, dunkel oder nach iOS angezeigt werden. Das App-Icon bleibt erhalten.")
                     .font(.footnote).foregroundStyle(.secondary)
             }
             Section("Deine Daten") {

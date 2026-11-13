@@ -27,18 +27,24 @@ private struct K2Style {
     let ink: Color
     let secondaryInk: Color
     let accent: Color
+    let secondaryAccent: Color
     let softAccent: Color
     let border: Color
-    init(dark: Bool) {
+    let actionInk: Color
+
+    init(dark: Bool, theme: String) {
         self.dark = dark
-        background = dark ? Color(red: 0.106, green: 0.098, blue: 0.098) : Color(red: 0.994, green: 0.972, blue: 0.948)
-        surface = dark ? Color(red: 0.17, green: 0.157, blue: 0.153) : Color.white
-        secondarySurface = dark ? Color(red: 0.22, green: 0.202, blue: 0.197) : Color(red: 0.985, green: 0.931, blue: 0.874)
-        ink = dark ? Color(red: 0.97, green: 0.941, blue: 0.906) : Color(red: 0.19, green: 0.20, blue: 0.22)
-        secondaryInk = dark ? Color(red: 0.73, green: 0.70, blue: 0.67) : Color(red: 0.43, green: 0.42, blue: 0.42)
-        accent = dark ? Color(red: 0.99, green: 0.65, blue: 0.39) : Color(red: 0.90, green: 0.41, blue: 0.12)
-        softAccent = dark ? Color(red: 0.26, green: 0.19, blue: 0.15) : Color(red: 1.00, green: 0.91, blue: 0.81)
-        border = dark ? Color.white.opacity(0.10) : Color(red: 0.86, green: 0.77, blue: 0.67).opacity(0.44)
+        let palette = KDesignPalette(theme: theme, dark: dark)
+        background = palette.background
+        surface = palette.surface
+        secondarySurface = palette.raised
+        ink = palette.text
+        secondaryInk = palette.secondaryText
+        accent = palette.primary
+        secondaryAccent = palette.secondary
+        softAccent = palette.primarySoft
+        border = palette.line.opacity(dark ? 0.47 : 0.65)
+        actionInk = palette.actionText
     }
 }
 
@@ -47,9 +53,10 @@ private struct K2Background: View {
     var body: some View {
         ZStack {
             style.background
-            LinearGradient(colors: [style.softAccent.opacity(style.dark ? 0.48 : 0.77), .clear, style.background], startPoint: .topTrailing, endPoint: .bottomLeading)
-            Circle().fill(style.accent.opacity(style.dark ? 0.10 : 0.075))
-                .frame(width: 340, height: 340).blur(radius: 76).offset(x: 160, y: -270)
+            LinearGradient(colors: [style.secondaryAccent.opacity(style.dark ? 0.09 : 0.055), .clear, style.background],
+                           startPoint: .topTrailing, endPoint: .bottomLeading)
+            Circle().fill(style.accent.opacity(style.dark ? 0.07 : 0.045))
+                .frame(width: 310, height: 310).blur(radius: 74).offset(x: 170, y: -240)
         }
         .ignoresSafeArea()
         .allowsHitTesting(false)
@@ -98,7 +105,7 @@ private struct K2ActionButton: View {
                 .font(.system(size: 16, weight: .semibold, design: .rounded))
                 .frame(maxWidth: .infinity)
                 .padding(.vertical, 15)
-                .foregroundStyle(style.dark ? Color(red: 0.13, green: 0.11, blue: 0.09) : Color.white)
+                .foregroundStyle(style.actionInk)
                 .background {
                     RoundedRectangle(cornerRadius: 16, style: .continuous)
                         .fill(style.accent.gradient)
@@ -198,7 +205,7 @@ struct K2ExperienceRoot: View {
     private var scheme: ColorScheme? {
         switch appearance { case "light": return .light; case "dark": return .dark; default: return nil }
     }
-    private var style: K2Style { K2Style(dark: (scheme ?? systemScheme) == .dark) }
+    private var style: K2Style { K2Style(dark: (scheme ?? systemScheme) == .dark, theme: state.settings.theme) }
     private var animation: Animation? { KR1Motion.spring(reduceMotion: reduceMotion, mode: motion) }
 
     var body: some View {
@@ -252,6 +259,14 @@ struct K2ExperienceRoot: View {
         }
         .preferredColorScheme(scheme)
         .tint(style.accent)
+        .onAppear {
+            UserDefaults.standard.set(KDesignWorld.resolve(state.settings.theme).id,
+                                      forKey: KDesignPalette.mirrorKey)
+        }
+        .onChange(of: state.settings.theme) { _, selected in
+            UserDefaults.standard.set(KDesignWorld.resolve(selected).id,
+                                      forKey: KDesignPalette.mirrorKey)
+        }
         .onPreferenceChange(K2FocusHeroFrameKey.self) { frame in
             if !frame.isEmpty { focusHeroFrame = frame }
         }
@@ -303,7 +318,7 @@ struct K2ExperienceRoot: View {
                 Image(systemName: "plus")
                     .font(.system(size: 25, weight: .medium))
                     .frame(width: 53, height: 53)
-                    .foregroundStyle(style.dark ? Color.black : Color.white)
+                    .foregroundStyle(style.actionInk)
                     .background(style.accent.gradient, in: Circle())
                     .matchedGeometryEffect(id: "klarNah.quick.plus", in: quickNamespace, isSource: !quickOpen)
                     .shadow(color: style.accent.opacity(0.24), radius: 8, y: 3)
@@ -353,7 +368,7 @@ struct K2ExperienceRoot: View {
                 HStack(spacing: 13) {
                     Image(systemName: "plus")
                         .font(.system(size: 21, weight: .semibold))
-                        .foregroundStyle(style.dark ? Color.black : Color.white)
+                        .foregroundStyle(style.actionInk)
                         .frame(width: 49, height: 49)
                         .background(style.accent.gradient, in: Circle())
                         .matchedGeometryEffect(id: "klarNah.quick.plus", in: quickNamespace, isSource: true)
@@ -1534,7 +1549,7 @@ private struct K2CalendarScreen: View {
                     Button { newAppointment = true } label: {
                         Label("Termin hinzufügen", systemImage: "plus.circle.fill")
                             .font(.subheadline.weight(.semibold))
-                            .foregroundStyle(style.dark ? Color.black : Color.white)
+                            .foregroundStyle(style.actionInk)
                             .padding(13).background(style.accent, in: Capsule())
                     }
                     KR1ZoomLink { CalendarView() } label: {
@@ -1637,6 +1652,8 @@ private struct K2ThoughtsScreen: View {
 }
 
 private struct K2SettingsScreen: View {
+    @EnvironmentObject private var state: AppState
+    private var styleWorld: String { state.settings.theme }
     @AppStorage(K2Prefs.appearance) private var appearance = "automatic"
     @AppStorage(KR1Motion.key) private var motion = "lebendig"
     @State private var iconError: String?
@@ -1654,10 +1671,25 @@ private struct K2SettingsScreen: View {
                             Text("Hell").tag("light")
                             Text("Dunkel").tag("dark")
                         }.pickerStyle(.segmented)
-                        Text("Die Einstellung gilt auch für die angebundenen Unteransichten; deine bisherigen Design-Einstellungen bleiben gespeichert.")
+                        Text("Jede der drei Farbwelten bietet Hell, Dunkel und automatische iOS-Umschaltung.")
                             .font(.caption).foregroundStyle(style.secondaryInk)
                     }
                 }
+                KR1ZoomLink { KOMPASSThemeGallery() } label: {
+                    K2Card(style: style) {
+                        HStack(spacing: 12) {
+                            Image(systemName: KDesignWorld.resolve(styleWorld).symbol)
+                                .font(.title2).foregroundStyle(style.accent)
+                            VStack(alignment: .leading, spacing: 4) {
+                                Text("Farbwelt").font(.headline).foregroundStyle(style.ink)
+                                Text(KDesignWorld.resolve(styleWorld).title)
+                                    .font(.caption).foregroundStyle(style.secondaryInk)
+                            }
+                            Spacer()
+                            Image(systemName: "chevron.right").foregroundStyle(style.secondaryInk)
+                        }
+                    }
+                }.buttonStyle(.plain)
                 K2Card(style: style) {
                     VStack(alignment: .leading, spacing: 14) {
                         Label("Animationen", systemImage: "sparkles")
@@ -1682,7 +1714,7 @@ private struct K2SettingsScreen: View {
                                 .clipShape(RoundedRectangle(cornerRadius: 17, style: .continuous))
                                 .accessibilityHidden(true)
                             VStack(alignment: .leading, spacing: 4) {
-                                Text("KLAR × NAH")
+                                Text("KOMPASS – Deine Identität")
                                     .font(.subheadline.weight(.bold)).foregroundStyle(style.ink)
                                 Text("Ein eigener Weg statt eines klassischen Kompass-Symbols.")
                                     .font(.caption).foregroundStyle(style.secondaryInk)

@@ -6,9 +6,7 @@ import UIKit
 struct KWorld {
     let theme: KOMPASSTheme
     init(_ name: String) { theme = KOMPASSTheme.named(name) }
-    // R1.2: bestehende Inhalte übernehmen nun die KLAR × NAH-Farben.
-    // Die gespeicherte historische Theme-Wahl wird nicht verändert; die neue
-    // Darstellung ist über kompass.k2.appearance.v1 steuerbar.
+
     var dark: Bool {
         switch UserDefaults.standard.string(forKey: "kompass.k2.appearance.v1") ?? "automatic" {
         case "dark": return true
@@ -16,64 +14,26 @@ struct KWorld {
         default: return UITraitCollection.current.userInterfaceStyle == .dark
         }
     }
-    var background: Color {
-        dark ? Color(red: 0.106, green: 0.098, blue: 0.098)
-             : Color(red: 0.994, green: 0.972, blue: 0.948)
-    }
-    var surface: Color {
-        dark ? Color(red: 0.17, green: 0.157, blue: 0.153) : .white
-    }
-    var strongSurface: Color { surface }
-    var ink: Color {
-        dark ? Color(red: 0.97, green: 0.941, blue: 0.906)
-             : Color(red: 0.19, green: 0.20, blue: 0.22)
-    }
-    var muted: Color {
-        dark ? Color(red: 0.73, green: 0.70, blue: 0.67)
-             : Color(red: 0.43, green: 0.42, blue: 0.42)
-    }
-    var accent: Color {
-        dark ? Color(red: 0.99, green: 0.65, blue: 0.39)
-             : Color(red: 0.90, green: 0.41, blue: 0.12)
-    }
-    var secondary: Color { Color(red: 0.98, green: 0.72, blue: 0.48) }
-    var artName: String { "World\(theme.id)" }
-    var headline: String {
-        switch theme.id {
-        case "Zen": return "Ein ruhiger Anfang."
-        case "Noir": return "Klarheit im Moment."
-        case "Sunset": return "Heute ist dein Tag."
-        case "Forest": return "Wachse in deinem Tempo."
-        case "Lavender": return "Mach es dir leicht."
-        case "Mono": return "Weniger. Aber besser."
-        default: return "Dein Weg. Dein Tempo."
-        }
-    }
-    var motivation: String {
-        switch theme.id {
-        case "Noir", "Mono": return "Nur der nächste Schritt zählt."
-        case "Zen", "Lavender": return "Es darf heute leicht sein."
-        default: return "Du musst nicht alles auf einmal schaffen."
-        }
-    }
+    var background: Color { KDesignPalette.adaptive(theme.id, .background) }
+    var surface: Color { KDesignPalette.adaptive(theme.id, .surface) }
+    var strongSurface: Color { KDesignPalette.adaptive(theme.id, .raised) }
+    var ink: Color { KDesignPalette.adaptive(theme.id, .text) }
+    var muted: Color { KDesignPalette.adaptive(theme.id, .secondaryText) }
+    var accent: Color { KDesignPalette.adaptive(theme.id, .primary) }
+    var secondary: Color { KDesignPalette.adaptive(theme.id, .secondary) }
+    var headline: String { "Dein Weg. Dein Tempo." }
+    var motivation: String { "Nur der nächste Schritt zählt." }
 }
 
 struct KWorldBackground: View {
     let world: KWorld
     @Environment(\.colorScheme) private var scheme
     var body: some View {
-        // Auch alte Unteransichten bekommen denselben zurückhaltenden Hintergrund
-        // wie Mein Jetzt – ohne animierte alte Weltbilder und Neon-Leuchteffekte.
+        let p = KDesignPalette(theme: world.theme.id, dark: scheme == .dark)
         ZStack {
-            let dark = scheme == .dark
-            let base = dark ? Color(red: 0.106, green: 0.098, blue: 0.098)
-                            : Color(red: 0.994, green: 0.972, blue: 0.948)
-            base
-            LinearGradient(
-                colors: [Color(red: 0.97, green: 0.66, blue: 0.40).opacity(dark ? 0.10 : 0.13), .clear, base],
-                startPoint: .topTrailing,
-                endPoint: .bottomLeading
-            )
+            p.background
+            LinearGradient(colors: [p.secondary.opacity(0.085), .clear, p.background],
+                           startPoint: .topTrailing, endPoint: .bottomLeading)
         }
         .ignoresSafeArea()
         .allowsHitTesting(false)
@@ -94,17 +54,17 @@ struct KGlassCard<Content: View>: View {
     }
     var body: some View {
         let dark = scheme == .dark
-        let surface = dark ? Color(red: 0.17, green: 0.157, blue: 0.153) : Color.white
+        let p = KDesignPalette(theme: world.theme.id, dark: dark)
         VStack(alignment: .leading, spacing: 13) { content }
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(padding)
             .background {
                 RoundedRectangle(cornerRadius: 23, style: .continuous)
-                    .fill(surface)
+                    .fill(p.surface)
                     .overlay(KR1LiveSurface(tint: world.accent, corner: 23, intensity: overdrive ? 1.0 : 0.7))
             }
             .overlay(RoundedRectangle(cornerRadius: 23, style: .continuous)
-                .strokeBorder(Color(red: 0.78, green: 0.64, blue: 0.51).opacity(dark ? 0.24 : 0.20), lineWidth: 0.8))
+                .strokeBorder(p.line.opacity(dark ? 0.46 : 0.62), lineWidth: 0.8))
             .shadow(color: .black.opacity(dark ? 0.11 : 0.04), radius: 13, y: 6)
             .shadow(color: world.accent.opacity(overdrive ? 0.12 : 0.04), radius: overdrive ? 20 : 10, y: 8)
     }
@@ -143,32 +103,26 @@ struct KWorldHeader: View {
     let world: KWorld
     @Environment(\.colorScheme) private var scheme
     var body: some View {
-        let dark = scheme == .dark
-        let ink = dark ? Color(red: 0.97, green: 0.94, blue: 0.91)
-                       : Color(red: 0.19, green: 0.20, blue: 0.22)
-        let muted = dark ? Color(red: 0.73, green: 0.70, blue: 0.67)
-                         : Color(red: 0.43, green: 0.42, blue: 0.42)
-        let orange = dark ? Color(red: 0.99, green: 0.65, blue: 0.39)
-                          : Color(red: 0.90, green: 0.41, blue: 0.12)
+        let p = KDesignPalette(theme: world.theme.id, dark: scheme == .dark)
         HStack(alignment: .center, spacing: 14) {
             VStack(alignment: .leading, spacing: 9) {
                 Text(kicker.uppercased())
                     .font(.system(size: 11, weight: .semibold, design: .rounded))
-                    .tracking(1.6).foregroundStyle(orange)
+                    .tracking(1.6).foregroundStyle(p.primary)
                 Text(title)
                     .font(.system(size: 32, weight: .bold, design: .rounded))
-                    .tracking(-0.9).foregroundStyle(ink)
+                    .tracking(-0.9).foregroundStyle(p.text)
                     .fixedSize(horizontal: false, vertical: true)
                 Text(subtitle)
-                    .font(.subheadline).foregroundStyle(muted)
+                    .font(.subheadline).foregroundStyle(p.secondaryText)
                     .fixedSize(horizontal: false, vertical: true)
             }
             Spacer(minLength: 2)
             Image(systemName: icon)
                 .font(.system(size: 24, weight: .medium))
-                .foregroundStyle(orange)
+                .foregroundStyle(p.primary)
                 .frame(width: 57, height: 57)
-                .background(orange.opacity(0.11), in: RoundedRectangle(cornerRadius: 17))
+                .background(p.primary.opacity(0.11), in: RoundedRectangle(cornerRadius: 17))
                 .accessibilityHidden(true)
         }
         .padding(.top, 12).padding(.bottom, 11)
@@ -260,17 +214,14 @@ struct KOpening: View {
 // Die bestehenden detaillierten Editoren und Formulare werden ebenfalls in die
 // neue Farb- und Hintergrundwelt integriert. Ihre Fachlogik bleibt unangetastet.
 private struct KDetailCanvasModifier: ViewModifier {
-    @Environment(\.colorScheme) private var scheme
+    @EnvironmentObject private var state: AppState
     func body(content: Content) -> some View {
-        let dark = scheme == .dark
-        let orange = dark ? Color(red: 0.99, green: 0.65, blue: 0.39)
-                          : Color(red: 0.90, green: 0.41, blue: 0.12)
-        let base = dark ? Color(red: 0.106, green: 0.098, blue: 0.098)
-                        : Color(red: 0.994, green: 0.972, blue: 0.948)
+        let base = KDesignPalette.adaptive(state.settings.theme, .background)
+        let accent = KDesignPalette.adaptive(state.settings.theme, .primary)
         content
             .scrollContentBackground(.hidden)
             .background(base.ignoresSafeArea())
-            .tint(orange)
+            .tint(accent)
     }
 }
 

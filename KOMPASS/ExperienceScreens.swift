@@ -22,6 +22,7 @@ struct KExperienceRoot: View {
     @EnvironmentObject private var state: AppState
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @AppStorage(KR1Motion.key) private var r1Motion = "lebendig"
+    @AppStorage("kompass.k2.appearance.v1") private var appearance = "automatic"
     @AppStorage("kompass.rewards.enabled.v1") private var rewardsEnabled = true
     @AppStorage("kompass.rewards.haptics.v1") private var rewardHaptics = true
     @Namespace private var dockNamespace
@@ -76,7 +77,7 @@ struct KExperienceRoot: View {
             await KOMPASSReminders.syncAllAppointments(CalendarStore.shared.entries)
             await KOMPASSReminders.syncAllTasks(state.tasks)
         }
-        .preferredColorScheme(world.theme.colorScheme)
+        .preferredColorScheme(appearance == "dark" ? .dark : (appearance == "light" ? .light : nil))
         .tint(world.accent)
         .background(KOMPASSKeyboardTapDismiss().frame(width: 0, height: 0))
     }

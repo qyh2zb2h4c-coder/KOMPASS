@@ -147,7 +147,7 @@ struct KVisualSettingsView: View {
                         .font(.footnote).foregroundStyle(world.muted)
                 }
                 NavigationLink { KOMPASSThemeGallery() } label: {
-                    KActionTile(icon: "paintpalette", title: "Designwelt wechseln", subtitle: "Sieben Welten und passende App-Icons", world: world)
+                    KActionTile(icon: "paintpalette", title: "Designwelt wechseln", subtitle: "Drei Welten, jeweils hell und dunkel", world: world)
                 }.buttonStyle(.plain)
             }
             .padding(20)

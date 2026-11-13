@@ -1,17 +1,22 @@
 import SwiftUI
 import UIKit
 
-// R1: Gemeinsame, rein visuelle Sprache für NEON FLOW × LIQUID LIFE.
+// R1: Gemeinsame, rein visuelle Sprache für die drei neuen Farbwelten.
 // Keine Migration und keinerlei Zugriff auf Daten-/KI- oder Backup-Schlüssel.
 enum KR1Palette {
-    static let night = Color(red: 0.106, green: 0.098, blue: 0.098)
-    static let midnight = Color(red: 0.17, green: 0.157, blue: 0.153)
-    static let violet = Color(red: 0.90, green: 0.41, blue: 0.12)
-    static let electric = Color(red: 0.99, green: 0.65, blue: 0.39)
-    static let cyan = Color(red: 0.97, green: 0.63, blue: 0.31)
-    static let pink = Color(red: 0.96, green: 0.75, blue: 0.54)
-    static let silver = Color(red: 0.97, green: 0.94, blue: 0.90)
-    static var spectrum: [Color] { [violet, electric, cyan, violet, pink] }
+    // Bestehende Symbolnamen bleiben erhalten, aber ihre Farben folgen nun
+    // der gerade gewählten KOMPASS-Farbwelt statt dem früheren Neon-Spektrum.
+    private static func c(_ tone: KDesignTone) -> Color {
+        KDesignPalette.adaptive(KDesignPalette.mirroredWorld, tone)
+    }
+    static var night: Color { c(.background) }
+    static var midnight: Color { c(.surface) }
+    static var violet: Color { c(.primary) }
+    static var electric: Color { c(.secondary) }
+    static var cyan: Color { c(.secondary) }
+    static var pink: Color { c(.tertiary) }
+    static var silver: Color { c(.text) }
+    static var spectrum: [Color] { [violet, electric, cyan, pink] }
     static var shine: LinearGradient {
         LinearGradient(colors: [violet, electric, cyan], startPoint: .topLeading, endPoint: .bottomTrailing)
     }
@@ -47,7 +52,7 @@ struct KR1ShimmerBar: View {
     @AppStorage(KR1Motion.key) private var motion = "lebendig"
 
     private var enabled: Bool {
-        !reduceMotion && motion != "ruhig" && !ProcessInfo.processInfo.isLowPowerModeEnabled && phase == .active
+        !reduceMotion && motion == "wow" && !ProcessInfo.processInfo.isLowPowerModeEnabled && phase == .active
     }
     var body: some View {
         GeometryReader { geometry in
@@ -61,7 +66,7 @@ struct KR1ShimmerBar: View {
                     .overlay(alignment: .leading) {
                         if filled > 10 {
                             if enabled {
-                                TimelineView(.animation(minimumInterval: 1.0 / 30.0, paused: !enabled)) { context in
+                                TimelineView(.animation(minimumInterval: 1.0 / 20.0, paused: !enabled)) { context in
                                     let cycle = isActive ? (motion == "wow" ? 0.95 : 1.35) : (motion == "wow" ? 2.0 : 2.7)
                                     let phase = context.date.timeIntervalSinceReferenceDate.truncatingRemainder(dividingBy: cycle) / cycle
                                     let offset = (-streak) + (filled + streak * 1.45) * phase
@@ -171,54 +176,47 @@ struct KR1LiveSurface: View {
     @AppStorage(KR1Motion.key) private var motion = "lebendig"
 
     private var active: Bool {
-        KR1Motion.shouldAnimate(reduceMotion: reduceMotion, mode: motion) && phase == .active
+        motion == "wow" && KR1Motion.shouldAnimate(reduceMotion: reduceMotion, mode: motion) && phase == .active
     }
 
     var body: some View {
         GeometryReader { proxy in
             let width = max(0, proxy.size.width)
             let height = max(0, proxy.size.height)
-            TimelineView(.animation(minimumInterval: motion == "wow" ? 1.0 / 20.0 : 1.0 / 12.0,
-                                    paused: !active)) { context in
-                let t = context.date.timeIntervalSinceReferenceDate
-                let speed = motion == "wow" ? 1.15 : 0.62
-                let travelX = CGFloat(cos(t * speed)) * 88 * intensity
-                let travelY = CGFloat(sin(t * speed * 0.84)) * 56 * intensity
-                let driftX = CGFloat(sin(t * speed * 0.63)) * 124 * intensity
-                let driftY = CGFloat(cos(t * speed * 0.58)) * 86 * intensity
-                let cycle = motion == "wow" ? 2.15 : 3.0
-                let sweep = CGFloat(t.truncatingRemainder(dividingBy: cycle) / cycle)
-                ZStack {
-                    Color.clear
-                    if active {
-                        Circle()
-                            .fill(tint.opacity(motion == "wow" ? 0.15 : 0.065))
-                            .frame(width: 130, height: 130)
-                            .blur(radius: 26)
-                            .offset(x: travelX, y: travelY)
-                        Circle()
-                            .fill(Color.white.opacity(motion == "wow" ? 0.085 : 0.028))
-                            .frame(width: 80, height: 80)
-                            .blur(radius: 16)
-                            .offset(x: driftX, y: driftY)
-                        LinearGradient(
-                            colors: [.clear,
-                                     Color.white.opacity(motion == "wow" ? 0.15 : 0.055),
-                                     .clear],
-                            startPoint: .topLeading, endPoint: .bottomTrailing
-                        )
-                        // The gradient MUST be sized to the host, not to its own
-                        // infinitely flexible proposed layout.
-                        .frame(width: width, height: height)
-                        .offset(x: -width + sweep * (2 * width))
-                        .blendMode(.screen)
+            if active && width > 1 && height > 1 {
+                TimelineView(.animation(minimumInterval: 1.0 / 18.0)) { context in
+                    let t = context.date.timeIntervalSinceReferenceDate
+                    let orbit = CGFloat(t * 0.56)
+                    let x = width * (0.5 + 0.34 * cos(orbit))
+                    let y = height * (0.5 + 0.34 * sin(orbit * 0.8))
+                    let sweep = CGFloat(t.truncatingRemainder(dividingBy: 3.6) / 3.6)
+                    ZStack {
+                        // Gedämpfte Tiefe statt opaker weißer Flächen über Schrift.
+                        RadialGradient(colors: [tint.opacity(0.17 * intensity), .clear],
+                                       center: UnitPoint(x: x / width, y: y / height),
+                                       startRadius: 2, endRadius: max(width, height) * 0.57)
+                        RadialGradient(colors: [KR1Palette.cyan.opacity(0.09 * intensity), .clear],
+                                       center: UnitPoint(x: 1 - x / width, y: 1 - y / height),
+                                       startRadius: 1, endRadius: max(width, height) * 0.49)
+                        // Eine schmale Lichtspur mit langem Intervall statt permanenter Schimmerwand.
+                        Capsule()
+                            .fill(LinearGradient(colors: [.clear, tint.opacity(0.20 * intensity), .clear],
+                                                 startPoint: .leading, endPoint: .trailing))
+                            .frame(width: min(width * 0.36, 165), height: max(height * 1.8, 70))
+                            .rotationEffect(.degrees(26))
+                            .offset(x: -width * 0.85 + sweep * width * 1.70)
+                            .blur(radius: 8)
+                        RoundedRectangle(cornerRadius: corner, style: .continuous)
+                            .strokeBorder(AngularGradient(colors: [tint.opacity(0.025), tint.opacity(0.36 * intensity),
+                                                                   KR1Palette.cyan.opacity(0.28 * intensity), tint.opacity(0.025)],
+                                                          center: .center, startAngle: .degrees(Double(t) * 10),
+                                                          endAngle: .degrees(Double(t) * 10 + 360)), lineWidth: 1.15)
                     }
+                    .frame(width: width, height: height)
+                    .clipShape(RoundedRectangle(cornerRadius: corner, style: .continuous))
                 }
                 .frame(width: width, height: height)
-                .clipped()
             }
-            .frame(width: width, height: height)
-            .clipShape(RoundedRectangle(cornerRadius: corner, style: .continuous))
         }
         .allowsHitTesting(false)
         .accessibilityHidden(true)
@@ -234,7 +232,7 @@ struct KR1FluidField: View {
     @State private var drift = false
     var body: some View {
         GeometryReader { geometry in
-            let animated = KR1Motion.shouldAnimate(reduceMotion: reduceMotion, mode: motion) && liveWorlds && !calm && phase == .active
+            let animated = motion == "wow" && KR1Motion.shouldAnimate(reduceMotion: reduceMotion, mode: motion) && liveWorlds && !calm && phase == .active
             ZStack {
                 KR1Palette.night
                 LinearGradient(colors: [KR1Palette.midnight.opacity(0.7), KR1Palette.night, KR1Palette.midnight.opacity(0.9)], startPoint: .topLeading, endPoint: .bottomTrailing)
@@ -275,7 +273,7 @@ struct KR1Emblem: View {
     @AppStorage(KR1Motion.key) private var motion = "lebendig"
     @State private var turned = false
     var body: some View {
-        let animates = KR1Motion.shouldAnimate(reduceMotion: reduceMotion, mode: motion)
+        let animates = motion == "wow" && KR1Motion.shouldAnimate(reduceMotion: reduceMotion, mode: motion)
         ZStack {
             Circle().fill(KR1Palette.violet.opacity(0.22)).blur(radius: size * 0.20)
             Circle().stroke(KR1Palette.silver.opacity(0.12), lineWidth: 1.2).padding(size * 0.055)
@@ -362,7 +360,7 @@ struct KR1Pulse: View {
             .scaleEffect(expanded ? 1.25 : 0.77)
             .opacity(expanded ? 0.02 : 0.8)
             .onAppear {
-                if active && KR1Motion.shouldAnimate(reduceMotion: reduceMotion, mode: motion) {
+                if active && motion == "wow" && KR1Motion.shouldAnimate(reduceMotion: reduceMotion, mode: motion) {
                     withAnimation(.easeOut(duration: 2.4).repeatForever(autoreverses: false)) { expanded = true }
                 }
             }
