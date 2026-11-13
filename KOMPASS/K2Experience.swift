@@ -187,7 +187,7 @@ private enum K2Tab: String, CaseIterable {
 
 // Eine einzige, vollständige Bereichsliste – dieselben IDs werden für die Favoriten verwendet.
 private enum K2Area: String, CaseIterable, Identifiable {
-    case thoughts, wellbeing, medical, medication, household, ai, tasks, calendar, settings, backup
+    case thoughts, wellbeing, medical, medication, household, tasks, calendar, settings, backup
     var id: String { rawValue }
     var title: String {
         switch self {
@@ -196,7 +196,6 @@ private enum K2Area: String, CaseIterable, Identifiable {
         case .medical: return "Arztgespräche"
         case .medication: return "Medikation"
         case .household: return "Haushaltstimer"
-        case .ai: return "KI-Begleiter"
         case .tasks: return "Aufgaben & Routinen"
         case .calendar: return "Kalender"
         case .settings: return "Einstellungen"
@@ -210,7 +209,6 @@ private enum K2Area: String, CaseIterable, Identifiable {
         case .medical: return "Themen und Termine"
         case .medication: return "Einnahme und Vorrat"
         case .household: return "Waschmaschine & mehr"
-        case .ai: return "Gedanken sortieren"
         case .tasks: return "Planen und beginnen"
         case .calendar: return "Deine Termine"
         case .settings: return "Darstellung anpassen"
@@ -224,7 +222,6 @@ private enum K2Area: String, CaseIterable, Identifiable {
         case .medical: return "stethoscope"
         case .medication: return "pills"
         case .household: return "timer"
-        case .ai: return "sparkles"
         case .tasks: return "checkmark.circle"
         case .calendar: return "calendar"
         case .settings: return "slider.horizontal.3"
@@ -979,7 +976,7 @@ private struct K2AreaLink: View {
     private var routeMotion: KR1RouteMotion {
         switch area {
         case .tasks, .medication: return .expand
-        case .thoughts, .wellbeing, .medical, .calendar, .ai: return .glide
+        case .thoughts, .wellbeing, .medical, .calendar: return .glide
         case .settings, .backup, .household: return .subtle
         }
     }
@@ -990,7 +987,6 @@ private struct K2AreaLink: View {
         case .medical: AppointmentModeView()
         case .medication: MedicationView()
         case .household: KHouseholdTimerView()
-        case .ai: LocalCompanionView()
         case .tasks: TasksView()
         case .calendar: CalendarView()
         case .settings: K2SettingsScreen(style: style)
@@ -1404,7 +1400,11 @@ private struct K2FavoritesEditor: View {
     @Environment(\.dismiss) private var dismiss
     @AppStorage(K2Prefs.favorites) private var favoritesString = "thoughts,household,wellbeing"
     let style: K2Style
-    private var selected: [String] { favoritesString.split(separator: ",").map(String.init) }
+    // Historische Favoriten-ID "ai" wird ausgeblendet, aber nicht blind gelöscht.
+    private var selected: [String] {
+        favoritesString.split(separator: ",").map(String.init)
+            .filter { K2Area(rawValue: $0) != nil }
+    }
     var body: some View {
         NavigationStack {
             ScrollView {

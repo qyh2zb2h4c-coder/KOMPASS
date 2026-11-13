@@ -91,6 +91,16 @@ struct TaskItem: Identifiable, Codable {
     }
 }
 
+// Antworten und Rückfragen bleiben bei ihrem Journaleintrag und sind damit
+// Teil des bestehenden A1/A2-Journalbackups – kein separater ungesicherter Store.
+struct JournalAdviceTurn: Identifiable, Codable {
+    var id: UUID = UUID()
+    var date: Date = Date()
+    var user: Bool
+    var text: String
+    var provider: String? = nil
+}
+
 struct JournalEntry: Identifiable, Codable {
     var id: UUID = UUID()
     var date: Date = Date()
@@ -100,15 +110,18 @@ struct JournalEntry: Identifiable, Codable {
     // J2: Nur eine lokale Referenz, keine Kopie des Journaltextes im Termin.
     var markedForDoctor: Bool = false
     var linkedAppointmentID: UUID? = nil
+    var adviceMessages: [JournalAdviceTurn] = []
 
     enum CodingKeys: String, CodingKey {
-        case id, date, mood, title, body, markedForDoctor, linkedAppointmentID
+        case id, date, mood, title, body, markedForDoctor, linkedAppointmentID, adviceMessages
     }
     init(id: UUID = UUID(), date: Date = Date(), mood: Int? = nil, title: String, body: String,
-         markedForDoctor: Bool = false, linkedAppointmentID: UUID? = nil) {
+         markedForDoctor: Bool = false, linkedAppointmentID: UUID? = nil,
+         adviceMessages: [JournalAdviceTurn] = []) {
         self.id = id; self.date = date; self.mood = mood
         self.title = title; self.body = body
         self.markedForDoctor = markedForDoctor; self.linkedAppointmentID = linkedAppointmentID
+        self.adviceMessages = adviceMessages
     }
     init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
@@ -119,6 +132,7 @@ struct JournalEntry: Identifiable, Codable {
         body = try c.decode(String.self, forKey: .body)
         markedForDoctor = try c.decodeIfPresent(Bool.self, forKey: .markedForDoctor) ?? false
         linkedAppointmentID = try c.decodeIfPresent(UUID.self, forKey: .linkedAppointmentID)
+        adviceMessages = try c.decodeIfPresent([JournalAdviceTurn].self, forKey: .adviceMessages) ?? []
     }
 }
 

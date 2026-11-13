@@ -652,9 +652,6 @@ struct KExperienceMind: View {
                     }
                 }
                 KSectionHeading("Unterstützung")
-                KR1ZoomLink(motion: .glide) { LocalCompanionView() } label: {
-                    KActionTile(icon: "bubble.left.and.text.bubble.right", title: "KI-Begleiter", subtitle: "Fragen stellen · Gedanken ordnen", world: world)
-                }.buttonStyle(.plain)
                 KR1ZoomLink(motion: .glide) { WellbeingView() } label: {
                     KActionTile(icon: "heart.text.square", title: "Wohlbefinden & Journal", subtitle: "So geht es dir wirklich", world: world)
                 }.buttonStyle(.plain)
@@ -709,9 +706,6 @@ struct KExperienceHub: View {
                     }
                     KR1ZoomLink(motion: .glide) { AppointmentModeView() } label: {
                         KR1AreaTile(icon: "stethoscope", title: "Arztgespräche", subtitle: "Gut vorbereitet", world: world)
-                    }
-                    KR1ZoomLink(motion: .glide) { LocalCompanionView() } label: {
-                        KR1AreaTile(icon: "sparkles", title: "KI-Begleiter", subtitle: "Gedanken ordnen", world: world)
                     }
                     KR1ZoomLink(motion: .expand) { MedicationView() } label: {
                         KR1AreaTile(icon: "pills", title: "Medikation", subtitle: "Einnahme & Termine", world: world)

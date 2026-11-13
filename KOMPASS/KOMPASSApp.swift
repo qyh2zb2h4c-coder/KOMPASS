@@ -916,6 +916,7 @@ struct WellbeingView: View {
     @State private var selectedMood: Int? = nil
     @State private var searchText = ""
     @State private var entryToEdit: JournalEntry? = nil
+    @State private var entryForAdvice: JournalEntry? = nil
     @State private var title = ""
     @State private var note = ""
     @State private var showSaved = false
@@ -978,17 +979,21 @@ struct WellbeingView: View {
                     NavigationLink("Gedankenfänger öffnen") { ThoughtsView() }
                 }
                 Panel {
-                    Label("Mein Begleiter · lokale Apple-KI", systemImage: "brain.head.profile").font(.headline)
-                    Text("Gedanken sortieren und Unterstützung finden – ohne externen KI-Dienst.")
-                    NavigationLink("Begleiter öffnen") { LocalCompanionView() }
-                }
-                Panel {
                     Label("Für schwierige Momente", systemImage: "leaf").font(.headline)
                     Text("1. Benenne, was du gerade fühlst.\n2. Frag dich: Was brauche ich jetzt?\n3. Wähle eine kleine, freundliche Handlung.\n4. Du musst nicht alles sofort lösen.")
                     Text("Diese Übungen sind keine Therapie und keine Krisenversorgung.").font(.caption).foregroundStyle(.secondary)
                 }
-                if !state.journal.isEmpty {
+                HStack {
                     Text("Dein Journal").font(.headline)
+                    Spacer()
+                    NavigationLink {
+                        JournalAIArchiveView()
+                    } label: {
+                        Label("Frühere KI-Chats", systemImage: "archivebox")
+                            .font(.caption)
+                    }
+                }
+                if !state.journal.isEmpty {
                     TextField("Einträge durchsuchen", text: $searchText)
                         .textFieldStyle(.roundedBorder)
                     ForEach(state.journal.filter { entry in
@@ -1055,6 +1060,14 @@ struct WellbeingView: View {
                             }
                             if !entry.title.isEmpty { Text(entry.title).font(.headline) }
                             if !entry.body.isEmpty { Text(entry.body) }
+                            Button {
+                                entryForAdvice = entry
+                            } label: {
+                                Label(entry.adviceMessages.isEmpty ? "Rat von KI" : "KI-Gespräch öffnen",
+                                      systemImage: "sparkles")
+                            }
+                            .buttonStyle(.bordered)
+                            .accessibilityHint("Nur auf deinen Tastendruck. Zunächst wird kein Text übertragen.")
                         }
                     }
                 }
@@ -1122,6 +1135,9 @@ struct WellbeingView: View {
                         }
                     }
                 }
+            }
+            .sheet(item: $entryForAdvice) { entry in
+                JournalAIAdviceView(entryID: entry.id)
             }
             .sheet(item: $entryToEdit) { entry in
                 JournalEditSheet(entry: entry) { updated in
