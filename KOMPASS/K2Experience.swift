@@ -50,16 +50,70 @@ private struct K2Style {
 
 private struct K2Background: View {
     let style: K2Style
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.scenePhase) private var scenePhase
+    @AppStorage(KR1Motion.key) private var motion = "lebendig"
+    @AppStorage("kompass.visuals.calm.v1") private var calm = false
+    @State private var drifting = false
+
+    // Sehr langsame Bewegung ohne Timeline, Video-Decoder oder Frame-Schleife.
+    private var ambientEnabled: Bool {
+        motion == "wow" && !reduceMotion && !calm && scenePhase == .active &&
+        !ProcessInfo.processInfo.isLowPowerModeEnabled
+    }
+
     var body: some View {
-        ZStack {
-            style.background
-            LinearGradient(colors: [style.secondaryAccent.opacity(style.dark ? 0.09 : 0.055), .clear, style.background],
-                           startPoint: .topTrailing, endPoint: .bottomLeading)
-            Circle().fill(style.accent.opacity(style.dark ? 0.07 : 0.045))
-                .frame(width: 310, height: 310).blur(radius: 74).offset(x: 170, y: -240)
+        GeometryReader { geometry in
+            ZStack {
+                style.background
+                LinearGradient(
+                    colors: [style.secondaryAccent.opacity(style.dark ? 0.09 : 0.055),
+                             .clear, style.background],
+                    startPoint: .topTrailing, endPoint: .bottomLeading
+                )
+                Circle()
+                    .fill(style.accent.opacity(style.dark ? 0.07 : 0.045))
+                    .frame(width: 310, height: 310)
+                    .blur(radius: 74)
+                    .offset(x: 170, y: -240)
+
+                // Der Ambient-Effekt sitzt hinter allen Karten und Interaktionen.
+                if ambientEnabled {
+                    Ellipse()
+                        .fill(style.accent.opacity(style.dark ? 0.19 : 0.095))
+                        .frame(width: min(geometry.size.width * 0.72, 285),
+                               height: min(geometry.size.height * 0.30, 240))
+                        .blur(radius: 52)
+                        .offset(x: drifting ? geometry.size.width * 0.29 : -geometry.size.width * 0.29,
+                                y: drifting ? -geometry.size.height * 0.22 : geometry.size.height * 0.24)
+                    Ellipse()
+                        .fill(style.secondaryAccent.opacity(style.dark ? 0.13 : 0.075))
+                        .frame(width: min(geometry.size.width * 0.64, 250),
+                               height: min(geometry.size.height * 0.27, 210))
+                        .blur(radius: 48)
+                        .offset(x: drifting ? -geometry.size.width * 0.23 : geometry.size.width * 0.28,
+                                y: drifting ? geometry.size.height * 0.20 : -geometry.size.height * 0.26)
+                }
+            }
+            .frame(width: geometry.size.width, height: geometry.size.height)
+            .clipped()
+            .onAppear { refreshAmbient() }
+            .onChange(of: ambientEnabled) { _, _ in refreshAmbient() }
         }
         .ignoresSafeArea()
         .allowsHitTesting(false)
+        .accessibilityHidden(true)
+    }
+
+    private func refreshAmbient() {
+        guard ambientEnabled else {
+            drifting = false
+            return
+        }
+        guard !drifting else { return }
+        withAnimation(.easeInOut(duration: 19).repeatForever(autoreverses: true)) {
+            drifting = true
+        }
     }
 }
 
