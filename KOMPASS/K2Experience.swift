@@ -587,26 +587,64 @@ private struct K2Splash: View {
     @State private var revealedLetters = 0
     @State private var captionVisible = false
     @State private var lightSweep = false
+    @State private var finale = false
     private let letters = Array("KOMPASS")
 
-    private var dramatic: Bool { motion == "wow" && !reduceMotion && !ProcessInfo.processInfo.isLowPowerModeEnabled }
-    private var canAnimate: Bool { !reduceMotion && !ProcessInfo.processInfo.isLowPowerModeEnabled }
+    // Das aufwändige Intro ist nur bei freiwillig aktiviertem WOW sichtbar.
+    // Die Choreografie hat keinen unendlichen Timeline- oder Partikel-Loop.
+    private var dramatic: Bool {
+        motion == "wow" && !reduceMotion && !ProcessInfo.processInfo.isLowPowerModeEnabled
+    }
+    private var canAnimate: Bool {
+        !reduceMotion && !ProcessInfo.processInfo.isLowPowerModeEnabled
+    }
+
     var body: some View {
         ZStack {
             K2Background(style: style)
+
             if dramatic {
                 Circle()
-                    .fill(style.accent.opacity(0.12))
-                    .frame(width: 325, height: 325)
-                    .blur(radius: 55)
-                    .scaleEffect(lightSweep ? 1.65 : 0.6)
-                    .opacity(lightSweep ? 0.25 : 0.9)
-                    .allowsHitTesting(false)
+                    .fill(style.accent.opacity(0.22))
+                    .frame(width: 260, height: 260)
+                    .blur(radius: 60)
+                    .offset(x: -90, y: -100)
+                    .scaleEffect(lightSweep ? 1.30 : 0.70)
+                    .opacity(lightSweep ? 0.52 : 0.82)
+                Circle()
+                    .fill(style.secondaryAccent.opacity(0.18))
+                    .frame(width: 230, height: 230)
+                    .blur(radius: 58)
+                    .offset(x: 100, y: 105)
+                    .scaleEffect(lightSweep ? 1.22 : 0.75)
+                    .opacity(lightSweep ? 0.49 : 0.78)
             }
-            VStack(spacing: 19) {
+
+            VStack(spacing: 18) {
                 ZStack {
+                    if dramatic {
+                        Circle()
+                            .stroke(style.secondaryAccent.opacity(0.34), lineWidth: 1)
+                            .frame(width: 204, height: 204)
+                            .scaleEffect(lightSweep ? 1 : 0.70)
+                            .opacity(lightSweep ? 0.85 : 0)
+                        Circle()
+                            .stroke(style.accent.opacity(0.56),
+                                    style: StrokeStyle(lineWidth: 1.4, dash: [3, 11]))
+                            .frame(width: 180, height: 180)
+                            .rotationEffect(.degrees(lightSweep ? 35 : -25))
+                            .opacity(lightSweep ? 0.85 : 0)
+                        ForEach(0..<8, id: \.self) { index in
+                            Capsule()
+                                .fill(index.isMultiple(of: 2) ? style.accent : style.secondaryAccent)
+                                .frame(width: 2, height: finale ? 15 : 5)
+                                .offset(y: -112)
+                                .rotationEffect(.degrees(Double(index) * 45))
+                                .opacity(finale ? 0.85 : 0)
+                        }
+                    }
                     Circle()
-                        .stroke(style.accent.opacity(0.14), lineWidth: 3)
+                        .stroke(style.accent.opacity(0.18), lineWidth: 3)
                         .frame(width: 142, height: 142)
                     Circle()
                         .trim(from: 0.01, to: max(0.015, ringProgress))
@@ -614,46 +652,59 @@ private struct K2Splash: View {
                                 style: StrokeStyle(lineWidth: 5, lineCap: .round))
                         .frame(width: 142, height: 142)
                         .rotationEffect(.degrees(-90))
-                        .shadow(color: style.accent.opacity(dramatic ? 0.65 : 0.15), radius: dramatic ? 15 : 4)
+                        .shadow(color: style.accent.opacity(dramatic ? 0.50 : 0.12),
+                                radius: dramatic ? 13 : 3)
                     if dramatic {
                         Circle()
-                            .trim(from: 0.04, to: 0.21)
-                            .stroke(Color.white.opacity(0.65), style: StrokeStyle(lineWidth: 1.5, lineCap: .round))
+                            .trim(from: 0.02, to: 0.19)
+                            .stroke(style.secondaryAccent.opacity(0.87),
+                                    style: StrokeStyle(lineWidth: 2, lineCap: .round))
                             .frame(width: 157, height: 157)
-                            .rotationEffect(.degrees(lightSweep ? 300 : -65))
+                            .rotationEffect(.degrees(lightSweep ? 285 : -55))
                     }
                     Image(systemName: "safari")
                         .font(.system(size: 72, weight: .ultraLight))
                         .foregroundStyle(style.accent)
-                        .scaleEffect(emblemVisible ? 1 : 0.5)
-                        .rotationEffect(.degrees(dramatic && !emblemVisible ? -24 : 0))
+                        .scaleEffect(emblemVisible ? (finale && dramatic ? 1.06 : 1) : 0.48)
+                        .rotationEffect(.degrees(dramatic && !emblemVisible ? -22 : 0))
                         .opacity(emblemVisible ? 1 : 0.06)
+                        .shadow(color: style.secondaryAccent.opacity(dramatic && finale ? 0.32 : 0), radius: 14)
                 }
-                .frame(height: 170)
+                .frame(height: dramatic ? 224 : 170)
+
                 HStack(spacing: 2) {
                     ForEach(letters.indices, id: \.self) { index in
                         Text(String(letters[index]))
                             .font(.system(size: 34, weight: .heavy, design: .rounded))
                             .foregroundStyle(style.ink)
                             .opacity(revealedLetters > index ? 1 : 0)
-                            .offset(y: revealedLetters > index ? 0 : (dramatic ? 32 : 15))
-                            .scaleEffect(revealedLetters > index ? 1 : 0.65)
-                            .rotation3DEffect(.degrees(dramatic && revealedLetters <= index ? -55 : 0), axis: (x: 1, y: 0, z: 0))
-                            .shadow(color: style.accent.opacity(dramatic && revealedLetters > index ? 0.28 : 0), radius: 8)
+                            .offset(y: revealedLetters > index ? 0 : (dramatic ? 27 : 12))
+                            .scaleEffect(revealedLetters > index ? 1 : 0.72)
+                            .rotation3DEffect(.degrees(dramatic && revealedLetters <= index ? -38 : 0),
+                                              axis: (x: 1, y: 0, z: 0))
+                            .shadow(color: style.accent.opacity(dramatic && revealedLetters > index ? 0.24 : 0),
+                                    radius: 8)
                     }
                 }
                 .minimumScaleFactor(0.75)
                 .lineLimit(1)
                 .accessibilityLabel("KOMPASS")
-                Capsule()
-                    .fill(style.accent.gradient)
-                    .frame(width: lightSweep ? 134 : 4, height: 2)
-                    .opacity(revealedLetters == letters.count ? 0.75 : 0)
+
+                ZStack {
+                    Capsule().fill(style.accent.opacity(0.12)).frame(width: 144, height: 3)
+                    Capsule()
+                        .fill(LinearGradient(colors: [style.accent, style.secondaryAccent],
+                                             startPoint: .leading, endPoint: .trailing))
+                        .frame(width: lightSweep ? 144 : 4, height: 3)
+                        .shadow(color: style.accent.opacity(dramatic ? 0.44 : 0), radius: 7)
+                }
+                .opacity(revealedLetters == letters.count ? 1 : 0)
+
                 Text("Dein Alltag. Dein Tempo.")
                     .font(.subheadline.weight(.medium))
                     .foregroundStyle(style.secondaryInk)
                     .opacity(captionVisible ? 1 : 0)
-                    .offset(y: captionVisible ? 0 : 13)
+                    .offset(y: captionVisible ? 0 : 11)
             }
             .padding(.horizontal, 22)
         }
@@ -666,26 +717,30 @@ private struct K2Splash: View {
                 revealedLetters = letters.count
                 captionVisible = true
                 lightSweep = true
+                finale = true
                 return
             }
-            try? await Task.sleep(for: .milliseconds(90))
+            try? await Task.sleep(for: .milliseconds(80))
             guard !Task.isCancelled else { return }
-            withAnimation(.easeOut(duration: motion == "ruhig" ? 0.44 : 0.90)) {
+            withAnimation(.easeOut(duration: motion == "ruhig" ? 0.35 : 0.72)) {
                 ringProgress = 0.94
                 emblemVisible = true
                 lightSweep = true
             }
-            try? await Task.sleep(for: .milliseconds(motion == "ruhig" ? 210 : 440))
+            try? await Task.sleep(for: .milliseconds(motion == "ruhig" ? 160 : 360))
             guard !Task.isCancelled else { return }
             for index in letters.indices {
                 guard !Task.isCancelled else { return }
-                withAnimation(.spring(response: dramatic ? 0.43 : 0.30, dampingFraction: 0.77)) {
+                withAnimation(.spring(response: dramatic ? 0.38 : 0.28, dampingFraction: 0.82)) {
                     revealedLetters = index + 1
                 }
-                try? await Task.sleep(for: .milliseconds(motion == "ruhig" ? 82 : (dramatic ? 148 : 110)))
+                try? await Task.sleep(for: .milliseconds(motion == "ruhig" ? 75 : (dramatic ? 135 : 105)))
             }
             guard !Task.isCancelled else { return }
-            withAnimation(.easeOut(duration: 0.35)) { captionVisible = true }
+            withAnimation(.easeOut(duration: 0.27)) {
+                captionVisible = true
+                finale = dramatic
+            }
         }
     }
 }
