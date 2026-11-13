@@ -97,6 +97,13 @@ struct KR1ShimmerBar: View {
     }
 }
 
+// Eine kurze, einheitliche Bewegungssprache: Hauptbereiche entfalten sich,
+// Informationsseiten nutzen das native seitliche Navigieren, Hilfsseiten
+// erhalten vor allem eine kleine Antipp-Rueckmeldung. Keine zufaelligen Effekte.
+enum KR1RouteMotion {
+    case expand, glide, subtle
+}
+
 // Native, mit ihrer Quellkachel verbundene Zoom-Navigation ab iOS 18.
 // Im Wow-Modus darf die angetippte Kachel in die neue Seite übergehen und beim
 // Zurücknavigieren wieder zu ihrer ursprünglichen Position schrumpfen.
@@ -106,17 +113,20 @@ struct KR1ZoomLink<Destination: View, Label: View>: View {
     @AppStorage(KR1Motion.key) private var motion = "lebendig"
     @Namespace private var zoomNamespace
     private let zoomID = "kompass.card.portal"
+    private let routeMotion: KR1RouteMotion
     private let destination: () -> Destination
     private let label: () -> Label
 
-    init(@ViewBuilder destination: @escaping () -> Destination,
+    init(motion: KR1RouteMotion = .expand,
+         @ViewBuilder destination: @escaping () -> Destination,
          @ViewBuilder label: @escaping () -> Label) {
+        self.routeMotion = motion
         self.destination = destination
         self.label = label
     }
 
     @ViewBuilder var body: some View {
-        if #available(iOS 18.0, *), motion == "wow",
+        if #available(iOS 18.0, *), routeMotion == .expand, motion == "wow",
            !reduceMotion, !ProcessInfo.processInfo.isLowPowerModeEnabled {
             NavigationLink {
                 destination()
@@ -171,12 +181,15 @@ struct KR1LiveSurface: View {
     let tint: Color
     var corner: CGFloat = 23
     var intensity: CGFloat = 1
+    // Nur besonders hervorgehobene Flaechen bewegen sich dauerhaft.
+    // Standard-Kacheln bleiben ruhig und reagieren stattdessen beim Antippen.
+    var allowsContinuousMotion = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.scenePhase) private var phase
     @AppStorage(KR1Motion.key) private var motion = "lebendig"
 
     private var active: Bool {
-        motion == "wow" && KR1Motion.shouldAnimate(reduceMotion: reduceMotion, mode: motion) && phase == .active
+        allowsContinuousMotion && motion == "wow" && KR1Motion.shouldAnimate(reduceMotion: reduceMotion, mode: motion) && phase == .active
     }
 
     var body: some View {
@@ -334,6 +347,8 @@ struct KR1HeroFrame<Content: View>: View {
 }
 
 struct KR1PressStyle: ButtonStyle {
+    enum Reaction { case depth, soft }
+    var reaction: Reaction = .depth
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @AppStorage(KR1Motion.key) private var motion = "lebendig"
     private var isWow: Bool {
@@ -341,11 +356,13 @@ struct KR1PressStyle: ButtonStyle {
     }
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
-            .scaleEffect(configuration.isPressed && !reduceMotion ? (isWow ? 0.935 : 0.965) : 1)
-            .rotation3DEffect(.degrees(configuration.isPressed && isWow ? 3.5 : 0), axis: (x: 1, y: 0, z: 0))
-            .brightness(configuration.isPressed && isWow ? 0.055 : 0)
-            .animation(reduceMotion ? nil : .spring(response: isWow ? 0.34 : 0.22,
-                                                      dampingFraction: isWow ? 0.58 : 0.72), value: configuration.isPressed)
+            .scaleEffect(configuration.isPressed && !reduceMotion
+                         ? (reaction == .soft ? 0.987 : (isWow ? 0.965 : 0.975)) : 1)
+            .rotation3DEffect(.degrees(configuration.isPressed && isWow && reaction == .depth ? 0.7 : 0),
+                              axis: (x: 1, y: 0, z: 0))
+            .brightness(configuration.isPressed && isWow ? (reaction == .soft ? 0.018 : 0.028) : 0)
+            .animation(reduceMotion ? nil : .easeOut(duration: reaction == .soft ? 0.15 : 0.20),
+                       value: configuration.isPressed)
     }
 }
 
@@ -384,7 +401,6 @@ struct KR1AreaTile: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 13) {
             ZStack {
-                if overdrive { KR1Pulse(active: true).frame(width: 54, height: 54) }
                 Image(systemName: icon)
                     .font(.system(size: 25, weight: .regular))
                     .foregroundStyle(world.accent)
@@ -408,7 +424,7 @@ struct KR1AreaTile: View {
         .background {
             RoundedRectangle(cornerRadius: 26, style: .continuous)
                 .fill(world.surface)
-                .overlay(KR1LiveSurface(tint: world.accent, corner: 26, intensity: overdrive ? 1.05 : 0.72))
+                .overlay(KR1LiveSurface(tint: world.accent, corner: 26, intensity: 0.65))
                 .overlay(KR1GradientBorder(corner: 26))
         }
         .shadow(color: world.accent.opacity(overdrive ? 0.14 : 0.05), radius: overdrive ? 18 : 10, y: 8)

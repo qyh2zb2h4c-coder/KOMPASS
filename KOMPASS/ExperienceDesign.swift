@@ -61,7 +61,7 @@ struct KGlassCard<Content: View>: View {
             .background {
                 RoundedRectangle(cornerRadius: 23, style: .continuous)
                     .fill(p.surface)
-                    .overlay(KR1LiveSurface(tint: world.accent, corner: 23, intensity: overdrive ? 1.0 : 0.7))
+                    .overlay(KR1LiveSurface(tint: world.accent, corner: 23, intensity: 0.55))
             }
             .overlay(RoundedRectangle(cornerRadius: 23, style: .continuous)
                 .strokeBorder(p.line.opacity(dark ? 0.46 : 0.62), lineWidth: 0.8))
@@ -145,7 +145,6 @@ struct KActionTile: View {
     var body: some View {
         HStack(spacing: 15) {
             ZStack {
-                if overdrive { KR1Pulse(active: true).frame(width: 53, height: 53) }
                 Image(systemName: icon)
                     .font(.system(size: 21, weight: .medium))
                     .foregroundStyle(world.accent)
@@ -169,7 +168,7 @@ struct KActionTile: View {
         .background {
             RoundedRectangle(cornerRadius: 23, style: .continuous)
                 .fill(world.surface.opacity(0.65))
-                .overlay(KR1LiveSurface(tint: world.accent, corner: 23, intensity: overdrive ? 1.0 : 0.72))
+                .overlay(KR1LiveSurface(tint: world.accent, corner: 23, intensity: 0.55))
         }
         .overlay(RoundedRectangle(cornerRadius: 23).strokeBorder(world.accent.opacity(0.18), lineWidth: 1))
         .shadow(color: world.accent.opacity(overdrive ? 0.12 : 0.04), radius: overdrive ? 18 : 8, y: 7)

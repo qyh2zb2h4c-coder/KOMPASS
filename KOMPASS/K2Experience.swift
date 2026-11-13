@@ -66,6 +66,7 @@ private struct K2Background: View {
 private struct K2Card<Content: View>: View {
     let style: K2Style
     var padding: CGFloat = 18
+    var live: Bool = false
     @ViewBuilder let content: () -> Content
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.scenePhase) private var phase
@@ -80,7 +81,8 @@ private struct K2Card<Content: View>: View {
             .background {
                 RoundedRectangle(cornerRadius: 23, style: .continuous)
                     .fill(style.surface)
-                    .overlay(KR1LiveSurface(tint: style.accent, corner: 23, intensity: overdrive ? 1.05 : 0.74))
+                    .overlay(KR1LiveSurface(tint: style.accent, corner: 23,
+                                            intensity: 0.70, allowsContinuousMotion: live))
             }
             .overlay(RoundedRectangle(cornerRadius: 23, style: .continuous).strokeBorder(style.border, lineWidth: 0.7))
             .shadow(color: .black.opacity(style.dark ? 0.11 : 0.042), radius: 13, y: 6)
@@ -109,11 +111,11 @@ private struct K2ActionButton: View {
                 .background {
                     RoundedRectangle(cornerRadius: 16, style: .continuous)
                         .fill(style.accent.gradient)
-                        .overlay(KR1LiveSurface(tint: .white, corner: 16, intensity: overdrive ? 0.95 : 0.55))
+                        .overlay(KR1LiveSurface(tint: .white, corner: 16, intensity: 0.48))
                 }
                 .shadow(color: style.accent.opacity(overdrive ? 0.28 : 0.10), radius: overdrive ? 18 : 8, y: 5)
         }
-        .buttonStyle(KR1PressStyle())
+        .buttonStyle(KR1PressStyle(reaction: .soft))
     }
 }
 
@@ -865,6 +867,13 @@ private struct K2AreaLink: View {
     let area: K2Area
     let style: K2Style
     var compact: Bool = false
+    private var routeMotion: KR1RouteMotion {
+        switch area {
+        case .tasks, .medication: return .expand
+        case .thoughts, .wellbeing, .medical, .calendar, .ai: return .glide
+        case .settings, .backup, .household: return .subtle
+        }
+    }
     @ViewBuilder private var destination: some View {
         switch area {
         case .thoughts: K2ThoughtsScreen(style: style)
@@ -884,10 +893,10 @@ private struct K2AreaLink: View {
             if area == .household {
                 KR1ZoomSheetButton { KHouseholdTimerView() } label: { tileContent }
             } else {
-                KR1ZoomLink { destination } label: { tileContent }
+                KR1ZoomLink(motion: routeMotion) { destination } label: { tileContent }
             }
         }
-        .buttonStyle(KR1PressStyle())
+        .buttonStyle(KR1PressStyle(reaction: routeMotion == .subtle ? .soft : .depth))
         .accessibilityLabel(area.title)
         .accessibilityHint("Bereich öffnen")
     }
@@ -912,7 +921,8 @@ private struct K2AreaLink: View {
             .background {
                 RoundedRectangle(cornerRadius: compact ? 18 : 23, style: .continuous)
                     .fill(style.surface)
-                    .overlay(KR1LiveSurface(tint: style.accent, corner: compact ? 18 : 23, intensity: compact ? 0.58 : 0.82))
+                    .overlay(KR1LiveSurface(tint: style.accent, corner: compact ? 18 : 23,
+                                            intensity: compact ? 0.38 : 0.54))
             }
             .overlay(RoundedRectangle(cornerRadius: compact ? 18 : 23).strokeBorder(style.border, lineWidth: 0.7))
     }
@@ -993,7 +1003,7 @@ private struct K2HomeScreen: View {
                             .tracking(-1.0).foregroundStyle(style.ink)
                     }
                     Spacer()
-                    KR1ZoomLink { K2SettingsScreen(style: style) } label: {
+                    KR1ZoomLink(motion: .subtle) { K2SettingsScreen(style: style) } label: {
                         Image(systemName: "slider.horizontal.3")
                             .font(.title3).foregroundStyle(style.ink)
                             .frame(width: 47, height: 47)
@@ -1155,7 +1165,7 @@ private struct K2HomeScreen: View {
     }
 
     private func appointmentCard(_ item: KAppointment) -> some View {
-        KR1ZoomLink { KConstellationAppointmentDetail(id: item.id) } label: {
+        KR1ZoomLink(motion: .glide) { KConstellationAppointmentDetail(id: item.id) } label: {
             K2Card(style: style, padding: 16) {
                 HStack(spacing: 13) {
                     Image(systemName: item.isAnnualBirthday ? "gift" : "calendar")
@@ -1379,7 +1389,7 @@ private struct K2TaskScreen: View {
                         }.buttonStyle(.plain)
                     }
                 }
-                K2Card(style: style, padding: 16) {
+                K2Card(style: style, padding: 16, live: true) {
                     HStack(alignment: .center, spacing: 13) {
                         Image(systemName: "sparkles.rectangle.stack")
                             .font(.title2).foregroundStyle(style.accent)
@@ -1552,7 +1562,7 @@ private struct K2CalendarScreen: View {
                             .foregroundStyle(style.actionInk)
                             .padding(13).background(style.accent, in: Capsule())
                     }
-                    KR1ZoomLink { CalendarView() } label: {
+                    KR1ZoomLink(motion: .glide) { CalendarView() } label: {
                         Label("Alle Termine", systemImage: "calendar")
                             .font(.subheadline.weight(.semibold))
                             .foregroundStyle(style.ink)
@@ -1568,7 +1578,7 @@ private struct K2CalendarScreen: View {
                     }
                 }
                 ForEach(showAll ? upcoming : Array(upcoming.prefix(5))) { item in
-                    KR1ZoomLink { KConstellationAppointmentDetail(id: item.id) } label: {
+                    KR1ZoomLink(motion: .glide) { KConstellationAppointmentDetail(id: item.id) } label: {
                         K2Card(style: style, padding: 16) {
                             HStack(spacing: 15) {
                                 VStack(spacing: 4) {
@@ -1614,7 +1624,7 @@ private struct K2ThoughtsScreen: View {
         ScrollView(showsIndicators: false) {
             VStack(alignment: .leading, spacing: 17) {
                 K2PageHeading(eyebrow: "Raus aus dem Kopf", title: "Gedanken", detail: "Noch nichts sortieren müssen.", style: style)
-                K2Card(style: style) {
+                K2Card(style: style, live: true) {
                     VStack(alignment: .leading, spacing: 12) {
                         Text("Was beschäftigt dich?")
                             .font(.title3.bold()).foregroundStyle(style.ink)
@@ -1629,7 +1639,7 @@ private struct K2ThoughtsScreen: View {
                         .foregroundStyle(style.secondaryInk).font(.subheadline)
                 }
                 ForEach(inbox.prefix(6)) { item in
-                    KR1ZoomLink { ThoughtEditorView(id: item.id) } label: {
+                    KR1ZoomLink(motion: .glide) { ThoughtEditorView(id: item.id) } label: {
                         K2Card(style: style, padding: 15) {
                             HStack {
                                 Text(item.text).font(.subheadline).foregroundStyle(style.ink)
@@ -1641,7 +1651,7 @@ private struct K2ThoughtsScreen: View {
                         }
                     }.buttonStyle(.plain)
                 }
-                KR1ZoomLink { ThoughtsView() } label: {
+                KR1ZoomLink(motion: .glide) { ThoughtsView() } label: {
                     Label("Alle Gedanken verwalten", systemImage: "tray.full")
                         .font(.subheadline.weight(.semibold)).foregroundStyle(style.accent)
                 }
@@ -1675,7 +1685,7 @@ private struct K2SettingsScreen: View {
                             .font(.caption).foregroundStyle(style.secondaryInk)
                     }
                 }
-                KR1ZoomLink { KOMPASSThemeGallery() } label: {
+                KR1ZoomLink(motion: .subtle) { KOMPASSThemeGallery() } label: {
                     K2Card(style: style) {
                         HStack(spacing: 12) {
                             Image(systemName: KDesignWorld.resolve(styleWorld).symbol)
@@ -1736,13 +1746,13 @@ private struct K2SettingsScreen: View {
                             .font(.caption).foregroundStyle(style.secondaryInk)
                     }
                 }
-                KR1ZoomLink { PreferencesView() } label: {
+                KR1ZoomLink(motion: .subtle) { PreferencesView() } label: {
                     K2Card(style: style) {
                         Label("Weitere Einstellungen", systemImage: "gearshape")
                             .foregroundStyle(style.ink).font(.headline)
                     }
                 }.buttonStyle(.plain)
-                KR1ZoomLink { BackupView() } label: {
+                KR1ZoomLink(motion: .subtle) { BackupView() } label: {
                     K2Card(style: style) {
                         Label("Daten & Backup", systemImage: "externaldrive")
                             .foregroundStyle(style.ink).font(.headline)
