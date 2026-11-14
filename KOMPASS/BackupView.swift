@@ -25,9 +25,9 @@ struct BackupView: View {
     var body: some View {
         Form {
             Section("Sicherung") {
-                Text("Das JSON-Backup enthält Aufgaben, Routinen, Gedanken, Arzt-Notizen, Journal, Termine, Medikation sowie jetzt auch KI-Chats, KI-Anbieterwahl und persönliche Anzeigeeinstellungen.")
+                Text("Das A2-JSON enthält deine Aufgaben, Routinen, Gedanken, Arzt-Notizen, Journal, Termine, Medikation, KI-Chats und zusätzliche Laufzeit-/Darstellungseinstellungen.")
                     .font(.footnote)
-                Text("A2.2: Erweiterte A2- und ältere A1-Backups können nach Vorschau und Bestätigung wiederhergestellt werden. API-Schlüssel werden nicht exportiert.")
+                Text("K-04C: Alte A1-/A2-Dateien bleiben lesbar. Laufende B5-Timer werden nur dokumentiert, niemals automatisch wieder gestartet. API-Schlüssel werden nicht exportiert.")
                     .font(.footnote)
                     .foregroundStyle(.secondary)
                 Button("Erweitertes A2-Backup exportieren") {
@@ -126,6 +126,29 @@ struct BackupView: View {
                                     .foregroundStyle(.secondary)
                             }
                             Text("Vorhandene A2-Angaben werden wiederhergestellt. 'Bleibt' bedeutet: Bereich fehlt im Backup.")
+                                .font(.footnote)
+                                .foregroundStyle(.secondary)
+                        }
+                        Section("Weitere Geräteeinstellungen") {
+                            HStack {
+                                Text("Haushaltsgeräte-Laufzeiten")
+                                Spacer(minLength: 8)
+                                Text(preview.applianceMinutesPresent ? "im Backup" : "bleiben")
+                                    .foregroundStyle(.secondary)
+                            }
+                            HStack {
+                                Text("WOW / Erscheinungsbild / Favoriten")
+                                Spacer(minLength: 8)
+                                Text(preview.visualPreferencesPresent ? "im Backup" : "bleiben")
+                                    .foregroundStyle(.secondary)
+                            }
+                            HStack {
+                                Text("Timer bei Export (nur Information)")
+                                Spacer(minLength: 8)
+                                Text(preview.timerInventoryCount.map { String($0) } ?? "keine Angabe")
+                                    .foregroundStyle(.secondary)
+                            }
+                            Text("Laufende Timer und iOS-Timerbenachrichtigungen werden auch bei einer Wiederherstellung nicht automatisch fortgesetzt.")
                                 .font(.footnote)
                                 .foregroundStyle(.secondary)
                         }

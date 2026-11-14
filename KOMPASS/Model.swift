@@ -184,6 +184,20 @@ struct SettingsData: Codable {
         var rewardHaptics: Bool
     }
 
+    // K-04C: Separate, optional gespeicherte A2-Erweiterungen.
+    // Fehlende Felder in älteren A1/A2-Sicherungen ändern bestehende lokale Werte nicht.
+    struct BackupApplianceMinutes: Codable {
+        var washer: Int
+        var dishwasher: Int
+        var dryer: Int
+    }
+
+    struct BackupVisualPreferences: Codable {
+        var motion: String           // wow | lebendig | ruhig
+        var appearance: String       // automatic | light | dark
+        var favorites: String        // lokale historische Favoriten-IDs erhalten
+    }
+
     struct Snapshot: Codable {
         var tasks: [TaskItem]
         var journal: [JournalEntry]
@@ -199,6 +213,10 @@ struct SettingsData: Codable {
         var aiChats: BackupAIChats? = nil
         var aiProvider: String? = nil
         var displayPreferences: BackupDisplayPreferences? = nil
+        var applianceMinutes: BackupApplianceMinutes? = nil
+        var visualPreferences: BackupVisualPreferences? = nil
+        // Reine Export-Information, niemals als laufende Timer/Notifications importieren.
+        var activeTimersAtExport: [KTimerRecord]? = nil
     }
     private let key = "kompass.v1.localdata"
     init() {
@@ -303,6 +321,9 @@ struct SettingsData: Codable {
         let providerBefore: String
         let providerAfter: String?
         let displayPreferencesPresent: Bool
+        let applianceMinutesPresent: Bool
+        let visualPreferencesPresent: Bool
+        let timerInventoryCount: Int?
         let restoreAvailable: Bool
         let warnings: [String]
     }
@@ -410,6 +431,150 @@ struct SettingsData: Codable {
         }
     }
 
+    // Geräteeinstellungen werden als effektive Werte erfasst; fehlende lokale
+    // Standardwerte entsprechen damit den im Timer-UI angezeigten Werkseinstellungen.
+    private func currentApplianceMinutes() throws -> BackupApplianceMinutes {
+        let value = BackupApplianceMinutes(
+            washer: KTimerStore.defaultMinutes("Waschmaschine"),
+            dishwasher: KTimerStore.defaultMinutes("Spülmaschine"),
+            dryer: KTimerStore.defaultMinutes("Trockner")
+        )
+        try validateApplianceMinutes(value)
+        return value
+    }
+
+    private func validateApplianceMinutes(_ value: BackupApplianceMinutes) throws {
+        guard (1...1440).contains(value.washer),
+              (1...1440).contains(value.dishwasher),
+              (1...1440).contains(value.dryer) else {
+            throw BackupImportError.invalidData("Ungültige Haushaltsgeräte-Laufzeit (erlaubt: 1–1440 Minuten)")
+        }
+    }
+
+    private func currentVisualPreferences() throws -> BackupVisualPreferences {
+        let value = try BackupVisualPreferences(
+            motion: savedString(KR1Motion.key, default: "lebendig"),
+            appearance: savedString("kompass.k2.appearance.v1", default: "automatic"),
+            favorites: savedString("kompass.k2.favorites.v1", default: "thoughts,household,wellbeing")
+        )
+        try validateVisualPreferences(value)
+        return value
+    }
+
+    private func validateVisualPreferences(_ value: BackupVisualPreferences) throws {
+        guard ["wow", "lebendig", "ruhig"].contains(value.motion),
+              ["automatic", "light", "dark"].contains(value.appearance) else {
+            throw BackupImportError.invalidData("Unbekannter Bewegungsmodus oder Hell-/Dunkelmodus")
+        }
+        // Historische Favoriten wie "ai" unverändert bewahren, nicht migrieren.
+        let permitted = CharacterSet(charactersIn: "abcdefghijklmnopqrstuvwxyz0123456789_- ,")
+        guard value.favorites.count <= 1024,
+              value.favorites.unicodeScalars.allSatisfy({ permitted.contains($0) }) else {
+            throw BackupImportError.invalidData("Ungültige Favoriten-Einstellung")
+        }
+    }
+
+    // Timer werden nur als Information im JSON protokolliert, nicht wieder gestartet.
+    // Ein unlesbarer lokaler Timerstore darf nicht still als "keine Timer" gelten.
+    private func currentTimerInventory() throws -> [KTimerRecord] {
+        let key = "kompass.b5.timers.v1"
+        guard let raw = UserDefaults.standard.object(forKey: key) else { return [] }
+        guard let data = raw as? Data,
+              let values = try? JSONDecoder().decode([KTimerRecord].self, from: data) else {
+            throw BackupImportError.invalidData("Der lokale B5-Timerspeicher ist nicht lesbar")
+        }
+        try validateTimerInventory(values)
+        return values.filter { $0.endsAt > Date() }
+    }
+
+    private func validateTimerInventory(_ timers: [KTimerRecord]) throws {
+        guard timers.count <= 500,
+              Set(timers.map(\.id)).count == timers.count,
+              timers.allSatisfy({ !$0.id.isEmpty && $0.id.count <= 256 &&
+                                  $0.title.count <= 512 &&
+                                  (1...1440).contains($0.minutes) }) else {
+            throw BackupImportError.invalidData("Ungültige oder doppelte B5-Timereinträge")
+        }
+    }
+
+    private func applyBackupExtras(_ value: Snapshot) {
+        if let minutes = value.applianceMinutes {
+            KTimerStore.setDefault(minutes.washer, for: "Waschmaschine")
+            KTimerStore.setDefault(minutes.dishwasher, for: "Spülmaschine")
+            KTimerStore.setDefault(minutes.dryer, for: "Trockner")
+        }
+        if let visual = value.visualPreferences {
+            UserDefaults.standard.set(visual.motion, forKey: KR1Motion.key)
+            UserDefaults.standard.set(visual.appearance, forKey: "kompass.k2.appearance.v1")
+            UserDefaults.standard.set(visual.favorites, forKey: "kompass.k2.favorites.v1")
+        }
+        // Der Design-Mirror ist ein rein abgeleiteter Wert, kein eigener Nutzerwunsch.
+        // Er wird von der vorhandenen Theme-Einstellung abgeleitet.
+        UserDefaults.standard.set(KDesignWorld.resolve(settings.theme).id,
+                                  forKey: KDesignPalette.mirrorKey)
+        // activeTimersAtExport wird absichtlich NICHT geschrieben oder gestartet.
+        // Ebenso werden keine alten iOS-Timer-Benachrichtigungen neu angelegt.
+    }
+
+    // Keine schreibenden Aktionen: Die Diagnose zeigt nur Referenzen, deren
+    // Ziel nach einem Import fehlen WÜRDE. Fehlt ein optionaler Backupbereich,
+    // bleibt sein derzeitiger lokaler Bestand erhalten und dient als Zielmenge.
+    private func referenceWarnings(_ value: Snapshot) -> [String] {
+        let taskIDs = Set(value.tasks.map(\.id))
+        let thoughtIDs = Set((value.thoughts ?? ThoughtsStore.shared.entries).map(\.id))
+        let calendarIDs = Set((value.calendarEntries ?? CalendarStore.shared.entries).map(\.id))
+        // Fachrichtungen und Legacy-Themen werden im bestehenden Import nur
+        // gemeinsam ersetzt. Fehlt eines, bleiben beide alten Stores bestehen.
+        let restoresMedicalCatalog = value.medicalSpecialties != nil && value.medicalTopics != nil
+        let specialties = restoresMedicalCatalog ? (value.medicalSpecialties ?? []) : MedicalSpecialtyStore.shared.specialties
+        let topics = restoresMedicalCatalog ? (value.medicalTopics ?? []) : MedicalSpecialtyStore.shared.topics
+        let specialtyIDs = Set(specialties.map(\.id))
+        let thoughts = value.thoughts ?? ThoughtsStore.shared.entries
+        let appointments = value.appointments ?? AppointmentHistory.shared.records
+        let calendar = value.calendarEntries ?? CalendarStore.shared.entries
+        let observations = value.medicalVisitObservations ?? MedicalVisitObservationStore.shared.entries
+
+        var counts: [String: Int] = [:]
+        func missing(_ name: String, _ id: UUID?, in existing: Set<UUID>) {
+            if let id, !existing.contains(id) { counts[name, default: 0] += 1 }
+        }
+        for entry in value.journal {
+            missing("Journal → Kalendertermin", entry.linkedAppointmentID, in: calendarIDs)
+        }
+        for item in calendar {
+            for id in item.taskIDs { missing("Kalender → Aufgabe", id, in: taskIDs) }
+            for id in item.thoughtIDs { missing("Kalender → Gedanke", id, in: thoughtIDs) }
+        }
+        for thought in thoughts {
+            missing("Gedanke → Aufgabe", thought.linkedTaskID, in: taskIDs)
+            missing("Gedanke → Fachrichtung", thought.specialtyID, in: specialtyIDs)
+            missing("Arztpunkt → Kalendertermin", thought.medicalAppointmentID, in: calendarIDs)
+        }
+        for visit in appointments {
+            missing("Arztgespräch → Fachrichtung", visit.specialtyID, in: specialtyIDs)
+            missing("Arztgespräch → Kalendertermin", visit.calendarAppointmentID, in: calendarIDs)
+            for id in visit.pointIDs { missing("Arztgespräch → Gesprächspunkt", id, in: thoughtIDs) }
+        }
+        for observation in observations {
+            missing("Arztbeobachtung → Kalendertermin", observation.appointmentID, in: calendarIDs)
+            missing("Arztbeobachtung → Gesprächspunkt", observation.topicID, in: thoughtIDs)
+        }
+        for topic in topics { missing("Thema → Fachrichtung", topic.specialtyID, in: specialtyIDs) }
+        for task in value.tasks {
+            let stepIDs = Set(task.steps.map(\.id))
+            for step in task.steps { missing("Routine → abhängiger Schritt", step.waitsForStepID, in: stepIDs) }
+        }
+        if let focus = value.displayPreferences {
+            for part in focus.focusIDs.split(separator: ",", omittingEmptySubsequences: true) {
+                missing("Fokus → Aufgabe", UUID(uuidString: String(part)), in: taskIDs)
+            }
+        }
+        return counts.keys.sorted().compactMap { name in
+            guard let count = counts[name], count > 0 else { return nil }
+            return "Verknüpfungswarnung: \(count) Referenz(en) \(name) haben im resultierenden Datenstand kein Ziel. Bestehende IDs bleiben unverändert; bitte nach einem Import prüfen."
+        }
+    }
+
     func exportBackup() throws -> Data {
         let snapshot = try Snapshot(
             tasks: tasks, journal: journal, settings: settings,
@@ -422,7 +587,10 @@ struct SettingsData: Codable {
             backupFormatVersion: 2,
             aiChats: currentAIChats(),
             aiProvider: currentAIProvider(),
-            displayPreferences: currentDisplayPreferences()
+            displayPreferences: currentDisplayPreferences(),
+            applianceMinutes: currentApplianceMinutes(),
+            visualPreferences: currentVisualPreferences(),
+            activeTimersAtExport: currentTimerInventory()
         )
         let data = try JSONEncoder().encode(snapshot)
         // A2.1 hebt das A1-Importlimit noch nicht an und kürzt niemals Chats.
@@ -474,11 +642,20 @@ struct SettingsData: Codable {
         if let preferences = root["displayPreferences"], preferences is NSNull {
             throw BackupImportError.invalidData("Anzeigeeinstellungen sind ungültig")
         }
+        // Optionale K-04C-Felder niemals bei ungültigen Typen still ignorieren.
+        for field in ["applianceMinutes", "visualPreferences", "activeTimersAtExport"] {
+            if let raw = root[field], raw is NSNull {
+                throw BackupImportError.invalidData("Ungültiger Nullwert in \(field)")
+            }
+        }
         let value = try JSONDecoder().decode(Snapshot.self, from: data)
         if let provider = value.aiProvider, !["Groq", "Gemini", "Lokal"].contains(provider) {
             throw BackupImportError.invalidData("Unbekannter KI-Anbieter im Backup")
         }
         if let preferences = value.displayPreferences { try validatePreferences(preferences) }
+        if let minutes = value.applianceMinutes { try validateApplianceMinutes(minutes) }
+        if let visual = value.visualPreferences { try validateVisualPreferences(visual) }
+        if let timers = value.activeTimersAtExport { try validateTimerInventory(timers) }
         func unique<T: Identifiable>(_ entries: [T], name: String) throws where T.ID == UUID {
             guard Set(entries.map(\.id)).count == entries.count else {
                 throw BackupImportError.invalidData("Doppelte Kennungen in ‚\(name)‘")
@@ -538,7 +715,9 @@ struct SettingsData: Codable {
         let currentChats = try currentAIChats()
         let existingProvider = try currentAIProvider()
         let isExtended = value.backupFormatVersion != nil || value.aiChats != nil ||
-                         value.aiProvider != nil || value.displayPreferences != nil
+                         value.aiProvider != nil || value.displayPreferences != nil ||
+                         value.applianceMinutes != nil || value.visualPreferences != nil ||
+                         value.activeTimersAtExport != nil
         var warnings: [String] = []
         if !tasks.isEmpty && value.tasks.isEmpty {
             warnings.append("Dieses Backup enthält 0 Aufgaben. Alle derzeitigen Aufgaben und Routinen würden entfernt.")
@@ -564,6 +743,15 @@ struct SettingsData: Codable {
         } else {
             warnings.append("Altes A1-Backup: KI-Chats, Anbieterwahl und weitere Anzeigeeinstellungen fehlen. Ein Import lässt diese Bereiche unverändert.")
         }
+        if value.applianceMinutes == nil || value.visualPreferences == nil {
+            warnings.append("Älteres Backup: Fehlende K-04C-Laufzeiten oder Darstellungswerte bleiben auf diesem iPhone unverändert.")
+        }
+        if let count = value.activeTimersAtExport?.count, count > 0 {
+            warnings.append("\(count) beim Export aktive B5-Timer stehen nur zur Information in der Datei. Sie werden NICHT neu gestartet; iOS-Timerbenachrichtigungen werden nicht wiederhergestellt.")
+        } else {
+            warnings.append("Laufende B5-Timer und ihre iOS-Benachrichtigungen werden aus Backups grundsätzlich nicht neu gestartet.")
+        }
+        warnings.append(contentsOf: referenceWarnings(value))
         warnings.append("API-Schlüssel sind nicht im Backup enthalten und bleiben im iPhone-Schlüsselbund.")
         return BackupPreview(
             tasksBefore: tasks.count, tasksAfter: value.tasks.count,
@@ -578,6 +766,9 @@ struct SettingsData: Codable {
             legacyLokalAfter: value.aiChats?.legacyLokal?.count,
             providerBefore: existingProvider, providerAfter: value.aiProvider,
             displayPreferencesPresent: value.displayPreferences != nil,
+            applianceMinutesPresent: value.applianceMinutes != nil,
+            visualPreferencesPresent: value.visualPreferences != nil,
+            timerInventoryCount: value.activeTimersAtExport?.count,
             restoreAvailable: true,
             warnings: warnings
         )
@@ -656,6 +847,7 @@ struct SettingsData: Codable {
             UserDefaults.standard.set(provider, forKey: "kompass.companion.provider.v2")
         }
         applyDisplayPreferences(value.displayPreferences)
+        applyBackupExtras(value)
         save()
     }
 
@@ -710,6 +902,15 @@ struct SettingsData: Codable {
            try JSONEncoder().encode(currentDisplayPreferences()) != JSONEncoder().encode(prefs) {
             throw BackupImportError.invalidData("Anzeigeeinstellungen nach Import abweichend")
         }
+        if let expected = value.applianceMinutes,
+           try JSONEncoder().encode(currentApplianceMinutes()) != JSONEncoder().encode(expected) {
+            throw BackupImportError.invalidData("Haushaltstimer-Laufzeiten nach Import abweichend")
+        }
+        if let expected = value.visualPreferences,
+           try JSONEncoder().encode(currentVisualPreferences()) != JSONEncoder().encode(expected) {
+            throw BackupImportError.invalidData("Darstellungswerte nach Import abweichend")
+        }
+        // Kein Vergleich laufender Timer: sie werden nicht importiert.
     }
 
     private func latestSafetyCopyURL() throws -> URL {
