@@ -1,380 +1,275 @@
 import SwiftUI
 
-// ADHS-orientierte, lokale Unterstützung zur Aufgabenaktivierung.
-// Die konkreten Kurzzeitintervalle sind Anpassungsoptionen, keine klinisch validierten Dosierungen.
+// K-05: Eine einzige Schrittplanung für Aufgaben und Routinen.
+// Die eigentliche Fokuszeit und Einwirkzeit-Timer bleiben im separaten Fokusmodus.
+// Schritte werden immer mit ihrer bestehenden UUID verschoben; Abhängigkeiten
+// zeigen auf UUIDs und bleiben auch bei einer anderen Reihenfolge erhalten.
 struct TaskCoachView: View {
     @EnvironmentObject private var state: AppState
-    @Environment(\.dismiss) private var dismiss
     let taskID: UUID
 
-    @State private var firstStep = ""
-    @State private var ifCue = ""
-    @State private var minutes = 5
-    @State private var activeUntil: Date?
-    @State private var showingHelp = false
-    @State private var didLoad = false
     @State private var newStep = ""
+    @State private var newWaitMinutes = 0
     @State private var editingStepID: UUID?
     @State private var editStepText = ""
     @State private var editWaitMinutes = 0
-    @State private var editDependencyID: UUID? = nil
-    @State private var newWaitMinutes = 0
+    @State private var editDependencyID: UUID?
     @State private var showingStepEditor = false
-    @State private var planMessage = ""
-    @State private var planSaved = false
-    @FocusState private var editingPlan: Bool
+    @State private var pendingDeletion: [UUID] = []
+    @State private var showingDeleteConfirmation = false
 
     private var task: TaskItem? { state.tasks.first(where: { $0.id == taskID }) }
+    private var steps: [CoachStep] { task?.steps ?? [] }
+    private var editingTimerActive: Bool {
+        guard let id = editingStepID,
+              let timer = KTimerStore.record("step." + id.uuidString) else { return false }
+        return timer.endsAt > Date()
+    }
 
     var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 16) {
-                KWorldHeader(kicker: "DEIN FOKUS", title: "Ein Schritt reicht.", subtitle: "Zerlegen, starten und ohne Druck weitermachen.", icon: "scope", world: KWorld(state.settings.theme))
-                if let task {
-                    Panel {
-                        Label("Dein Vorhaben", systemImage: "flag.checkered").font(.headline)
-                        Text(task.title).font(.title2.bold())
-                        Text("Du musst nicht alles schaffen. Wir machen nur den Einstieg leichter.")
-                            .font(.subheadline).foregroundStyle(.secondary)
-                    }
-                    Panel {
-                        Label("1 · Der winzigste nächste Schritt", systemImage: "figure.walk").font(.headline)
-                        Text("Was könntest du in weniger als zwei Minuten anfangen?")
-                            .font(.subheadline).foregroundStyle(.secondary)
-                        if !task.steps.isEmpty {
-                            Menu {
-                                ForEach(task.steps) { step in
-                                    Button {
-                                        firstStep = step.text
-                                        planMessage = ""
-                                        saveFirstStepSelection()
-                                    } label: {
-                                        if firstStep == step.text {
-                                            Label(step.text, systemImage: "checkmark")
-                                        } else {
-                                            Text(step.text)
-                                        }
-                                    }
-                                }
-                            } label: {
-                                HStack {
-                                    Image(systemName: "figure.walk")
-                                    Text(firstStep.isEmpty ? "Einstiegsschritt auswählen" : "Mein Einstieg: \(firstStep)")
-                                        .multilineTextAlignment(.leading)
-                                    Spacer(minLength: 8)
-                                    Image(systemName: "chevron.up.chevron.down")
-                                }
-                                .frame(maxWidth: .infinity, alignment: .leading)
-                            }
-                            .buttonStyle(.bordered)
-                            Text("Wähle einen vorhandenen Schritt für deinen Wenn-Dann-Plan. Du musst ihn nicht erneut eingeben.")
-                                .font(.caption)
-                                .foregroundStyle(.secondary)
-                        } else if !firstStep.isEmpty {
-                            Text("Bisheriger Einstieg: \(firstStep)")
-                                .font(.subheadline)
-                            Text("Füge unten einen Schritt hinzu, um einen neuen Einstieg auszuwählen.")
-                                .font(.caption)
-                                .foregroundStyle(.secondary)
-                        }
-                        if !task.steps.isEmpty {
-                            ForEach(task.steps) { step in
-                                HStack(spacing: 10) {
-                                    Button {
-                                        guard let ti = state.tasks.firstIndex(where: { $0.id == taskID }),
-                                              let si = state.tasks[ti].steps.firstIndex(where: { $0.id == step.id }) else { return }
-                                        state.tasks[ti].steps[si].done.toggle()
-                                    } label: {
-                                        Image(systemName: step.done ? "checkmark.circle.fill" : "circle")
-                                    }.buttonStyle(.borderless)
-                                    VStack(alignment: .leading, spacing: 3) {
-                                        Text(step.text).strikethrough(step.done)
-                                        if let wait = step.waitMinutes, wait > 0 {
-                                            Label("Einwirkzeit: \(wait) Min.", systemImage: "hourglass")
-                                                .font(.caption2).foregroundStyle(.secondary)
-                                        }
-                                    }
-                                    Spacer()
-                                    Button {
-                                        editingStepID = step.id
-                                        editStepText = step.text
-                                        editWaitMinutes = step.waitMinutes ?? 0
-                                        editDependencyID = step.waitsForStepID
-                                        showingStepEditor = true
-                                    } label: { Image(systemName: "pencil") }
-                                    .buttonStyle(.borderless)
-                                    .accessibilityLabel("Schritt bearbeiten")
-                                    Button(role: .destructive) {
-                                        guard let ti = state.tasks.firstIndex(where: { $0.id == taskID }) else { return }
-                                        state.tasks[ti].steps.removeAll { $0.id == step.id }
-                                    } label: { Image(systemName: "trash") }.buttonStyle(.borderless)
-                                }
-                            }
-                            let completed = task.steps.filter { $0.done }.count
-                            let fraction = Double(completed) / Double(task.steps.count)
-                            HStack {
-                                Text("\(completed) von \(task.steps.count) erledigt")
-                                Spacer()
-                                Text("\(Int((fraction * 100).rounded())) %")
-                                    .fontWeight(.semibold)
-                            }
-                            .font(.subheadline)
-                            .foregroundStyle(.secondary)
-                            ProgressView(value: fraction)
-                                .tint(.accentColor)
-                                .accessibilityLabel("Fortschritt")
-                                .accessibilityValue("\(Int((fraction * 100).rounded())) Prozent")
-                        }
-                        TextField("Neuen Schritt hinzufügen", text: $newStep)
-                            .textFieldStyle(.roundedBorder)
-                        StepWaitPicker(minutes: $newWaitMinutes)
-                        Button {
-                            addStep()
-                        } label: { Label("Schritt hinzufügen", systemImage: "plus.circle.fill") }
-                            .buttonStyle(.borderedProminent)
-                            .disabled(newStep.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
-                        Button("Passende Schritte vorschlagen") { suggestSteps() }
-                            .buttonStyle(.bordered)
-                    }
-                    Panel {
-                        Label("2 · An einen Auslöser knüpfen", systemImage: "arrow.triangle.branch").font(.headline)
-                        Text("Wenn …, dann beginne ich mit meinem ersten Schritt.")
-                            .font(.subheadline).foregroundStyle(.secondary)
-                        TextField("z. B. wenn mein Kaffee leer ist", text: $ifCue, axis: .vertical)
-                            .textFieldStyle(.roundedBorder)
-                            .focused($editingPlan)
-                            .onChange(of: ifCue) { _, _ in
-                                planMessage = ""
-                            }
-                        if !ifCue.isEmpty && !firstStep.isEmpty {
-                            Text("Wenn \(ifCue), dann: \(firstStep).")
-                                .font(.subheadline.weight(.medium))
-                        }
-                        Button {
-                            if savePlan(requireBoth: true) {
-                                editingPlan = false
-                            }
-                        } label: {
-                            Label("Wenn-Dann-Plan speichern", systemImage: "square.and.arrow.down")
-                                .frame(maxWidth: .infinity)
-                        }
-                        .buttonStyle(.borderedProminent)
-                        if !planMessage.isEmpty {
-                            Label(planMessage, systemImage: planSaved ? "checkmark.circle.fill" : "exclamationmark.circle")
-                                .font(.subheadline)
-                                .foregroundStyle(planSaved ? Color.green : Color.orange)
-                        }
-                    }
-                    Panel {
-                        Label("3 · Nur kurz starten", systemImage: "timer").font(.headline)
-                        Picker("Fokuszeit", selection: $minutes) {
-                            Text("2 Min").tag(2)
-                            Text("5 Min").tag(5)
-                            Text("10 Min").tag(10)
-                        }.pickerStyle(.segmented)
-                        if let activeUntil {
-                            TimelineView(.periodic(from: .now, by: 1)) { context in
-                                let left = max(0, Int(ceil(activeUntil.timeIntervalSince(context.date))))
-                                VStack(alignment: .leading, spacing: 8) {
-                                    Text(left == 0 ? "Zeit ist um – du entscheidest, wie es weitergeht." : "Noch \(left / 60):\(String(format: "%02d", left % 60))")
-                                        .font(.title3.monospacedDigit().bold())
-                                    ProgressView(value: Double(max(0, minutes * 60 - left)), total: Double(minutes * 60))
-                                }
-                            }
-                            Button("Fokusphase beenden") { self.activeUntil = nil }
-                                .buttonStyle(.bordered)
-                        } else {
-                            Button {
-                                _ = savePlan()
-                                activeUntil = Date().addingTimeInterval(TimeInterval(minutes * 60))
-                            } label: {
-                                Label("Jetzt \(minutes) Minuten anfangen", systemImage: "play.fill")
-                                    .frame(maxWidth: .infinity)
-                            }.buttonStyle(.borderedProminent)
-                        }
-                        Text("Der Timer funktioniert, solange dieser Bildschirm aktiv ist. Er sendet keine Hintergrund-Benachrichtigung.")
+        List {
+            if let task {
+                Section {
+                    VStack(alignment: .leading, spacing: 6) {
+                        Text(task.title).font(.title3.bold())
+                        Text(task.repeatEveryDays == nil ? "Einmalige Aufgabe" : "Wiederkehrende Routine")
                             .font(.caption).foregroundStyle(.secondary)
                     }
-                    Panel {
-                        Label("Du kommst gerade nicht weiter?", systemImage: "hand.raised").font(.headline)
-                        Button("Blockade-Hilfe öffnen") { showingHelp = true }
-                            .buttonStyle(.bordered)
-                        Button {
-                            state.completeTask(id: taskID)
-                            dismiss()
-                        } label: { Label("Aufgabe abgeschlossen", systemImage: "checkmark.circle.fill") }
-                            .buttonStyle(.bordered)
-                    }
-                } else {
-                    ContentUnavailableView("Aufgabe nicht mehr vorhanden", systemImage: "checkmark.circle")
+                    .padding(.vertical, 5)
                 }
-            }.padding()
+
+                Section {
+                    if task.steps.isEmpty {
+                        Text("Noch keine Schritte. Du kannst direkt unten anfangen.")
+                            .foregroundStyle(.secondary)
+                    }
+                    ForEach(task.steps) { step in
+                        let position = task.steps.firstIndex(where: { $0.id == step.id }) ?? 0
+                        HStack(spacing: 10) {
+                            Text("\(position + 1)")
+                                .font(.caption.monospacedDigit().bold())
+                                .foregroundStyle(.secondary)
+                                .frame(width: 22)
+                            VStack(alignment: .leading, spacing: 4) {
+                                Text(step.text).font(.body.weight(.medium))
+                                if let duration = step.waitMinutes, duration > 0 {
+                                    Label("Einwirkzeit: \(duration) Min.", systemImage: "hourglass")
+                                        .font(.caption).foregroundStyle(.secondary)
+                                }
+                                if let sourceID = step.waitsForStepID {
+                                    if let source = task.steps.first(where: { $0.id == sourceID }) {
+                                        Label("Wartet auf: \(source.text)", systemImage: "lock")
+                                            .font(.caption).foregroundStyle(.secondary)
+                                    } else {
+                                        Label("Verknüpfung fehlt – bitte bearbeiten", systemImage: "exclamationmark.triangle")
+                                            .font(.caption).foregroundStyle(.orange)
+                                    }
+                                }
+                            }
+                            Spacer(minLength: 5)
+                            VStack(spacing: 6) {
+                                Button { moveStep(id: step.id, by: -1) } label: {
+                                    Image(systemName: "chevron.up")
+                                }
+                                .disabled(position == 0)
+                                .accessibilityLabel("\(step.text) nach oben verschieben")
+                                Button { moveStep(id: step.id, by: 1) } label: {
+                                    Image(systemName: "chevron.down")
+                                }
+                                .disabled(position == task.steps.count - 1)
+                                .accessibilityLabel("\(step.text) nach unten verschieben")
+                            }
+                            .font(.caption.weight(.semibold))
+                            .buttonStyle(.borderless)
+                            Button { edit(step) } label: { Image(systemName: "pencil.circle") }
+                                .buttonStyle(.borderless)
+                                .accessibilityLabel("\(step.text) bearbeiten")
+                        }
+                        .padding(.vertical, 5)
+                        .contentShape(Rectangle())
+                    }
+                    .onMove(perform: moveSteps)
+                    .onDelete(perform: requestDeletion)
+                } header: {
+                    Text("Schritte · \(task.steps.count)")
+                } footer: {
+                    Text("Mit den Pfeilen oder über „Sortieren“ verschieben. Einwirkzeit-Abhängigkeiten bleiben beim Verschieben erhalten. Zum Entfernen nach links wischen.")
+                }
+
+                Section("Schritt hinzufügen") {
+                    TextField("Zum Beispiel: Badreiniger auftragen", text: $newStep)
+                        .submitLabel(.done)
+                        .onSubmit(addStep)
+                    StepWaitPicker(minutes: $newWaitMinutes)
+                    Button { addStep() } label: {
+                        Label("Schritt hinzufügen", systemImage: "plus.circle.fill")
+                    }
+                    .disabled(newStep.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                    Text("Ob ein Schritt auf eine Einwirkzeit warten soll, stellst du danach über das Stiftsymbol ein.")
+                        .font(.caption).foregroundStyle(.secondary)
+                }
+
+                Section {
+                    Text("Der Fokusmodus und die Timer bleiben dort, wo du sie im Alltag nutzt. Hier bearbeitest du ausschließlich die Schrittfolge.")
+                        .font(.footnote).foregroundStyle(.secondary)
+                    if let cue = task.ifCue, !cue.isEmpty {
+                        Text("Bisheriger Wenn-Dann-Plan: \(cue)")
+                            .font(.caption).foregroundStyle(.secondary)
+                    }
+                }
+            } else {
+                ContentUnavailableView("Aufgabe nicht mehr vorhanden", systemImage: "checkmark.circle")
+            }
         }
-        .background(Color(uiColor: .systemGroupedBackground))
-        .navigationTitle("Aufgaben-Coach")
-        .kompassCanvas()
+        .navigationTitle("Schritte planen")
         .navigationBarTitleDisplayMode(.inline)
-        .onAppear { loadPlan() }
-        .sheet(isPresented: $showingHelp) { BlockadeHelpView() }
+        .kompassCanvas()
+        .toolbar {
+            ToolbarItem(placement: .topBarTrailing) {
+                if !steps.isEmpty { EditButton() }
+            }
+        }
         .sheet(isPresented: $showingStepEditor) {
             NavigationStack {
                 Form {
-                    TextField("Schritt", text: $editStepText)
-                    StepWaitPicker(minutes: $editWaitMinutes)
-                    if let task {
-                        Picker("Warten auf Einwirkzeit von", selection: $editDependencyID) {
-                            Text("Keine Abhängigkeit").tag(UUID?.none)
-                            ForEach(task.steps.filter { $0.id != editingStepID && ($0.waitMinutes ?? 0) > 0 }) { source in
-                                Text(source.text).tag(Optional(source.id))
+                    Section("Schritt") {
+                        TextField("Schritt", text: $editStepText)
+                        StepWaitPicker(minutes: $editWaitMinutes)
+                            .disabled(editingTimerActive)
+                        if editingTimerActive {
+                            Text("Während einer laufenden Einwirkzeit kann die Dauer nicht verändert werden. Du kannst den Timer im Fokusmodus beenden.")
+                                .font(.caption).foregroundStyle(.secondary)
+                        }
+                    }
+                    Section("Abhängigkeit") {
+                        if let task {
+                            Picker("Warten auf Einwirkzeit von", selection: $editDependencyID) {
+                                Text("Keine Abhängigkeit").tag(UUID?.none)
+                                ForEach(task.steps.filter { $0.id != editingStepID && ($0.waitMinutes ?? 0) > 0 }) { source in
+                                    Text(source.text).tag(Optional(source.id))
+                                }
                             }
                         }
-                        Text("Nur dieser Schritt wartet auf den ausgewählten Timer. Andere Schritte bleiben frei.")
+                        Text("Die Abhängigkeit bleibt beim Sortieren und beim nächsten Routinezyklus erhalten. Ein Timer startet nur im Fokusmodus.")
                             .font(.caption).foregroundStyle(.secondary)
+                        if let editedID = editingStepID, editWaitMinutes == 0,
+                           steps.contains(where: { $0.waitsForStepID == editedID }) {
+                            Text("Ohne Einwirkzeit können andere Schritte nicht länger darauf warten. Ihre Abhängigkeiten werden beim Speichern entfernt.")
+                                .font(.caption).foregroundStyle(.orange)
+                        }
                     }
-                    Text("Eine Einwirkzeit startet erst, wenn du sie im Fokusmodus aktivierst.")
-                        .font(.footnote).foregroundStyle(.secondary)
                 }
                 .navigationTitle("Schritt bearbeiten")
                 .toolbar {
-                    ToolbarItem(placement: .cancellationAction) { Button("Abbrechen") { showingStepEditor = false } }
+                    ToolbarItem(placement: .cancellationAction) {
+                        Button("Abbrechen") { showingStepEditor = false }
+                    }
                     ToolbarItem(placement: .confirmationAction) {
                         Button("Speichern") { saveEditedStep(); showingStepEditor = false }
                             .disabled(editStepText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                     }
                 }
             }
-            .presentationDetents([.medium])
-        }
+            .presentationDetents([.medium, .large])
             .kompassKeyboardDone()
+        }
+        .confirmationDialog("Schritt wirklich löschen?", isPresented: $showingDeleteConfirmation) {
+            Button("Schritt löschen", role: .destructive) { deletePendingSteps() }
+            Button("Abbrechen", role: .cancel) { pendingDeletion = [] }
+        } message: {
+            Text("Abhängige Schritte werden von diesem Schritt gelöst. Laufende Einwirkzeit-Timer dieses Schritts werden beendet.")
+        }
+        .kompassKeyboardDone()
+    }
+
+    private func writeSteps(_ updatedSteps: [CoachStep]) {
+        guard let i = state.tasks.firstIndex(where: { $0.id == taskID }) else { return }
+        var item = state.tasks[i]
+        item.steps = updatedSteps
+        // Das historische Textfeld entspricht der sichtbaren ersten Schrittposition,
+        // damit ältere Heute-Ansichten keine widersprüchlichen Einstiege anzeigen.
+        item.firstStep = updatedSteps.first?.text
+        state.tasks[i] = item
+    }
+
+    private func moveStep(id: UUID, by direction: Int) {
+        var updated = steps
+        guard let from = updated.firstIndex(where: { $0.id == id }) else { return }
+        let to = from + direction
+        guard updated.indices.contains(to) else { return }
+        updated.swapAt(from, to)
+        writeSteps(updated)
+    }
+
+    private func moveSteps(from source: IndexSet, to destination: Int) {
+        var updated = steps
+        updated.move(fromOffsets: source, toOffset: destination)
+        writeSteps(updated)
+    }
+
+    private func requestDeletion(at offsets: IndexSet) {
+        let current = steps
+        pendingDeletion = offsets.compactMap { current.indices.contains($0) ? current[$0].id : nil }
+        showingDeleteConfirmation = !pendingDeletion.isEmpty
+    }
+
+    private func deletePendingSteps() {
+        let removed = Set(pendingDeletion)
+        pendingDeletion = []
+        guard !removed.isEmpty else { return }
+        for id in removed { KTimerStore.stop(id: "step." + id.uuidString) }
+        var updated = steps.filter { !removed.contains($0.id) }
+        for index in updated.indices where updated[index].waitsForStepID.map(removed.contains) == true {
+            updated[index].waitsForStepID = nil
+            updated[index].manuallyReleased = false
+        }
+        writeSteps(updated)
+    }
+
+    private func addStep() {
+        let title = newStep.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !title.isEmpty else { return }
+        var updated = steps
+        updated.append(CoachStep(text: title, waitMinutes: newWaitMinutes > 0 ? newWaitMinutes : nil))
+        writeSteps(updated)
+        newStep = ""
+        newWaitMinutes = 0
+    }
+
+    private func edit(_ step: CoachStep) {
+        editingStepID = step.id
+        editStepText = step.text
+        editWaitMinutes = step.waitMinutes ?? 0
+        editDependencyID = step.waitsForStepID
+        showingStepEditor = true
     }
 
     private func saveEditedStep() {
-        let text = editStepText.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !text.isEmpty,
-              let id = editingStepID,
-              let ti = state.tasks.firstIndex(where: { $0.id == taskID }),
-              let si = state.tasks[ti].steps.firstIndex(where: { $0.id == id }) else { return }
-        var updated = state.tasks[ti]
-        let oldText = updated.steps[si].text
-        updated.steps[si].text = text
-        updated.steps[si].waitMinutes = editWaitMinutes > 0 ? editWaitMinutes : nil
-        if updated.steps[si].waitsForStepID != editDependencyID { updated.steps[si].manuallyReleased = false }
-        updated.steps[si].waitsForStepID = editDependencyID
-
-        if updated.firstStep == oldText {
-            updated.firstStep = text
-            firstStep = text
+        let title = editStepText.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !title.isEmpty, let id = editingStepID else { return }
+        var updated = steps
+        guard let index = updated.firstIndex(where: { $0.id == id }) else { return }
+        let previousMinutes = updated[index].waitMinutes ?? 0
+        updated[index].text = title
+        // Eine bestehende laufende Timerdauer kann in der Oberfläche nicht verändert werden.
+        let minutes = editingTimerActive ? previousMinutes : editWaitMinutes
+        updated[index].waitMinutes = minutes > 0 ? minutes : nil
+        if minutes != previousMinutes {
+            KTimerStore.stop(id: "step." + id.uuidString)
+            updated[index].waitStartedAt = nil
         }
-        state.tasks[ti] = updated
-        planMessage = ""
-    }
-
-    private func loadPlan() {
-        guard !didLoad, let task else { return }
-        didLoad = true
-        // Alte Wenn-Dann-Pläne unverändert laden; keine automatische Neuauswahl.
-        firstStep = task.firstStep ?? ""
-        ifCue = task.ifCue ?? ""
-    }
-    private func addStep() {
-        let text = newStep.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !text.isEmpty, let index = state.tasks.firstIndex(where: { $0.id == taskID }) else { return }
-        state.tasks[index].steps.append(CoachStep(text: text, waitMinutes: newWaitMinutes > 0 ? newWaitMinutes : nil))
-        newWaitMinutes = 0
-        newStep = ""
-    }
-    private func suggestSteps() {
-        guard let index = state.tasks.firstIndex(where: { $0.id == taskID }) else { return }
-        let title = state.tasks[index].title.lowercased()
-        let ideas: [String]
-        if title.contains("bad") || title.contains("putz") {
-            ideas = ["Putzmittel und Lappen holen", "Waschbecken reinigen", "Spiegel abwischen", "Toilette reinigen", "Boden wischen"]
-        } else if title.contains("wäsche") || title.contains("wasch") {
-            ideas = ["Wäsche zusammensuchen", "Nach Farben sortieren", "Maschine beladen", "Waschprogramm starten"]
-        } else if title.contains("aufräum") || title.contains("ordnung") {
-            ideas = ["Einen kleinen Bereich auswählen", "Müll einsammeln", "Dinge an ihren Platz legen", "Fläche kurz abwischen"]
-        } else {
-            ideas = ["Material bereitlegen", "Den kleinsten ersten Schritt wählen", "Zwei Minuten anfangen", "Prüfen, was als Nächstes nötig ist"]
+        let eligibleIDs = Set(updated.filter { $0.id != id && ($0.waitMinutes ?? 0) > 0 }.map(\.id))
+        let dependency = editDependencyID.flatMap { eligibleIDs.contains($0) ? $0 : nil }
+        if updated[index].waitsForStepID != dependency {
+            updated[index].manuallyReleased = false
         }
-        let existing = Set(state.tasks[index].steps.map { $0.text.lowercased() })
-        state.tasks[index].steps.append(contentsOf: ideas.filter { !existing.contains($0.lowercased()) }.map { CoachStep(text: $0) })
-    }
-    private func saveFirstStepSelection() {
-        guard let index = state.tasks.firstIndex(where: { $0.id == taskID }) else { return }
-        var updatedTask = state.tasks[index]
-        updatedTask.firstStep = firstStep.isEmpty ? nil : firstStep
-        state.tasks[index] = updatedTask
-        state.save()
-    }
-
-    @discardableResult
-    private func savePlan(requireBoth: Bool = false) -> Bool {
-        let step = firstStep.trimmingCharacters(in: .whitespacesAndNewlines)
-        let cue = ifCue.trimmingCharacters(in: .whitespacesAndNewlines)
-
-        if requireBoth && (step.isEmpty || cue.isEmpty) {
-            planSaved = false
-            planMessage = "Bitte zuerst den Auslöser und den ersten Schritt eintragen."
-            return false
-        }
-
-        guard let index = state.tasks.firstIndex(where: { $0.id == taskID }) else {
-            planSaved = false
-            planMessage = "Die Aufgabe wurde nicht gefunden. Der Plan wurde nicht gespeichert."
-            return false
-        }
-
-        // Das gesamte Aufgabenelement zurückschreiben, damit @Published
-        // zuverlässig eine Änderung des Arrays registriert.
-        var updatedTask = state.tasks[index]
-        updatedTask.firstStep = step.isEmpty ? nil : step
-        updatedTask.ifCue = cue.isEmpty ? nil : cue
-        state.tasks[index] = updatedTask
-        state.save()
-
-        if requireBoth {
-            planSaved = true
-            planMessage = "Wenn-Dann-Plan gespeichert. Du kannst ihn später erneut öffnen."
-        }
-        return true
-    }
-}
-
-struct BlockadeHelpView: View {
-    @Environment(\.dismiss) private var dismiss
-    @State private var selected = 0
-    private let choices: [(String, String, String)] = [
-        ("Alles ist zu viel", "Verkleinern", "Schreib nur eine einzige Handlung auf, die weniger als zwei Minuten dauert. Den Rest darfst du ignorieren."),
-        ("Ich weiß nicht, wie", "Klären", "Schreib auf, was dir fehlt: Information, Material oder eine Entscheidung. Suche nur die allererste Antwort."),
-        ("Ich bin abgelenkt", "Umgebung vereinfachen", "Lege eine Ablenkung außer Reichweite und mach den ersten benötigten Gegenstand sichtbar."),
-        ("Ich habe keine Energie", "Sanfter Einstieg", "Prüfe zunächst deine Grundbedürfnisse. Du darfst pausieren oder eine leichtere Alternative wählen."),
-        ("Ich habe Angst, es falsch zu machen", "Gut genug reicht", "Erlaub dir eine unfertige erste Version. Entscheide erst danach, ob du weiterarbeiten möchtest.")
-    ]
-    var body: some View {
-        NavigationStack {
-            Form {
-                Section("Was blockiert dich gerade am ehesten?") {
-                    ForEach(choices.indices, id: \.self) { index in
-                        Button {
-                            selected = index
-                        } label: {
-                            HStack {
-                                Text(choices[index].0).foregroundStyle(.primary)
-                                Spacer()
-                                if selected == index { Image(systemName: "checkmark.circle.fill") }
-                            }
-                        }
-                    }
-                }
-                Section(choices[selected].1) {
-                    Text(choices[selected].2)
-                    Text("Das ist eine alltagspraktische Strategie, keine medizinische Einschätzung.")
-                        .font(.caption).foregroundStyle(.secondary)
-                }
+        updated[index].waitsForStepID = dependency
+        if minutes == 0 {
+            for i in updated.indices where updated[i].waitsForStepID == id {
+                updated[i].waitsForStepID = nil
+                updated[i].manuallyReleased = false
             }
-            .navigationTitle("Wieder ins Tun kommen")
-        .kompassCanvas()
-            .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Fertig") { dismiss() } } }
         }
+        writeSteps(updated)
     }
 }

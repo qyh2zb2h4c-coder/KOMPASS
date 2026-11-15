@@ -266,7 +266,7 @@ struct TodayView: View {
                                 NavigationLink {
                                     TaskCoachView(taskID: task.id)
                                 } label: {
-                                    Label("Schritt für Schritt starten", systemImage: "arrow.right.circle")
+                                    Label("Schritte planen", systemImage: "list.bullet.rectangle")
                                 }
                                 .font(.subheadline)
                             }
@@ -326,7 +326,7 @@ struct TodayView: View {
                                 NavigationLink {
                                     TaskCoachView(taskID: task.id)
                                 } label: {
-                                    Label("Schritt für Schritt starten", systemImage: "arrow.right.circle")
+                                    Label("Schritte planen", systemImage: "list.bullet.rectangle")
                                 }
                                 .font(.subheadline)
                             }
@@ -559,7 +559,7 @@ struct TasksView: View {
                         }
                     }
                 }.onDelete { offsets in state.tasks.remove(atOffsets: offsets) }
-            } header: { Text("Deine Schritte") } footer: { Text("Tippe auf den Kreis zum Abhaken oder öffne den Aufgaben-Coach. Wische zum Löschen.") }
+            } header: { Text("Deine Schritte") } footer: { Text("Tippe auf den Kreis zum Abhaken oder öffne „Schritte planen“, um Teilschritte zu bearbeiten und zu sortieren. Wische zum Löschen.") }
         }
         .navigationTitle("Aufgaben")
         .kompassCanvas()
@@ -804,47 +804,126 @@ struct AddTaskSheet: View {
     @State private var repeatDays = 0
     @State private var hasPlannedDay = false
     @State private var plannedDay = Calendar.current.startOfDay(for: Date())
+    // K-05: Schritte schon bei der Anlage erfassen; keine Coach-Zwischenstation.
+    @State private var draftSteps: [CoachStep] = []
+    @State private var draftStepText = ""
+    @State private var draftStepWaitMinutes = 0
+
     var body: some View {
         NavigationStack {
             Form {
-                TextField("Was ist der nächste kleine Schritt?", text: $title)
-                Picker("Wiederholung", selection: $repeatDays) {
-                    Text("Einmalig").tag(0)
-                    Text("Täglich").tag(1)
-                    Text("Alle 2 Tage").tag(2)
-                    Text("Alle 3 Tage").tag(3)
-                    Text("Wöchentlich").tag(7)
-                    Text("Alle 2 Wochen").tag(14)
-                    Text("Alle 4 Wochen").tag(28)
+                Section("Aufgabe") {
+                    TextField("Was möchtest du erledigen?", text: $title)
                 }
-                if repeatDays == 0 {
-                    Toggle("Für einen Tag planen", isOn: $hasPlannedDay)
-                    if hasPlannedDay {
-                        DatePicker("Geplant für", selection: $plannedDay, in: Calendar.current.startOfDay(for: Date())..., displayedComponents: .date)
+                Section("Wiederholung") {
+                    Picker("Rhythmus", selection: $repeatDays) {
+                        Text("Einmalig").tag(0)
+                        Text("Täglich").tag(1)
+                        Text("Alle 2 Tage").tag(2)
+                        Text("Alle 3 Tage").tag(3)
+                        Text("Wöchentlich").tag(7)
+                        Text("Alle 2 Wochen").tag(14)
+                        Text("Alle 4 Wochen").tag(28)
                     }
+                    if repeatDays == 0 {
+                        Toggle("Für einen Tag planen", isOn: $hasPlannedDay)
+                        if hasPlannedDay {
+                            DatePicker("Geplant für", selection: $plannedDay,
+                                       in: Calendar.current.startOfDay(for: Date())...,
+                                       displayedComponents: .date)
+                        }
+                    }
+                    Text("Routinen erscheinen nach Abschluss am nächsten Fälligkeitstag erneut.")
+                        .font(.caption).foregroundStyle(.secondary)
                 }
-                Text("Wiederkehrende Aufgaben erscheinen nach Erledigung erst zum nächsten Termin. Verpasste Durchgänge werden nicht angesammelt.")
-                    .font(.footnote).foregroundStyle(.secondary)
-                Text("Tipp: Statt ‚Wohnung aufräumen‘ lieber ‚5 Minuten Geschirr einsammeln‘.")
-                    .font(.footnote).foregroundStyle(.secondary)
+                Section("Teilschritte (optional)") {
+                    ForEach(draftSteps) { step in
+                        HStack(spacing: 10) {
+                            VStack(alignment: .leading, spacing: 3) {
+                                Text(step.text)
+                                if let minutes = step.waitMinutes, minutes > 0 {
+                                    Label("Einwirkzeit: \(minutes) Min.", systemImage: "hourglass")
+                                        .font(.caption).foregroundStyle(.secondary)
+                                }
+                            }
+                            Spacer(minLength: 4)
+                            Button { moveDraftStep(id: step.id, by: -1) } label: {
+                                Image(systemName: "chevron.up")
+                            }
+                            .disabled(draftSteps.first?.id == step.id)
+                            .accessibilityLabel("Schritt nach oben verschieben")
+                            Button { moveDraftStep(id: step.id, by: 1) } label: {
+                                Image(systemName: "chevron.down")
+                            }
+                            .disabled(draftSteps.last?.id == step.id)
+                            .accessibilityLabel("Schritt nach unten verschieben")
+                            Button(role: .destructive) {
+                                draftSteps.removeAll { $0.id == step.id }
+                            } label: {
+                                Image(systemName: "trash")
+                            }
+                            .accessibilityLabel("Schritt entfernen")
+                        }
+                        .buttonStyle(.borderless)
+                    }
+                    TextField("Neuen Schritt eingeben", text: $draftStepText)
+                        .submitLabel(.done)
+                        .onSubmit(addDraftStep)
+                    StepWaitPicker(minutes: $draftStepWaitMinutes)
+                    Button { addDraftStep() } label: {
+                        Label("Schritt hinzufügen", systemImage: "plus.circle.fill")
+                    }
+                    .disabled(draftStepText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                    Text("Reihenfolge und Einwirkzeit sind hier schon festlegbar. Abhängigkeiten kannst du später unter „Schritte planen“ ergänzen.")
+                        .font(.caption).foregroundStyle(.secondary)
+                }
             }
             .navigationTitle("Neue Aufgabe")
-        .kompassCanvas()
+            .kompassCanvas()
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button("Abbrechen") { dismiss() } }
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("Abbrechen") { dismiss() }
+                }
                 ToolbarItem(placement: .confirmationAction) {
-                    Button("Speichern") {
-                        var item = TaskItem(title: title.trimmingCharacters(in: .whitespacesAndNewlines))
-                        item.repeatEveryDays = repeatDays == 0 ? nil : repeatDays
-                        if repeatDays == 0 && hasPlannedDay { item.nextDueDate = Calendar.current.startOfDay(for: plannedDay) }
-                        state.tasks.insert(item, at: 0)
-                        dismiss()
-                    }
+                    Button("Speichern") { saveTask() }
                         .disabled(title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                 }
             }
-        }.presentationDetents([.medium])
-            .kompassKeyboardDone()
+        }
+        .presentationDetents([.medium, .large])
+        .kompassKeyboardDone()
+    }
+
+    private func addDraftStep() {
+        let text = draftStepText.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !text.isEmpty else { return }
+        draftSteps.append(CoachStep(text: text, waitMinutes: draftStepWaitMinutes > 0 ? draftStepWaitMinutes : nil))
+        draftStepText = ""
+        draftStepWaitMinutes = 0
+    }
+
+    private func moveDraftStep(id: UUID, by direction: Int) {
+        guard let from = draftSteps.firstIndex(where: { $0.id == id }),
+              draftSteps.indices.contains(from + direction) else { return }
+        draftSteps.swapAt(from, from + direction)
+    }
+
+    private func saveTask() {
+        var item = TaskItem(title: title.trimmingCharacters(in: .whitespacesAndNewlines))
+        item.repeatEveryDays = repeatDays == 0 ? nil : repeatDays
+        if repeatDays == 0 && hasPlannedDay {
+            item.nextDueDate = Calendar.current.startOfDay(for: plannedDay)
+        }
+        // Auch einen bereits getippten letzten Schritt beim Speichern übernehmen.
+        var allSteps = draftSteps
+        let pending = draftStepText.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !pending.isEmpty {
+            allSteps.append(CoachStep(text: pending, waitMinutes: draftStepWaitMinutes > 0 ? draftStepWaitMinutes : nil))
+        }
+        item.steps = allSteps
+        item.firstStep = allSteps.first?.text
+        state.tasks.insert(item, at: 0)
+        dismiss()
     }
 }
 

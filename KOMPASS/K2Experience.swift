@@ -1473,6 +1473,7 @@ private struct K2TaskScreen: View {
     @State private var editTaskID: UUID?
     @Binding var focus: KFocusRequest?
     @State private var showCoachPicker = false
+    @State private var planTaskID: UUID?
     let style: K2Style
     private var filtered: [TaskItem] {
         switch filter {
@@ -1505,9 +1506,9 @@ private struct K2TaskScreen: View {
                             .frame(width: 45, height: 45)
                             .background(style.softAccent, in: RoundedRectangle(cornerRadius: 14))
                         VStack(alignment: .leading, spacing: 3) {
-                            Text("Dein Aufgaben-Coach")
+                            Text("Schritte planen")
                                 .font(.headline).foregroundStyle(style.ink)
-                            Text("Eine Aufgabe auswählen und leichter anfangen.")
+                            Text("Reihenfolge, Einwirkzeiten und Abhängigkeiten ändern.")
                                 .font(.caption).foregroundStyle(style.secondaryInk)
                         }
                         Spacer(minLength: 3)
@@ -1515,7 +1516,7 @@ private struct K2TaskScreen: View {
                             Image(systemName: "arrow.right.circle.fill")
                                 .font(.title).foregroundStyle(style.accent)
                         }
-                        .accessibilityLabel("Aufgaben-Coach öffnen")
+                        .accessibilityLabel("Schrittplanung öffnen")
                     }
                     .contentShape(Rectangle())
                     .onTapGesture { showCoachPicker = true }
@@ -1567,8 +1568,11 @@ private struct K2TaskScreen: View {
                                             focus = KFocusRequest(id: task.id)
                                         }
                                     }
-                                    Button("Bearbeiten", systemImage: "pencil") {
+                                    Button("Aufgabe bearbeiten", systemImage: "pencil") {
                                         editTaskID = task.id
+                                    }
+                                    Button("Schritte planen", systemImage: "list.bullet.rectangle") {
+                                        planTaskID = task.id
                                     }
                                 } label: {
                                     Image(systemName: "ellipsis.circle")
@@ -1591,32 +1595,36 @@ private struct K2TaskScreen: View {
         }
         .sheet(isPresented: $addTask) { AddTaskSheet() }
         .sheet(isPresented: $showCoachPicker) { K2CoachPicker(style: style) }
+        .sheet(isPresented: Binding(get: { planTaskID != nil }, set: { if !$0 { planTaskID = nil } })) {
+            if let id = planTaskID {
+                NavigationStack { TaskCoachView(taskID: id) }
+            }
+        }
         .sheet(isPresented: Binding(get: { editTaskID != nil }, set: { if !$0 { editTaskID = nil } })) {
             if let id = editTaskID { EditTaskSheet(taskID: id) }
         }
     }
 }
 
-// Der Coach bekommt einen einzigen sichtbaren Einstieg. Die Aufgaben selbst
-// erhalten kein großes zweites UI-Element; ihre Fokusaktion bleibt im Menü.
+// Die Schrittplanung ist über die Aufgabenübersicht und das Aufgabenmenü erreichbar.
+// Der Fokusmodus bleibt separat im Aufgabenmenü.
 private struct K2CoachPicker: View {
     @EnvironmentObject private var state: AppState
     @Environment(\.dismiss) private var dismiss
     let style: K2Style
     private var available: [TaskItem] {
-        state.tasks.filter { !$0.done && $0.isAvailable }
-            .sorted { ($0.nextDueDate ?? .distantFuture) < ($1.nextDueDate ?? .distantFuture) }
+        state.tasks.sorted { ($0.nextDueDate ?? .distantFuture) < ($1.nextDueDate ?? .distantFuture) }
     }
     var body: some View {
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: 13) {
-                    Text("Welche Aufgabe möchtest du angehen?")
+                    Text("Welche Aufgabe möchtest du planen?")
                         .font(.title2.bold()).foregroundStyle(style.ink)
                         .padding(.bottom, 5)
                     if available.isEmpty {
                         K2Card(style: style) {
-                            Text("Im Moment gibt es keine offene, verfügbare Aufgabe.")
+                            Text("Noch keine Aufgaben vorhanden.")
                                 .foregroundStyle(style.secondaryInk)
                         }
                     }
@@ -1640,7 +1648,7 @@ private struct K2CoachPicker: View {
                 }.padding(19)
             }
             .background(K2Background(style: style))
-            .navigationTitle("Aufgaben-Coach")
+            .navigationTitle("Schritte planen")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {

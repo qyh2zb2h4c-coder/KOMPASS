@@ -45,6 +45,20 @@ enum KStepWaitAvailability {
     }
 }
 
+// K-05: Für jeden neuen Routinezyklus ausschließlich Laufzeitzustand
+// zurücksetzen. UUIDs, Schrittfolge, Einwirkzeit und waitsForStepID behalten.
+enum KRoutineCycleReset {
+    static func stepsForNextCycle(_ steps: [CoachStep]) -> [CoachStep] {
+        steps.map { original in
+            var step = original
+            step.done = false
+            step.waitStartedAt = nil
+            step.manuallyReleased = false
+            return step
+        }
+    }
+}
+
 struct TaskItem: Identifiable, Codable {
     var id: UUID = UUID()
     var title: String
@@ -241,13 +255,7 @@ struct SettingsData: Codable {
             // Ein neuer Routinedurchlauf darf keine Timer/Freigaben vom alten
             // Durchlauf erben; Schritttexte und Einwirkdauern bleiben unverändert.
             task.steps.forEach { KTimerStore.stop(id: "step." + $0.id.uuidString) }
-            task.steps = task.steps.map { step in
-                var reset = step
-                reset.done = false
-                reset.waitStartedAt = nil
-                reset.manuallyReleased = false
-                return reset
-            }
+            task.steps = KRoutineCycleReset.stepsForNextCycle(task.steps)
             tasks[index] = task
         } else {
             let wasDone = tasks[index].done
@@ -286,13 +294,7 @@ struct SettingsData: Codable {
         let today = Calendar.current.startOfDay(for: Date())
         task.nextDueDate = Calendar.current.date(byAdding: .day, value: days, to: today)
         task.steps.forEach { KTimerStore.stop(id: "step." + $0.id.uuidString) }
-        task.steps = task.steps.map { step in
-            var copy = step
-            copy.done = false
-            copy.waitStartedAt = nil
-            copy.manuallyReleased = false
-            return copy
-        }
+        task.steps = KRoutineCycleReset.stepsForNextCycle(task.steps)
         tasks[index] = task
         return true
     }
