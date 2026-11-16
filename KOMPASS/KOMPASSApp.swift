@@ -1241,6 +1241,8 @@ struct WellbeingView: View {
 struct MedicationView: View {
     @EnvironmentObject private var state: AppState
     @State private var notificationsDenied = false
+    @State private var confirmIntake = false
+    @State private var bookingResult = ""
     var body: some View {
         Form {
             Section("Deine Medikation") {
@@ -1259,12 +1261,23 @@ struct MedicationView: View {
             }
             Section("Heute") {
                 Label(state.takenToday ? "Einnahme bestätigt" : "Noch keine Einnahme bestätigt", systemImage: state.takenToday ? "checkmark.circle.fill" : "clock")
+                LabeledContent("Vorrat aktuell", value: "\(state.settings.stock) Einheiten")
                 if state.takenToday {
-                    Button("Markierung rückgängig machen") { state.undoTaken() }
+                    Button("Markierung rückgängig machen") {
+                        let before = state.settings.stock
+                        if state.undoTaken() {
+                            bookingResult = "Markierung entfernt. Vorrat: \(before) → \(state.settings.stock)."
+                        }
+                    }
                 } else {
-                    Button("Als eingenommen markieren") { state.markTaken() }.disabled(state.settings.stock == 0)
+                    Button("Tatsächliche Einnahme bestätigen") { confirmIntake = true }
+                        .disabled(state.settings.stock == 0)
                 }
-                Text("KOMPASS kontrolliert nicht, ob ein Medikament tatsächlich eingenommen wurde.").font(.footnote).foregroundStyle(.secondary)
+                if !bookingResult.isEmpty {
+                    Text(bookingResult).font(.footnote.weight(.semibold))
+                }
+                Text("Der Vorrat sinkt nur nach einer bestätigten tatsächlichen Einnahme – niemals allein durch die Erinnerung.")
+                    .font(.footnote).foregroundStyle(.secondary)
             }
             Section("Vorrat & Folgerezept") {
                 Stepper("Verfügbare Einheiten: \(state.settings.stock)", value: $state.settings.stock, in: 0...365)
@@ -1278,6 +1291,19 @@ struct MedicationView: View {
             Section { Text("Einnahme und Dosierung ausschließlich nach ärztlicher Anweisung. Keine automatischen Empfehlungen zur Dosierung.").font(.footnote) }
         }.navigationTitle("Medikation")
         .kompassCanvas()
+            .confirmationDialog("Einnahme tatsächlich erfolgt?", isPresented: $confirmIntake, titleVisibility: .visible) {
+                Button("Ja, Einnahme erfassen (1 Einheit)") {
+                    let before = state.settings.stock
+                    if state.markTaken() {
+                        bookingResult = "Einnahme gespeichert. Vorrat: \(before) → \(state.settings.stock)."
+                    } else {
+                        bookingResult = "Keine Buchung: Bereits bestätigt oder kein Vorrat hinterlegt."
+                    }
+                }
+                Button("Abbrechen", role: .cancel) {}
+            } message: {
+                Text("Nur bestätigen, wenn du dein Medikament tatsächlich eingenommen hast. Einmal pro Tag wird eine Einheit abgezogen.")
+            }
             .alert("Mitteilungen nicht verfügbar", isPresented: $notificationsDenied) { Button("Okay", role: .cancel) {} } message: { Text("Prüfe die Mitteilungsberechtigung in den iOS-Einstellungen.") }
             .kompassKeyboardDone()
     }

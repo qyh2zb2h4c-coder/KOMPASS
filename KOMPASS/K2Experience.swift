@@ -1165,6 +1165,7 @@ private struct K2HomeScreen: View {
                 // ohne einen laufenden Hintergrund-Timer.
                 activeTimersSection
                 if !state.takenToday { medicationCard }
+                else { medicationTakenCard }
                 if let item = nextAppointment { appointmentCard(item) }
                 HStack {
                     Text("Deine Favoriten")
@@ -1200,7 +1201,7 @@ private struct K2HomeScreen: View {
         }
         .onAppear { timerChangeRevision += 1 }
         .confirmationDialog("Einnahme bestätigen?", isPresented: $confirmMedication, titleVisibility: .visible) {
-            Button("Ja, ich habe \(state.settings.dailyDoseLabel) eingenommen") { state.markTaken() }
+            Button("Ja, ich habe \(state.settings.dailyDoseLabel) eingenommen") { _ = state.markTaken() }
             Button("Abbrechen", role: .cancel) {}
         } message: {
             Text("Nur bestätigen, wenn du das Medikament tatsächlich eingenommen hast. KOMPASS kann das nicht selbst überprüfen.")
@@ -1237,6 +1238,24 @@ private struct K2HomeScreen: View {
         }
     }
 
+    private var medicationTakenCard: some View {
+        K2Card(style: style, padding: 12) {
+            KR1ZoomLink { MedicationView() } label: {
+                HStack(spacing: 9) {
+                    Image(systemName: "checkmark.circle.fill")
+                        .foregroundStyle(style.accent)
+                    Text("Einnahme heute erfasst")
+                        .font(.subheadline.weight(.semibold)).foregroundStyle(style.ink)
+                    Spacer()
+                    Text("Vorrat: \(state.settings.stock)")
+                        .font(.caption.monospacedDigit()).foregroundStyle(style.secondaryInk)
+                    Image(systemName: "chevron.right")
+                        .font(.caption).foregroundStyle(style.secondaryInk)
+                }
+            }
+        }
+    }
+
     private var medicationCard: some View {
         K2Card(style: style, padding: 16) {
             HStack(alignment: .top, spacing: 12) {
@@ -1249,6 +1268,8 @@ private struct K2HomeScreen: View {
                         .font(.headline).foregroundStyle(style.ink)
                     Text(state.settings.dailyDoseLabel)
                         .font(.subheadline).foregroundStyle(style.secondaryInk)
+                    Text("Vorrat: \(state.settings.stock) Einheiten")
+                        .font(.caption.monospacedDigit()).foregroundStyle(style.secondaryInk)
                     if state.settings.stock > 0 {
                         Button { confirmMedication = true } label: {
                             Label("Einnahme erfassen", systemImage: "checkmark.circle")

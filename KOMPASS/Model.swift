@@ -972,15 +972,26 @@ struct SettingsData: Codable {
     static func dayString(_ date: Date) -> String {
         let formatter = DateFormatter(); formatter.dateFormat = "yyyy-MM-dd"; return formatter.string(from: date)
     }
-    func markTaken() {
-        guard !takenToday else { return }
-        settings.stock = max(0, settings.stock - 1)
-        settings.lastTakenDay = Self.dayString(Date())
+    // K-06: Einnahme + Vorratsabzug werden als EIN gemeinsamer Settings-Stand
+    // veröffentlicht und gespeichert. Keine automatische Einnahme und kein
+    // Abzug bei 0 Bestand oder bereits bestätigtem Tag.
+    @discardableResult
+    func markTaken() -> Bool {
+        guard !takenToday, settings.stock > 0 else { return false }
+        var updated = settings
+        updated.stock -= 1
+        updated.lastTakenDay = Self.dayString(Date())
+        settings = updated
+        return true
     }
-    func undoTaken() {
-        guard takenToday else { return }
-        settings.stock += 1
-        settings.lastTakenDay = ""
+    @discardableResult
+    func undoTaken() -> Bool {
+        guard takenToday else { return false }
+        var updated = settings
+        updated.stock += 1
+        updated.lastTakenDay = ""
+        settings = updated
+        return true
     }
     func scheduleReminder() async -> Bool {
         let center = UNUserNotificationCenter.current()
