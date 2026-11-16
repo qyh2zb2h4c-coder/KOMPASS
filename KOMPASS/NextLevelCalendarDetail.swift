@@ -62,7 +62,7 @@ struct KConstellationAppointmentDetail: View {
                                 .fixedSize(horizontal: false, vertical: true)
                         }
                     }
-                    if item.reminderMinutesBefore != nil || item.birthdayNotificationEnabled {
+                    if item.reminderMinutesBefore != nil || !item.additionalReminderMinutesBefore.isEmpty || item.birthdayNotificationEnabled || item.snoozedReminderAt != nil {
                         KGlassCard(world: world) {
                             Label(item.isAnnualBirthday ? "Jährliche Erinnerung aktiv" : "Erinnerung eingerichtet", systemImage: "bell.badge")
                                 .foregroundStyle(world.ink)

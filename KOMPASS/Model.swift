@@ -75,12 +75,17 @@ struct TaskItem: Identifiable, Codable {
     var reminderAt: Date? = nil
     var routineReminderHour: Int? = nil
     var routineReminderMinute: Int? = nil
+    // R-01: Zusätzliche Erinnerungen und ein einzelnes "Später erinnern".
+    // Bestandsfelder bleiben erhalten; fehlende Felder alter Backups -> leer.
+    var additionalReminderDates: [Date] = []
+    var routineAdditionalReminderMinutes: [Int] = []
+    var snoozedReminderAt: Date? = nil
 
     var isAvailable: Bool {
         !done && !routinePaused && (nextDueDate.map { $0 <= Date() } ?? true)
     }
 
-    enum CodingKeys: String, CodingKey { case id, title, done, created, firstStep, ifCue, steps, repeatEveryDays, nextDueDate, lastCompletedDate, completedCycles, routinePaused, reminderAt, routineReminderHour, routineReminderMinute }
+    enum CodingKeys: String, CodingKey { case id, title, done, created, firstStep, ifCue, steps, repeatEveryDays, nextDueDate, lastCompletedDate, completedCycles, routinePaused, reminderAt, routineReminderHour, routineReminderMinute, additionalReminderDates, routineAdditionalReminderMinutes, snoozedReminderAt }
     init(title: String) { self.title = title }
     init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
@@ -99,6 +104,9 @@ struct TaskItem: Identifiable, Codable {
         reminderAt = try c.decodeIfPresent(Date.self, forKey: .reminderAt)
         routineReminderHour = try c.decodeIfPresent(Int.self, forKey: .routineReminderHour)
         routineReminderMinute = try c.decodeIfPresent(Int.self, forKey: .routineReminderMinute)
+        additionalReminderDates = try c.decodeIfPresent([Date].self, forKey: .additionalReminderDates) ?? []
+        routineAdditionalReminderMinutes = try c.decodeIfPresent([Int].self, forKey: .routineAdditionalReminderMinutes) ?? []
+        snoozedReminderAt = try c.decodeIfPresent(Date.self, forKey: .snoozedReminderAt)
         if steps.isEmpty, let old = firstStep, !old.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
             steps = [CoachStep(text: old)]
         }
@@ -159,6 +167,30 @@ struct SettingsData: Codable {
     var refillThreshold: Int = 7
     var reminderEnabled: Bool = false
     var lastTakenDay: String = ""
+    // R-01 Medikation: Zusätzliche tägliche Uhrzeiten, max. zwei neben der Hauptzeit.
+    // Die alte Einzel-Erinnerung und alle bestehenden Speicher-Keys bleiben erhalten.
+    var additionalMedicationReminderMinutes: [Int] = []
+    var medicationSnoozedReminderAt: Date? = nil
+
+    init() {}
+    enum CodingKeys: String, CodingKey {
+        case theme, dailyDoseLabel, reminderHour, reminderMinute, stock, refillThreshold,
+             reminderEnabled, lastTakenDay, additionalMedicationReminderMinutes, medicationSnoozedReminderAt
+    }
+    // Auch alte lokale Snapshots und A1/A2-Backups ohne R-01-Felder einlesen.
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        theme = try c.decodeIfPresent(String.self, forKey: .theme) ?? "Mitternacht"
+        dailyDoseLabel = try c.decodeIfPresent(String.self, forKey: .dailyDoseLabel) ?? "Elvanse"
+        reminderHour = try c.decodeIfPresent(Int.self, forKey: .reminderHour) ?? 8
+        reminderMinute = try c.decodeIfPresent(Int.self, forKey: .reminderMinute) ?? 0
+        stock = try c.decodeIfPresent(Int.self, forKey: .stock) ?? 30
+        refillThreshold = try c.decodeIfPresent(Int.self, forKey: .refillThreshold) ?? 7
+        reminderEnabled = try c.decodeIfPresent(Bool.self, forKey: .reminderEnabled) ?? false
+        lastTakenDay = try c.decodeIfPresent(String.self, forKey: .lastTakenDay) ?? ""
+        additionalMedicationReminderMinutes = try c.decodeIfPresent([Int].self, forKey: .additionalMedicationReminderMinutes) ?? []
+        medicationSnoozedReminderAt = try c.decodeIfPresent(Date.self, forKey: .medicationSnoozedReminderAt)
+    }
 }
 
 @MainActor final class AppState: ObservableObject {
@@ -248,6 +280,7 @@ struct SettingsData: Codable {
         if let interval = task.repeatEveryDays, interval > 0 {
             guard task.isAvailable else { return }
             let now = Date()
+            task.snoozedReminderAt = nil // Nach-Erinnerung nicht in den nächsten Zyklus übernehmen.
             task.lastCompletedDate = now
             task.completedCycles += 1
             // Wiederholung ab dem Tag der Erledigung. Kein Nachholen verpasster Durchgänge.
@@ -258,15 +291,17 @@ struct SettingsData: Codable {
             task.steps = KRoutineCycleReset.stepsForNextCycle(task.steps)
             tasks[index] = task
         } else {
-            let wasDone = tasks[index].done
+            let wasDone = task.done
             if !wasDone {
                 // Kein verwaister Timer nach Abschluss einer einmaligen Aufgabe.
-                tasks[index].steps.forEach { KTimerStore.stop(id: "step." + $0.id.uuidString) }
+                task.steps.forEach { KTimerStore.stop(id: "step." + $0.id.uuidString) }
             }
-            tasks[index].done.toggle()
-            // Uses the pre-existing optional field; old backups remain readable.
-            // Only actual completions count towards the new 'Heute geschafft' badge.
-            tasks[index].lastCompletedDate = wasDone ? nil : Date()
+            task.done.toggle()
+            // Only actual completions count towards the 'Heute geschafft' badge.
+            task.lastCompletedDate = wasDone ? nil : Date()
+            if !wasDone { task.snoozedReminderAt = nil }
+            // Ein einziger Schreibvorgang vermeidet Zwischen-Synchronisierungen.
+            tasks[index] = task
             // Undo is not a new completion and should never trigger fireworks.
             guard !wasDone else { return }
         }
@@ -280,7 +315,10 @@ struct SettingsData: Codable {
               let days = tasks[index].repeatEveryDays, days > 0,
               !tasks[index].routinePaused,
               Calendar.current.startOfDay(for: date) > Calendar.current.startOfDay(for: Date()) else { return false }
-        tasks[index].nextDueDate = Calendar.current.startOfDay(for: date)
+        var task = tasks[index]
+        task.nextDueDate = Calendar.current.startOfDay(for: date)
+        task.snoozedReminderAt = nil
+        tasks[index] = task
         return true
     }
 
@@ -293,6 +331,7 @@ struct SettingsData: Codable {
         var task = tasks[index]
         let today = Calendar.current.startOfDay(for: Date())
         task.nextDueDate = Calendar.current.date(byAdding: .day, value: days, to: today)
+        task.snoozedReminderAt = nil
         task.steps.forEach { KTimerStore.stop(id: "step." + $0.id.uuidString) }
         task.steps = KRoutineCycleReset.stepsForNextCycle(task.steps)
         tasks[index] = task
@@ -686,7 +725,11 @@ struct SettingsData: Codable {
         guard (0...23).contains(value.settings.reminderHour),
               (0...59).contains(value.settings.reminderMinute),
               value.settings.stock >= 0,
-              value.settings.refillThreshold >= 0 else {
+              value.settings.refillThreshold >= 0,
+              value.settings.additionalMedicationReminderMinutes.count <= 2,
+              value.settings.additionalMedicationReminderMinutes.allSatisfy({ (0..<1440).contains($0) }),
+              Set(value.settings.additionalMedicationReminderMinutes).count == value.settings.additionalMedicationReminderMinutes.count,
+              !value.settings.additionalMedicationReminderMinutes.contains(value.settings.reminderHour * 60 + value.settings.reminderMinute) else {
             throw BackupImportError.invalidData("Medikationseinstellungen außerhalb des gültigen Bereichs")
         }
         for task in value.tasks {
@@ -699,12 +742,18 @@ struct SettingsData: Codable {
             if let minute = task.routineReminderMinute, !(0...59).contains(minute) {
                 throw BackupImportError.invalidData("Ungültige Minutenangabe in einer Routine")
             }
+            if task.routineAdditionalReminderMinutes.contains(where: { !(0..<1440).contains($0) }) {
+                throw BackupImportError.invalidData("Ungültige zusätzliche Routine-Uhrzeit")
+            }
             if task.completedCycles < 0 {
                 throw BackupImportError.invalidData("Negative Wiederholungsstatistik")
             }
             try unique(task.steps, name: "Aufgabenschritte")
         }
         for appointment in value.calendarEntries ?? [] {
+            if appointment.additionalReminderMinutesBefore.contains(where: { $0 < 0 }) {
+                throw BackupImportError.invalidData("Ungültiger zusätzlicher Erinnerungsvorlauf")
+            }
             if let minutes = appointment.reminderMinutesBefore, minutes < 0 {
                 throw BackupImportError.invalidData("Ungültiger Erinnerungsvorlauf in einem Termin")
             }
@@ -981,6 +1030,14 @@ struct SettingsData: Codable {
         var updated = settings
         updated.stock -= 1
         updated.lastTakenDay = Self.dayString(Date())
+        // Nur eine heute fällige Nach-Erinnerung entfernen; eine bewusst für
+        // morgen geplante Erinnerung bleibt erhalten. Tägliche Regel-Erinnerungen
+        // laufen zuverlässig weiter und buchen nie selbst eine Einnahme.
+        if let snooze = updated.medicationSnoozedReminderAt,
+           Calendar.current.isDateInToday(snooze) {
+            updated.medicationSnoozedReminderAt = nil
+            UNUserNotificationCenter.current().removePendingNotificationRequests(withIdentifiers: ["kompass.elvanse.snooze"])
+        }
         settings = updated
         return true
     }
@@ -993,23 +1050,76 @@ struct SettingsData: Codable {
         settings = updated
         return true
     }
+    private var medicationNotificationIDs: [String] {
+        ["kompass.elvanse", "kompass.elvanse.extra.1", "kompass.elvanse.extra.2", "kompass.elvanse.snooze"]
+    }
+
     func scheduleReminder() async -> Bool {
         let center = UNUserNotificationCenter.current()
         let allowed = try? await center.requestAuthorization(options: [.alert, .badge, .sound])
-        guard allowed == true else { settings.reminderEnabled = false; return false }
-        center.removePendingNotificationRequests(withIdentifiers: ["kompass.elvanse", "kompass.refill"])
-        var time = DateComponents(); time.hour = settings.reminderHour; time.minute = settings.reminderMinute
-        let content = UNMutableNotificationContent()
-        content.title = "KOMPASS · Medikamentenerinnerung"
-        content.body = "Zeit, an \(settings.dailyDoseLabel) zu denken. Bitte nur wie ärztlich verordnet einnehmen."
-        content.sound = .default
-        let request = UNNotificationRequest(identifier: "kompass.elvanse", content: content, trigger: UNCalendarNotificationTrigger(dateMatching: time, repeats: true))
-        do { try await center.add(request); settings.reminderEnabled = true; return true }
-        catch { settings.reminderEnabled = false; return false }
+        guard allowed == true else { return false }
+        let mainMinute = settings.reminderHour * 60 + settings.reminderMinute
+        let extras = Array(Set(settings.additionalMedicationReminderMinutes.filter { (0..<1440).contains($0) && $0 != mainMinute }).sorted().prefix(2))
+        let times = [mainMinute] + extras
+        // Bestehende Haupt-ID bleibt kompass.elvanse; andere Erinnerungsarten
+        // (inkl. kompass.refill, Tasks, Termine und Timer) werden nicht entfernt.
+        center.removePendingNotificationRequests(withIdentifiers: medicationNotificationIDs)
+        for (index, minute) in times.enumerated() {
+            var time = DateComponents()
+            time.hour = minute / 60
+            time.minute = minute % 60
+            let content = UNMutableNotificationContent()
+            content.title = "KOMPASS · Medikamentenerinnerung"
+            content.body = "Falls noch nicht eingenommen: Denk an \(settings.dailyDoseLabel). Bitte nur wie ärztlich verordnet einnehmen."
+            content.sound = .default
+            let id = index == 0 ? "kompass.elvanse" : "kompass.elvanse.extra.\(index)"
+            let request = UNNotificationRequest(identifier: id, content: content, trigger: UNCalendarNotificationTrigger(dateMatching: time, repeats: true))
+            do { try await center.add(request) }
+            catch { return false }
+        }
+        if let snooze = settings.medicationSnoozedReminderAt, snooze > Date(),
+           !(takenToday && Calendar.current.isDateInToday(snooze)) {
+            let content = UNMutableNotificationContent()
+            content.title = "KOMPASS · Nochmal an Medikation denken"
+            content.body = "Falls noch nicht eingenommen: Denk an \(settings.dailyDoseLabel). Nur wie ärztlich verordnet einnehmen."
+            content.sound = .default
+            let when = Calendar.current.dateComponents([.year, .month, .day, .hour, .minute], from: snooze)
+            do { try await center.add(UNNotificationRequest(identifier: "kompass.elvanse.snooze", content: content, trigger: UNCalendarNotificationTrigger(dateMatching: when, repeats: false))) }
+            catch { return false }
+        }
+        if !settings.reminderEnabled { settings.reminderEnabled = true }
+        return true
     }
+
+    func scheduleMedicationSnooze(afterMinutes minutes: Int) async -> Bool {
+        guard settings.reminderEnabled, [15, 60, 1440].contains(minutes),
+              !(takenToday && minutes != 1440) else { return false }
+        let center = UNUserNotificationCenter.current()
+        guard (try? await center.requestAuthorization(options: [.alert, .badge, .sound])) == true else { return false }
+        guard let when = Calendar.current.date(byAdding: .minute, value: minutes, to: Date()) else { return false }
+        let content = UNMutableNotificationContent()
+        content.title = "KOMPASS · Nochmal an Medikation denken"
+        content.body = "Falls noch nicht eingenommen: Denk an \(settings.dailyDoseLabel). Nur wie ärztlich verordnet einnehmen."
+        content.sound = .default
+        let parts = Calendar.current.dateComponents([.year, .month, .day, .hour, .minute], from: when)
+        do {
+            try await center.add(UNNotificationRequest(identifier: "kompass.elvanse.snooze", content: content, trigger: UNCalendarNotificationTrigger(dateMatching: parts, repeats: false)))
+            settings.medicationSnoozedReminderAt = when
+            return true
+        } catch { return false }
+    }
+
+    func clearMedicationSnooze() {
+        UNUserNotificationCenter.current().removePendingNotificationRequests(withIdentifiers: ["kompass.elvanse.snooze"])
+        settings.medicationSnoozedReminderAt = nil
+    }
+
     func disableReminder() {
-        UNUserNotificationCenter.current().removePendingNotificationRequests(withIdentifiers: ["kompass.elvanse"])
-        settings.reminderEnabled = false
+        UNUserNotificationCenter.current().removePendingNotificationRequests(withIdentifiers: medicationNotificationIDs)
+        var updated = settings
+        updated.reminderEnabled = false
+        updated.medicationSnoozedReminderAt = nil
+        settings = updated
     }
 }
 

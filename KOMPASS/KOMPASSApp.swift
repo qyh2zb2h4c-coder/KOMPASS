@@ -519,7 +519,7 @@ struct TasksView: View {
                                 reminderTaskID = task.id
                                 showingReminder = true
                             } label: {
-                                Label((task.repeatEveryDays != nil ? task.routineReminderHour != nil : task.reminderAt != nil) ? "Erinnerung ändern" : "Erinnerung einstellen", systemImage: "bell")
+                                Label((task.repeatEveryDays != nil ? (task.routineReminderHour != nil || !task.routineAdditionalReminderMinutes.isEmpty || task.snoozedReminderAt != nil) : (task.reminderAt != nil || !task.additionalReminderDates.isEmpty || task.snoozedReminderAt != nil)) ? "Erinnerung ändern" : "Erinnerung einstellen", systemImage: "bell")
                                     .font(.subheadline)
                             }
                             .buttonStyle(.bordered)
@@ -1243,20 +1243,84 @@ struct MedicationView: View {
     @State private var notificationsDenied = false
     @State private var confirmIntake = false
     @State private var bookingResult = ""
+    @State private var newMedicationTime = Calendar.current.date(bySettingHour: 12, minute: 0, second: 0, of: Date()) ?? Date()
+    @State private var medicationSnoozeOption = 15
+    @State private var medicationReminderStatus = ""
     var body: some View {
         Form {
             Section("Deine Medikation") {
                 TextField("Bezeichnung", text: $state.settings.dailyDoseLabel)
-                DatePicker("Tägliche Erinnerung", selection: reminderTime, displayedComponents: .hourAndMinute)
+                DatePicker("Tägliche Haupterinnerung", selection: reminderTime, displayedComponents: .hourAndMinute)
+                ForEach(state.settings.additionalMedicationReminderMinutes.sorted(), id: \.self) { minute in
+                    HStack {
+                        Text(String(format: "Weitere Erinnerung: %02d:%02d Uhr", minute / 60, minute % 60))
+                        Spacer()
+                        Button {
+                            state.settings.additionalMedicationReminderMinutes.removeAll { $0 == minute }
+                            medicationReminderStatus = "Änderungen mit ‚Erinnerungszeiten übernehmen‘ aktivieren."
+                        } label: { Image(systemName: "minus.circle") }
+                        .accessibilityLabel("Zusätzliche Erinnerung entfernen")
+                    }
+                }
+                if state.settings.additionalMedicationReminderMinutes.count < 2 {
+                    DatePicker("Weitere Uhrzeit", selection: $newMedicationTime, displayedComponents: .hourAndMinute)
+                    Button("Uhrzeit hinzufügen") {
+                        let parts = Calendar.current.dateComponents([.hour, .minute], from: newMedicationTime)
+                        let minute = (parts.hour ?? 0) * 60 + (parts.minute ?? 0)
+                        let main = state.settings.reminderHour * 60 + state.settings.reminderMinute
+                        if minute != main && !state.settings.additionalMedicationReminderMinutes.contains(minute) {
+                            state.settings.additionalMedicationReminderMinutes.append(minute)
+                            state.settings.additionalMedicationReminderMinutes.sort()
+                            medicationReminderStatus = "Änderungen mit ‚Erinnerungszeiten übernehmen‘ aktivieren."
+                        }
+                    }
+                }
                 Toggle("Einnahme-Erinnerung aktivieren", isOn: Binding(
                     get: { state.settings.reminderEnabled },
                     set: { on in
-                        if on { Task { if !(await state.scheduleReminder()) { notificationsDenied = true } } }
-                        else { state.disableReminder() }
+                        if on {
+                            Task {
+                                if !(await state.scheduleReminder()) { notificationsDenied = true }
+                                else { medicationReminderStatus = "Tägliche Erinnerungen aktiviert." }
+                            }
+                        } else {
+                            state.disableReminder()
+                            medicationReminderStatus = "Alle Medikamenten-Erinnerungen ausgeschaltet."
+                        }
                     }
                 ))
                 if state.settings.reminderEnabled {
-                    Button("Uhrzeit für Erinnerungen aktualisieren") { Task { if !(await state.scheduleReminder()) { notificationsDenied = true } } }
+                    Button("Erinnerungszeiten übernehmen") {
+                        Task {
+                            if !(await state.scheduleReminder()) { notificationsDenied = true }
+                            else { medicationReminderStatus = "Die Erinnerungszeiten wurden aktualisiert." }
+                        }
+                    }
+                }
+                Text("Bis zu drei tägliche Uhrzeiten. Die zusätzlichen Mitteilungen sind Erinnerungen – keine zusätzlichen Einnahmen.")
+                    .font(.footnote).foregroundStyle(.secondary)
+                if !medicationReminderStatus.isEmpty { Text(medicationReminderStatus).font(.footnote).foregroundStyle(.secondary) }
+            }
+            if state.settings.reminderEnabled {
+                Section("Später an Medikation erinnern") {
+                    if let date = state.settings.medicationSnoozedReminderAt, date > Date() {
+                        Text("Zusätzlich geplant: \(date.formatted(date: .abbreviated, time: .shortened))")
+                            .font(.footnote)
+                        Button("Nach-Erinnerung entfernen") { state.clearMedicationSnooze() }
+                    }
+                    Picker("Nochmal erinnern", selection: $medicationSnoozeOption) {
+                        Text("In 15 Minuten").tag(15)
+                        Text("In 1 Stunde").tag(60)
+                        Text("Morgen um diese Zeit").tag(1440)
+                    }
+                    Button("Nach-Erinnerung einrichten") {
+                        Task {
+                            if !(await state.scheduleMedicationSnooze(afterMinutes: medicationSnoozeOption)) { notificationsDenied = true }
+                        }
+                    }
+                    .disabled(state.takenToday && medicationSnoozeOption != 1440)
+                    Text("Eine einmalige zusätzliche Erinnerung. Die tägliche Erinnerung bleibt aktiv. Bestätigst du die Einnahme, wird eine noch für heute geplante Nach-Erinnerung entfernt.")
+                        .font(.footnote).foregroundStyle(.secondary)
                 }
             }
             Section("Heute") {
@@ -1277,6 +1341,8 @@ struct MedicationView: View {
                     Text(bookingResult).font(.footnote.weight(.semibold))
                 }
                 Text("Der Vorrat sinkt nur nach einer bestätigten tatsächlichen Einnahme – niemals allein durch die Erinnerung.")
+                    .font(.footnote).foregroundStyle(.secondary)
+                Text("Hinweis: Tägliche Erinnerungen wiederholen sich auch an Tagen, an denen du die Einnahme bereits bestätigt hast. iOS kann diese wiederkehrenden Mitteilungen nicht für nur einen Tag aussetzen.")
                     .font(.footnote).foregroundStyle(.secondary)
             }
             Section("Vorrat & Folgerezept") {
@@ -1311,8 +1377,12 @@ struct MedicationView: View {
         Binding(get: {
             Calendar.current.date(from: DateComponents(year: 2026, month: 1, day: 1, hour: state.settings.reminderHour, minute: state.settings.reminderMinute)) ?? Date()
         }, set: { date in
-            state.settings.reminderHour = Calendar.current.component(.hour, from: date)
-            state.settings.reminderMinute = Calendar.current.component(.minute, from: date)
+            let hour = Calendar.current.component(.hour, from: date)
+            let minute = Calendar.current.component(.minute, from: date)
+            state.settings.reminderHour = hour
+            state.settings.reminderMinute = minute
+            // Keine doppelte Haupt- und Zusatzzeit in gespeicherten Einstellungen.
+            state.settings.additionalMedicationReminderMinutes.removeAll { $0 == hour * 60 + minute }
         })
     }
 }

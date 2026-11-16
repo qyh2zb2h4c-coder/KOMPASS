@@ -8,6 +8,9 @@ struct KAppointment: Identifiable, Codable {
     var start: Date
     var notes: String = ""
     var reminderMinutesBefore: Int? = nil
+    // R-01: Erweiterung im bestehenden Kalender-Speicherformat.
+    var additionalReminderMinutesBefore: [Int] = []
+    var snoozedReminderAt: Date? = nil
     var taskIDs: [UUID] = []
     var thoughtIDs: [UUID] = []
     var appleEventIdentifier: String? = nil
@@ -32,7 +35,7 @@ struct KAppointment: Identifiable, Codable {
         return inYear(y + 1) ?? start
     }
 
-    enum CodingKeys: String, CodingKey { case id, title, start, notes, reminderMinutesBefore, taskIDs, thoughtIDs, appleEventIdentifier, isAnnualBirthday, birthdayNotificationEnabled }
+    enum CodingKeys: String, CodingKey { case id, title, start, notes, reminderMinutesBefore, additionalReminderMinutesBefore, snoozedReminderAt, taskIDs, thoughtIDs, appleEventIdentifier, isAnnualBirthday, birthdayNotificationEnabled }
     init(title: String, start: Date, notes: String = "") {
         self.title = title; self.start = start; self.notes = notes
     }
@@ -43,6 +46,8 @@ struct KAppointment: Identifiable, Codable {
         start = try c.decode(Date.self, forKey: .start)
         notes = try c.decodeIfPresent(String.self, forKey: .notes) ?? ""
         reminderMinutesBefore = try c.decodeIfPresent(Int.self, forKey: .reminderMinutesBefore)
+        additionalReminderMinutesBefore = try c.decodeIfPresent([Int].self, forKey: .additionalReminderMinutesBefore) ?? []
+        snoozedReminderAt = try c.decodeIfPresent(Date.self, forKey: .snoozedReminderAt)
         taskIDs = try c.decodeIfPresent([UUID].self, forKey: .taskIDs) ?? []
         thoughtIDs = try c.decodeIfPresent([UUID].self, forKey: .thoughtIDs) ?? []
         appleEventIdentifier = try c.decodeIfPresent(String.self, forKey: .appleEventIdentifier)
@@ -149,9 +154,20 @@ struct AppointmentEditSheet: View {
     @State private var title = ""
     @State private var start = Date()
     @State private var notes = ""
-    @State private var reminderChoice = -1
+    @State private var selectedReminderOffsets: Set<Int> = []
+    @State private var snoozeOption = -1
+    @State private var existingSnoozeAt: Date? = nil
     @State private var isBirthday = false
     @State private var birthdayAlert = false
+    private func reminderLabel(_ minutes: Int) -> String {
+        switch minutes {
+        case 0: return "Zum Terminbeginn"
+        case 15: return "15 Minuten vorher"
+        case 60: return "1 Stunde vorher"
+        case 1440: return "1 Tag vorher"
+        default: return "\(minutes) Minuten vorher"
+        }
+    }
     var body: some View {
         NavigationStack {
             Form {
@@ -163,17 +179,37 @@ struct AppointmentEditSheet: View {
                     Toggle("Jährlich am Geburtstag um 09:00 erinnern", isOn: $birthdayAlert)
                     Text("Freiwillige lokale Push-Mitteilung; ohne Namen in der Mitteilung.").font(.footnote).foregroundStyle(.secondary)
                 }
-                if !isBirthday { Section("Erinnerung (freiwillig)") {
-                    Picker("Mich erinnern", selection: $reminderChoice) {
-                        Text("Keine Erinnerung").tag(-1)
-                        Text("Zum Terminbeginn").tag(0)
-                        Text("15 Minuten vorher").tag(15)
-                        Text("1 Stunde vorher").tag(60)
-                        Text("1 Tag vorher").tag(1440)
+                if !isBirthday {
+                    Section("Erinnerungen (freiwillig)") {
+                        ForEach([1440, 60, 15, 0], id: \.self) { offset in
+                            Toggle(reminderLabel(offset), isOn: Binding(
+                                get: { selectedReminderOffsets.contains(offset) },
+                                set: { isOn in
+                                    if isOn && selectedReminderOffsets.count < 3 { selectedReminderOffsets.insert(offset) }
+                                    else if !isOn { selectedReminderOffsets.remove(offset) }
+                                }
+                            ))
+                            .disabled(!selectedReminderOffsets.contains(offset) && selectedReminderOffsets.count >= 3)
+                        }
+                        Text("Wähle bis zu drei Zeitpunkte. Die Mitteilungen bleiben lokal auf deinem iPhone.")
+                            .font(.footnote).foregroundStyle(.secondary)
                     }
-                    Text("Nur eine lokale Mitteilung. Keine Übertragung an externe Dienste.")
-                        .font(.footnote).foregroundStyle(.secondary)
-                } }
+                    Section("Später erinnern") {
+                        if let date = existingSnoozeAt, date > Date() {
+                            Text("Zusätzlich geplant: \(date.formatted(date: .abbreviated, time: .shortened))")
+                                .font(.footnote)
+                            Button("Zusätzliche Erinnerung entfernen") { existingSnoozeAt = nil }
+                        }
+                        Picker("Nochmal erinnern", selection: $snoozeOption) {
+                            Text("Nicht ändern").tag(-1)
+                            Text("In 15 Minuten").tag(15)
+                            Text("In 1 Stunde").tag(60)
+                            Text("Morgen um diese Zeit").tag(1440)
+                        }
+                        Text("Zusätzlich beim Speichern planen; bestehende Erinnerungen bleiben bestehen.")
+                            .font(.footnote).foregroundStyle(.secondary)
+                    }
+                }
             }
             .navigationTitle(existing == nil ? "Neuer Termin" : "Termin bearbeiten")
             .toolbar {
@@ -185,13 +221,27 @@ struct AppointmentEditSheet: View {
                         item.start = start; item.notes = notes
                         item.isAnnualBirthday = isBirthday
                         item.birthdayNotificationEnabled = isBirthday && birthdayAlert
-                        item.reminderMinutesBefore = isBirthday || reminderChoice < 0 ? nil : reminderChoice
+                        let selected = isBirthday ? [] : selectedReminderOffsets.sorted(by: >)
+                        item.reminderMinutesBefore = selected.first
+                        item.additionalReminderMinutesBefore = Array(selected.dropFirst())
+                        if isBirthday { item.snoozedReminderAt = nil }
+                        else if snoozeOption >= 0 {
+                            item.snoozedReminderAt = snoozeOption == 1440
+                                ? Calendar.current.date(byAdding: .day, value: 1, to: Date())
+                                : Date().addingTimeInterval(TimeInterval(snoozeOption * 60))
+                        }
+                        else { item.snoozedReminderAt = existingSnoozeAt }
                         calendar.save(item); dismiss()
                     }.disabled(title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                 }
             }
             .onAppear {
-                if let existing { title = existing.title; start = existing.start; notes = existing.notes; reminderChoice = existing.reminderMinutesBefore ?? -1; isBirthday = existing.isAnnualBirthday; birthdayAlert = existing.birthdayNotificationEnabled }
+                if let existing {
+                    title = existing.title; start = existing.start; notes = existing.notes
+                    selectedReminderOffsets = Set(([existing.reminderMinutesBefore].compactMap { $0 }) + existing.additionalReminderMinutesBefore)
+                    isBirthday = existing.isAnnualBirthday; birthdayAlert = existing.birthdayNotificationEnabled
+                    existingSnoozeAt = existing.snoozedReminderAt
+                }
             }
         }
             .kompassKeyboardDone()
@@ -235,7 +285,8 @@ struct AppointmentDetailView: View {
     Section("Termin") {
         LabeledContent(item.isAnnualBirthday ? "Nächster Geburtstag" : "Wann", value: item.displayedStart.formatted(date: .complete, time: item.isAnnualBirthday ? .omitted : .shortened))
         if !item.notes.isEmpty { Text(item.notes) }
-        if let minutes = item.reminderMinutesBefore { Label(minutes == 0 ? "Erinnerung zum Terminbeginn" : "Erinnerung: \(minutes) Minuten vorher", systemImage: "bell") .font(.caption).foregroundStyle(.secondary) }
+        let count = Set(([item.reminderMinutesBefore].compactMap { $0 }) + item.additionalReminderMinutesBefore).count
+        if count > 0 { Label(count == 1 ? "Eine Erinnerung eingestellt" : "\(count) Erinnerungen eingestellt", systemImage: "bell") .font(.caption).foregroundStyle(.secondary) }
         if item.appleEventIdentifier != nil {
             Text("Aus Apple-Kalender übernommen · keine automatische Synchronisierung")
                 .font(.caption).foregroundStyle(.secondary)
