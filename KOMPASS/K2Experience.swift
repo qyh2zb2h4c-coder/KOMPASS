@@ -48,6 +48,43 @@ private struct K2Style {
     }
 }
 
+// R-02: Kompakter Einstieg in der tatsächlichen K2-Hauptoberfläche.
+private struct K2SearchLaunchButton: View {
+    let style: K2Style
+    var compact = false
+    @State private var presented = false
+
+    var body: some View {
+        Button { presented = true } label: {
+            if compact {
+                Image(systemName: "magnifyingglass")
+                    .font(.title3)
+                    .foregroundStyle(style.ink)
+                    .frame(width: 47, height: 47)
+                    .background(style.surface, in: Circle())
+            } else {
+                HStack(spacing: 11) {
+                    Image(systemName: "magnifyingglass").foregroundStyle(style.accent)
+                    Text("In KOMPASS suchen").foregroundStyle(style.ink)
+                    Spacer()
+                    Image(systemName: "chevron.right")
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(style.secondaryInk)
+                }
+                .font(.subheadline.weight(.medium))
+                .padding(.horizontal, 16)
+                .padding(.vertical, 12)
+                .background(style.surface, in: RoundedRectangle(cornerRadius: 16))
+                .overlay(RoundedRectangle(cornerRadius: 16)
+                    .strokeBorder(style.border))
+            }
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("Alle Bereiche von KOMPASS durchsuchen")
+        .sheet(isPresented: $presented) { KGlobalSearchView() }
+    }
+}
+
 private struct K2Background: View {
     let style: K2Style
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -1108,6 +1145,7 @@ private struct K2HomeScreen: View {
                             .tracking(-1.0).foregroundStyle(style.ink)
                     }
                     Spacer()
+                    K2SearchLaunchButton(style: style, compact: true)
                     KR1ZoomLink(motion: .subtle) { K2SettingsScreen(style: style) } label: {
                         Image(systemName: "slider.horizontal.3")
                             .font(.title3).foregroundStyle(style.ink)
@@ -1473,6 +1511,7 @@ private struct K2AreasScreen: View {
         ScrollView(showsIndicators: false) {
             VStack(alignment: .leading, spacing: 18) {
                 K2PageHeading(eyebrow: "Alles an einem Ort", title: "Deine Bereiche", detail: "Direkt zum richtigen Platz – ohne Umwege.", style: style)
+                K2SearchLaunchButton(style: style)
                 LazyVGrid(columns: [GridItem(.flexible(), spacing: 12), GridItem(.flexible(), spacing: 12)], spacing: 12) {
                     ForEach(K2Area.allCases) { area in K2AreaLink(area: area, style: style) }
                 }
@@ -1507,6 +1546,7 @@ private struct K2TaskScreen: View {
         ScrollView(showsIndicators: false) {
             VStack(alignment: .leading, spacing: 16) {
                 K2PageHeading(eyebrow: "Machbar statt überwältigend", title: "Deine Schritte", detail: "Was du brauchst, ist direkt erreichbar.", style: style)
+                K2SearchLaunchButton(style: style)
                 HStack(spacing: 8) {
                     ForEach(K2TaskFilter.allCases, id: \.self) { item in
                         Button {
@@ -1693,6 +1733,7 @@ private struct K2CalendarScreen: View {
         ScrollView(showsIndicators: false) {
             VStack(alignment: .leading, spacing: 17) {
                 K2PageHeading(eyebrow: "Dein Zeitgefühl", title: "Kalender", detail: "Das Nächste zuerst. Alles andere bei Bedarf.", style: style)
+                K2SearchLaunchButton(style: style)
                 HStack(spacing: 10) {
                     Button { newAppointment = true } label: {
                         Label("Termin hinzufügen", systemImage: "plus.circle.fill")
