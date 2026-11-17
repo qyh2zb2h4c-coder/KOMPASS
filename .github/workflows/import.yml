@@ -141,7 +141,9 @@ jobs:
                       fail('ZIP enthält eine unerwartet tiefe Projektstruktur.')
 
                   expected_root = pathlib.PurePosixPath(*prefix) if prefix else pathlib.PurePosixPath('.')
-                  source_dir = expected_root / 'KOMPASS'
+                  # W-01/W-02: Zusätzlich die zwei Widget-Quellordner übernehmen.
+                  # Andere Quell- oder Workflow-Verzeichnisse bleiben ausgeschlossen.
+                  import_roots = ('KOMPASS', 'KOMPASSWidgets', 'KOMPASSWidgetShared')
                   asset_count = 0
                   swift_count = 0
                   files_to_import = []
@@ -149,32 +151,34 @@ jobs:
                       if entry.is_dir():
                           continue
                       path = pathlib.PurePosixPath(entry.filename)
-                      try:
-                          relative = path.relative_to(source_dir)
-                      except ValueError:
-                          continue
-                      if not relative.parts or any(
-                          part in ('.git', '.github', '__MACOSX')
-                          for part in relative.parts
-                      ):
-                          fail('Ungültige KOMPASS-Datei im ZIP.')
-                      if relative.suffix.lower() == '.swift':
-                          swift_count += 1
-                      if 'Assets.xcassets' in relative.parts:
-                          asset_count += 1
-                      files_to_import.append((entry.filename, relative))
+                      for source_name in import_roots:
+                          try:
+                              relative = path.relative_to(expected_root / source_name)
+                          except ValueError:
+                              continue
+                          if not relative.parts or any(
+                              part in ('.git', '.github', '__MACOSX')
+                              for part in relative.parts
+                          ):
+                              fail('Ungültige KOMPASS-Datei im ZIP.')
+                          if relative.suffix.lower() == '.swift':
+                              swift_count += 1
+                          if 'Assets.xcassets' in relative.parts:
+                              asset_count += 1
+                          files_to_import.append((entry.filename, source_name, relative))
+                          break
 
                   if not files_to_import or not (swift_count or asset_count):
-                      fail('Keine Swift-Dateien oder Assets unter KOMPASS/ gefunden.')
+                      fail('Keine Swift-Dateien oder Assets in KOMPASS-Quellordnern gefunden.')
 
                   project_path = str(expected_root / 'project.yml')
                   if project_path.startswith('./'):
                       project_path = project_path[2:]
                   project_exists = project_path in seen
 
-                  # Nur KOMPASS/ und optional project.yml werden übernommen.
+                  # Nur freigegebene Quellordner und optional project.yml werden übernommen.
                   # Keine automatische Löschung bestehender Dateien/Assets.
-                  for entry_name, _ in files_to_import:
+                  for entry_name, _, _ in files_to_import:
                       zipped.extract(entry_name, scratch)
                   if project_exists:
                       zipped.extract(project_path, scratch)
@@ -187,16 +191,16 @@ jobs:
                       if not re.search(r'(?m)^\s*name:\s*KOMPASS\s*$', project_text):
                           fail('project.yml beschreibt nicht das Hauptprojekt KOMPASS.')
 
-                  for entry_name, relative in files_to_import:
+                  for entry_name, source_name, relative in files_to_import:
                       source = scratch / entry_name
-                      dest = repository / 'KOMPASS' / pathlib.Path(*relative.parts)
+                      dest = repository / source_name / pathlib.Path(*relative.parts)
                       dest.parent.mkdir(parents=True, exist_ok=True)
                       shutil.copyfile(source, dest)
 
                   if project_exists:
                       shutil.copyfile(scratch / project_path, repository / 'project.yml')
 
-                  print(f'Import abgeschlossen: {len(files_to_import)} KOMPASS-Dateien '
+                  print(f'Import abgeschlossen: {len(files_to_import)} Quelldateien '
                         f'({swift_count} Swift, {asset_count} Asset-Dateien), '
                         f'project.yml: {"ja" if project_exists else "nein"}.')
                   print('Bestehende, nicht gelieferte Assets und Quelldateien bleiben erhalten.')
@@ -210,6 +214,12 @@ jobs:
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
 
           git add -A -- KOMPASS project.yml
+          # Ältere ZIPs ohne Widget-Ordner bleiben weiterhin importierbar.
+          for folder in KOMPASSWidgets KOMPASSWidgetShared; do
+            if [ -d "$folder" ]; then
+              git add -A -- "$folder"
+            fi
+          done
 
           if git diff --cached --quiet; then
             echo "Keine Projektänderungen notwendig."

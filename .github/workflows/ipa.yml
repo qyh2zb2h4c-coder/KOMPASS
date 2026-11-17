@@ -60,6 +60,19 @@ jobs:
             CODE_SIGNING_ALLOWED=NO \
             build
 
+      - name: Widget-Extension im Build nachweisen
+        shell: bash
+        run: |
+          set -euo pipefail
+          APP="$(find build/Build/Products/Release-iphoneos -maxdepth 1 -name '*.app' -print -quit)"
+          test -n "$APP"
+          APPEX="$APP/PlugIns/KOMPASSWidgets.appex"
+          test -d "$APPEX" || { echo "FEHLER: Widget-Extension nicht eingebettet"; exit 1; }
+          test -f "$APPEX/Info.plist"
+          /usr/libexec/PlistBuddy -c 'Print :NSExtension:NSExtensionPointIdentifier' "$APPEX/Info.plist" | grep -Fx 'com.apple.widgetkit-extension'
+          /usr/libexec/PlistBuddy -c 'Print :NSSupportsLiveActivities' "$APP/Info.plist" | grep -Eiq '^(true|yes|1)$'
+          echo "Widget-Extension ist im kompilierten App-Bundle vorhanden (Installationsnachweis steht aus)."
+
       - name: IPA erstellen
         shell: bash
         run: |
