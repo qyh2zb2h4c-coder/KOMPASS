@@ -88,10 +88,20 @@ struct KOMPASSKeyboardTapDismiss: UIViewRepresentable {
 }
 
 @main struct KOMPASSApp: App {
+    // iOS ruft den Delegate auch auf, wenn eine Mitteilungsaktion die App
+    // im Hintergrund startet. Keine Abhaengigkeit von einer sichtbaren View.
+    @UIApplicationDelegateAdaptor(KOMPASSNotificationAppDelegate.self) private var notificationDelegate
     @StateObject private var state = AppState()
     var body: some Scene {
         WindowGroup {
             RootView().environmentObject(state)
+                .onAppear {
+                    KWidgetRuntimeState.current = state
+                    // Schon aus B203 geplante Medikationserinnerungen hatten noch
+                    // keine Kategorie. Einmal gezielt neu einplanen, ohne andere
+                    // Erinnerungstypen oder Einnahmebuchungen zu beruehren.
+                    state.ensureMedicationQuickSnoozeAction()
+                }
                 .tint(KDesignPalette.adaptive(KDesignPalette.mirroredWorld, .primary)) // Farbwelt auch in modalen Ansichten
         }
     }
@@ -1320,6 +1330,8 @@ struct MedicationView: View {
                     }
                     .disabled(state.takenToday && medicationSnoozeOption != 1440)
                     Text("Eine einmalige zusätzliche Erinnerung. Die tägliche Erinnerung bleibt aktiv. Bestätigst du die Einnahme, wird eine noch für heute geplante Nach-Erinnerung entfernt.")
+                        .font(.footnote).foregroundStyle(.secondary)
+                    Text("Tipp: Halte eine Medikamenten-Mitteilung gedrückt und wähle „In 15 Minuten erinnern“. Das bestätigt keine Einnahme.")
                         .font(.footnote).foregroundStyle(.secondary)
                 }
             }

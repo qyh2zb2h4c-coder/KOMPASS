@@ -1,0 +1,89 @@
+import Foundation
+import WidgetKit
+import ActivityKit
+
+// W-01: Einseitiger, datensparsamer Spiegel fuer die Widget-Extension.
+// Kein Lesen/Schreiben des bestehenden AppState-Snapshots durch Widgets.
+@MainActor enum KWidgetBridge {
+    static func publish(tasks: [TaskItem], settings: SettingsData, appointments: [KAppointment]) {
+        let ordered = tasks.filter { !$0.done && !$0.routinePaused }.sorted {
+            let a = $0.nextDueDate ?? .distantFuture
+            let b = $1.nextDueDate ?? .distantFuture
+            if a != b { return a < b }
+            return $0.created < $1.created
+        }
+        let manual = UserDefaults.standard.bool(forKey: "kompass.today.manualFocus.v1")
+        let selectedIDs = (UserDefaults.standard.string(forKey: "kompass.today.focusIDs.v1") ?? "")
+            .split(separator: ",").compactMap { UUID(uuidString: String($0)) }
+        let now = Date()
+        let available = ordered.filter { ($0.nextDueDate ?? .distantPast) <= now }
+        let manualID = manual ? selectedIDs.first(where: { id in available.contains(where: { $0.id == id }) }) : nil
+        // Schon faellige Aufgaben zuerst, damit weit vorausliegende Routinen
+        // nicht die heute verfuegbaren Aufgaben aus der Vorschau verdraengen.
+        // Eine manuell gewaehlte Aufgabe muss auch ausserhalb der Grenze erscheinen.
+        let future = ordered.filter { ($0.nextDueDate ?? .distantPast) > now }
+        var candidates = Array((available + future).prefix(14))
+        if let manualID, !candidates.contains(where: { $0.id == manualID }),
+           let item = ordered.first(where: { $0.id == manualID }) { candidates.append(item) }
+        let summaries = candidates.map { item in
+            let next = item.steps.first(where: {
+                !$0.done && !KStepWaitAvailability.isWaiting($0, among: item.steps, at: now)
+            })?.text ?? (item.steps.isEmpty ? item.firstStep : nil)
+            return KWidgetTask(id: item.id, title: item.title, nextStep: next,
+                               dueDate: item.nextDueDate, created: item.created)
+        }
+        let dates = appointments
+            .map { KWidgetAppointment(id: $0.id, title: $0.title, date: $0.displayedStart,
+                                      birthday: $0.isAnnualBirthday) }
+            .filter { $0.date >= Calendar.current.startOfDay(for: now) }
+            .sorted { $0.date < $1.date }
+        let snapshot = KWidgetSnapshot(generatedAt: now, tasks: summaries,
+            preferredTaskID: manualID, appointments: Array(dates.prefix(8)),
+            lastTakenDay: settings.lastTakenDay,
+            medicationReminderEnabled: settings.reminderEnabled,
+            medicationStockAvailable: settings.stock > 0,
+            lockShowsTitles: UserDefaults.standard.bool(forKey: "kompass.widget.lockTitles.v1"))
+        if KWidgetSharedStore.save(snapshot) {
+            WidgetCenter.shared.reloadTimelines(ofKind: KWidgetConstants.overviewKind)
+            WidgetCenter.shared.reloadTimelines(ofKind: KWidgetConstants.lockKind)
+        }
+    }
+}
+
+// Eine Live-Aktivitaet pro fokussiertem Vorgang. Keine automatischen Medikamente,
+// keine Aufgaben-Abschluesse aus der Extension heraus.
+@MainActor enum KFocusLiveActivity {
+    static func display(taskID: UUID, title: String, stopwatch: KFocusClockSnapshot) {
+        guard ActivityAuthorizationInfo().areActivitiesEnabled else { return }
+        let now = Date()
+        let seconds = max(0, Int(stopwatch.elapsed(at: now)))
+        let state = KFocusActivityAttributes.ContentState(
+            taskTitle: UserDefaults.standard.bool(forKey: "kompass.widget.lockTitles.v1") ? title : "Mein Fokus",
+            clockAnchor: now.addingTimeInterval(-TimeInterval(seconds)),
+            elapsedSeconds: seconds,
+            running: stopwatch.runningSince != nil)
+        let existing = Activity<KFocusActivityAttributes>.activities
+        for other in existing where other.attributes.taskID != taskID.uuidString {
+            Task { await other.end(nil, dismissalPolicy: .immediate) }
+        }
+        if let current = existing.first(where: { $0.attributes.taskID == taskID.uuidString }) {
+            Task { await current.update(ActivityContent(state: state, staleDate: nil)) }
+        } else {
+            do {
+                _ = try Activity<KFocusActivityAttributes>.request(
+                    attributes: KFocusActivityAttributes(taskID: taskID.uuidString),
+                    content: ActivityContent(state: state, staleDate: nil),
+                    pushType: nil)
+            } catch {
+                // Das iPhone kann Live-Aktivitaeten ablehnen (Berechtigung, SideStore).
+                // Fokus und Stoppuhr in KOMPASS funktionieren trotzdem weiter.
+            }
+        }
+    }
+    static func finish(taskID: UUID) {
+        for activity in Activity<KFocusActivityAttributes>.activities
+            where activity.attributes.taskID == taskID.uuidString {
+            Task { await activity.end(nil, dismissalPolicy: .immediate) }
+        }
+    }
+}

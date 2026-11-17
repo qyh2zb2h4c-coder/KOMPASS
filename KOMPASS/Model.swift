@@ -1015,7 +1015,10 @@ struct SettingsData: Codable {
     }
     func save() {
         let snapshot = Snapshot(tasks: tasks, journal: journal, settings: settings, thoughts: ThoughtsStore.shared.entries)
-        if let data = try? JSONEncoder().encode(snapshot) { UserDefaults.standard.set(data, forKey: key) }
+        if let data = try? JSONEncoder().encode(snapshot) {
+            UserDefaults.standard.set(data, forKey: key)
+            KWidgetBridge.publish(tasks: tasks, settings: settings, appointments: CalendarStore.shared.entries)
+        }
     }
     var takenToday: Bool { settings.lastTakenDay == Self.dayString(Date()) }
     static func dayString(_ date: Date) -> String {
@@ -1053,6 +1056,46 @@ struct SettingsData: Codable {
     private var medicationNotificationIDs: [String] {
         ["kompass.elvanse", "kompass.elvanse.extra.1", "kompass.elvanse.extra.2", "kompass.elvanse.snooze"]
     }
+    // W-02: Nur einmal nach Upgrade die bereits geplanten wiederkehrenden
+    // Medikamentenmitteilungen mit der neuen Aktion ausstatten. Nach einem
+    // erfolgreichen normalen Planen ist kein weiterer Refresh erforderlich.
+    private static let medicationQuickSnoozeUpgradeKey = "kompass.medication.notification.quickSnooze.v1"
+    private var medicationQuickSnoozeRefreshRunning = false
+
+    func ensureMedicationQuickSnoozeAction() {
+        guard settings.reminderEnabled,
+              !UserDefaults.standard.bool(forKey: Self.medicationQuickSnoozeUpgradeKey),
+              !medicationQuickSnoozeRefreshRunning else { return }
+        medicationQuickSnoozeRefreshRunning = true
+        Task { @MainActor in
+            defer { medicationQuickSnoozeRefreshRunning = false }
+            let center = UNUserNotificationCenter.current()
+            // Bestehende Benachrichtigungen gezielt mit der Kategorie ersetzen:
+            // gleicher Identifier und unveraenderter Trigger. Dadurch keine
+            // ungefragte Loeschung aller taeglichen Medikations-Erinnerungen.
+            let pending = await center.pendingNotificationRequests()
+                .filter { KMedicationQuickSnoozePolicy.isMedicationRequest($0.identifier) }
+            guard settings.reminderEnabled else { return }
+            if pending.isEmpty {
+                // Reminder sind eingeschaltet, aber iOS hat aktuell keinen
+                // passenden Request: die vorhandene Planungsfunktion nutzen.
+                _ = await scheduleReminder()
+                return
+            }
+            for old in pending {
+                guard settings.reminderEnabled,
+                      let trigger = old.trigger,
+                      let content = old.content.mutableCopy() as? UNMutableNotificationContent else { return }
+                content.categoryIdentifier = KMedicationNotificationAction.categoryIdentifier
+                do {
+                    try await center.add(UNNotificationRequest(identifier: old.identifier,
+                                                               content: content,
+                                                               trigger: trigger))
+                } catch { return }
+            }
+            UserDefaults.standard.set(true, forKey: Self.medicationQuickSnoozeUpgradeKey)
+        }
+    }
 
     func scheduleReminder() async -> Bool {
         let center = UNUserNotificationCenter.current()
@@ -1072,6 +1115,7 @@ struct SettingsData: Codable {
             content.title = "KOMPASS · Medikamentenerinnerung"
             content.body = "Falls noch nicht eingenommen: Denk an \(settings.dailyDoseLabel). Bitte nur wie ärztlich verordnet einnehmen."
             content.sound = .default
+            content.categoryIdentifier = KMedicationNotificationAction.categoryIdentifier
             let id = index == 0 ? "kompass.elvanse" : "kompass.elvanse.extra.\(index)"
             let request = UNNotificationRequest(identifier: id, content: content, trigger: UNCalendarNotificationTrigger(dateMatching: time, repeats: true))
             do { try await center.add(request) }
@@ -1083,11 +1127,15 @@ struct SettingsData: Codable {
             content.title = "KOMPASS · Nochmal an Medikation denken"
             content.body = "Falls noch nicht eingenommen: Denk an \(settings.dailyDoseLabel). Nur wie ärztlich verordnet einnehmen."
             content.sound = .default
-            let when = Calendar.current.dateComponents([.year, .month, .day, .hour, .minute], from: snooze)
+            content.categoryIdentifier = KMedicationNotificationAction.categoryIdentifier
+            // Auch Sekunden erhalten: Bei "in 15 Minuten" nicht fast eine
+            // Minute zu frueh ausloesen, wenn das System erneut einplant.
+            let when = KMedicationQuickSnoozePolicy.notificationComponents(for: snooze)
             do { try await center.add(UNNotificationRequest(identifier: "kompass.elvanse.snooze", content: content, trigger: UNCalendarNotificationTrigger(dateMatching: when, repeats: false))) }
             catch { return false }
         }
         if !settings.reminderEnabled { settings.reminderEnabled = true }
+        UserDefaults.standard.set(true, forKey: Self.medicationQuickSnoozeUpgradeKey)
         return true
     }
 
@@ -1096,12 +1144,13 @@ struct SettingsData: Codable {
               !(takenToday && minutes != 1440) else { return false }
         let center = UNUserNotificationCenter.current()
         guard (try? await center.requestAuthorization(options: [.alert, .badge, .sound])) == true else { return false }
-        guard let when = Calendar.current.date(byAdding: .minute, value: minutes, to: Date()) else { return false }
+        guard let when = KMedicationQuickSnoozePolicy.reminderDate(afterMinutes: minutes) else { return false }
         let content = UNMutableNotificationContent()
         content.title = "KOMPASS · Nochmal an Medikation denken"
         content.body = "Falls noch nicht eingenommen: Denk an \(settings.dailyDoseLabel). Nur wie ärztlich verordnet einnehmen."
         content.sound = .default
-        let parts = Calendar.current.dateComponents([.year, .month, .day, .hour, .minute], from: when)
+        content.categoryIdentifier = KMedicationNotificationAction.categoryIdentifier
+        let parts = KMedicationQuickSnoozePolicy.notificationComponents(for: when)
         do {
             try await center.add(UNNotificationRequest(identifier: "kompass.elvanse.snooze", content: content, trigger: UNCalendarNotificationTrigger(dateMatching: parts, repeats: false)))
             settings.medicationSnoozedReminderAt = when

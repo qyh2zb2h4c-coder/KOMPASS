@@ -91,12 +91,20 @@ struct KImmersiveFocusView: View {
         return ready.first(where: { !isTimerRunning($0) }) ?? ready.first
     }
 
+    private func syncLiveFocus() {
+        guard let task else { return }
+        KFocusLiveActivity.display(taskID: taskID, title: task.title, stopwatch: stopwatch)
+    }
+
     private func closeFocus(clearClock: Bool = false) {
         if clearClock {
             KFocusClockStore.clear(for: taskID)
         } else {
             pauseStopwatch()
         }
+        // Erst Uhr pausieren, dann Aktivitaet beenden: sonst kann ein
+        // letzter Status-Update die beendete Aktivitaet wieder anzeigen.
+        KFocusLiveActivity.finish(taskID: taskID)
         if let onClose { onClose() } else { dismiss() }
     }
 
@@ -173,6 +181,7 @@ struct KImmersiveFocusView: View {
                 stopwatch = KFocusClockSnapshot(elapsedBeforeStart: 0, runningSince: Date())
                 stopwatchLoaded = true
                 KFocusClockStore.save(stopwatch, for: taskID)
+                syncLiveFocus()
             }
             Button("Abbrechen", role: .cancel) { }
         } message: { Text("Deine Aufgaben, Schritte und Einwirkzeiten bleiben unverändert.") }
@@ -492,6 +501,7 @@ struct KImmersiveFocusView: View {
             KFocusClockStore.save(stopwatch, for: taskID)
         }
         stopwatchLoaded = true
+        syncLiveFocus()
     }
     private func toggleStopwatch() {
         guard stopwatchLoaded else { return }
@@ -500,6 +510,7 @@ struct KImmersiveFocusView: View {
             stopwatch.runningSince = Date()
             KFocusClockStore.save(stopwatch, for: taskID)
         }
+        syncLiveFocus()
         UIImpactFeedbackGenerator(style: .soft).impactOccurred()
     }
     private func pauseStopwatch() {
@@ -507,6 +518,7 @@ struct KImmersiveFocusView: View {
         stopwatch.elapsedBeforeStart = stopwatch.elapsed()
         stopwatch.runningSince = nil
         KFocusClockStore.save(stopwatch, for: taskID)
+        syncLiveFocus()
     }
 
     private func startStepWait(_ step: CoachStep) {

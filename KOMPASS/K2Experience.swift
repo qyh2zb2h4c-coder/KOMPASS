@@ -277,6 +277,9 @@ private enum K2QuickSheet: String, Identifiable {
 struct K2ExperienceRoot: View {
     @EnvironmentObject private var state: AppState
     @Environment(\.colorScheme) private var systemScheme
+    @Environment(\.scenePhase) private var scenePhase
+    @AppStorage("kompass.today.manualFocus.v1") private var widgetManualFocus = false
+    @AppStorage("kompass.today.focusIDs.v1") private var widgetFocusIDs = ""
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @AppStorage(K2Prefs.appearance) private var appearance = "automatic"
     @AppStorage(KR1Motion.key) private var motion = "lebendig"
@@ -285,6 +288,7 @@ struct K2ExperienceRoot: View {
     @State private var tab: K2Tab = .now
     @State private var quickOpen = false
     @State private var activeSheet: K2QuickSheet?
+    @State private var widgetMedicationOpen = false
     @State private var reward: KRewardMoment?
     @State private var splashShown = true
     @State private var portalFocus: KFocusRequest?
@@ -350,6 +354,8 @@ struct K2ExperienceRoot: View {
         .preferredColorScheme(scheme)
         .tint(style.accent)
         .onAppear {
+            KWidgetRuntimeState.current = state
+            publishWidgetSummary()
             UserDefaults.standard.set(KDesignWorld.resolve(state.settings.theme).id,
                                       forKey: KDesignPalette.mirrorKey)
         }
@@ -359,6 +365,15 @@ struct K2ExperienceRoot: View {
         }
         .onPreferenceChange(K2FocusHeroFrameKey.self) { frame in
             if !frame.isEmpty { focusHeroFrame = frame }
+        }
+        .onOpenURL { url in handleWidgetURL(url) }
+        .onChange(of: scenePhase) { _, phase in
+            if phase == .active { publishWidgetSummary() }
+        }
+        .onChange(of: widgetManualFocus) { _, _ in publishWidgetSummary() }
+        .onChange(of: widgetFocusIDs) { _, _ in publishWidgetSummary() }
+        .sheet(isPresented: $widgetMedicationOpen) {
+            NavigationStack { MedicationView() }
         }
         .sheet(item: $activeSheet) { sheet in
             switch sheet {
@@ -394,6 +409,38 @@ struct K2ExperienceRoot: View {
             try? await Task.sleep(for: .milliseconds(reduceMotion ? 250 : (motion == "wow" ? 3050 : (motion == "lebendig" ? 2550 : 1650))))
             guard !Task.isCancelled else { return }
             withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.22)) { splashShown = false }
+        }
+    }
+
+    private func publishWidgetSummary() {
+        KWidgetBridge.publish(tasks: state.tasks, settings: state.settings,
+                              appointments: CalendarStore.shared.entries)
+    }
+
+    private func handleWidgetURL(_ url: URL) {
+        guard url.scheme?.lowercased() == "kompass" else { return }
+        splashShown = false
+        quickOpen = false
+        switch url.host?.lowercased() {
+        case "now":
+            tab = .now
+        case "thought":
+            tab = .now
+            activeSheet = .thought
+        case "calendar":
+            tab = .calendar
+        case "medication":
+            tab = .now
+            widgetMedicationOpen = true
+        case "focus":
+            tab = .now
+            let rawID = url.pathComponents.dropFirst().first
+            if let rawID, let id = UUID(uuidString: rawID),
+               state.tasks.contains(where: { $0.id == id && $0.isAvailable }) {
+                portalFocus = KFocusRequest(id: id)
+            }
+        default:
+            break
         }
     }
 
@@ -1842,6 +1889,7 @@ private struct K2ThoughtsScreen: View {
 
 private struct K2SettingsScreen: View {
     @EnvironmentObject private var state: AppState
+    @AppStorage("kompass.widget.lockTitles.v1") private var widgetLockTitles = false
     private var styleWorld: String { state.settings.theme }
     @AppStorage(K2Prefs.appearance) private var appearance = "automatic"
     @AppStorage(KR1Motion.key) private var motion = "lebendig"
@@ -1863,6 +1911,20 @@ private struct K2SettingsScreen: View {
                         Text("Jede der drei Farbwelten bietet Hell, Dunkel und automatische iOS-Umschaltung.")
                             .font(.caption).foregroundStyle(style.secondaryInk)
                     }
+                }
+                K2Card(style: style) {
+                    VStack(alignment: .leading, spacing: 9) {
+                        Label("Widgets & Datenschutz", systemImage: "rectangle.on.rectangle")
+                            .font(.headline).foregroundStyle(style.ink)
+                        Toggle("Aufgabentitel auf dem Sperrbildschirm zeigen", isOn: $widgetLockTitles)
+                            .tint(style.accent)
+                        Text("Standardmäßig zeigt das Sperrbildschirm-Widget nur neutrale Hinweise. Die Home-Screen-Übersicht enthält Aufgabentitel und Termin. Gedanken und Medikamentenname werden nicht geteilt.")
+                            .font(.caption).foregroundStyle(style.secondaryInk)
+                    }
+                }
+                .onChange(of: widgetLockTitles) { _, _ in
+                    KWidgetBridge.publish(tasks: state.tasks, settings: state.settings,
+                                          appointments: CalendarStore.shared.entries)
                 }
                 KR1ZoomLink(motion: .subtle) { KOMPASSThemeGallery() } label: {
                     K2Card(style: style) {

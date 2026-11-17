@@ -20,13 +20,66 @@ targets:
   KOMPASS:
     type: application
     platform: iOS
-    sources: [KOMPASS]
+    sources: [KOMPASS, KOMPASSWidgetShared]
+    dependencies:
+      - target: KOMPASSWidgets
+        embed: true
+    info:
+      path: KOMPASS/Info.plist
+      properties:
+        CFBundleDisplayName: KOMPASS
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        LSRequiresIPhoneOS: true
+        UISupportedInterfaceOrientations:
+          - UIInterfaceOrientationPortrait
+          - UIInterfaceOrientationLandscapeLeft
+          - UIInterfaceOrientationLandscapeRight
+        UILaunchScreen: {}
+        NSSupportsLiveActivities: true
+        NSMicrophoneUsageDescription: 'KOMPASS benötigt das Mikrofon nur, wenn du einen Gedanken einsprechen möchtest.'
+        NSSpeechRecognitionUsageDescription: 'KOMPASS wandelt deine Sprache auf deinen Wunsch in bearbeitbaren Text um.'
+        NSCalendarsFullAccessUsageDescription: 'KOMPASS zeigt Apple-Kalendertermine nur zur manuellen Auswahl an. Die Originaltermine bleiben unverändert.'
+        NSUserNotificationsUsageDescription: 'KOMPASS erinnert dich an Medikamente und wichtige Aufgaben.'
+        CFBundleURLTypes:
+          - CFBundleURLName: de.kompass.privat.app
+            CFBundleURLSchemes:
+              - kompass
+    entitlements:
+      path: KOMPASS/KOMPASS.entitlements
+      properties:
+        com.apple.security.application-groups:
+          - group.de.kompass.privat.app
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: de.kompass.privat.app
-        CURRENT_PROJECT_VERSION: 203
-        MARKETING_VERSION: 1.9.13
-        INFOPLIST_KEY_NSMicrophoneUsageDescription: 'KOMPASS benötigt das Mikrofon nur, wenn du einen Gedanken einsprechen möchtest.'
-        INFOPLIST_KEY_NSSpeechRecognitionUsageDescription: 'KOMPASS wandelt deine Sprache auf deinen Wunsch in bearbeitbaren Text um.'
-        INFOPLIST_KEY_NSCalendarsFullAccessUsageDescription: 'KOMPASS zeigt Apple-Kalendertermine nur zur manuellen Auswahl an. Die Originaltermine bleiben unverändert.'
-        INFOPLIST_KEY_NSUserNotificationsUsageDescription: 'KOMPASS erinnert dich an Medikamente und wichtige Aufgaben.'
+        CURRENT_PROJECT_VERSION: 206
+        MARKETING_VERSION: 1.9.16
+        GENERATE_INFOPLIST_FILE: YES
+  KOMPASSWidgets:
+    type: app-extension
+    platform: iOS
+    sources: [KOMPASSWidgets, KOMPASSWidgetShared]
+    info:
+      path: KOMPASSWidgets/Info.plist
+      properties:
+        CFBundleDisplayName: KOMPASS Widgets
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.widgetkit-extension
+    entitlements:
+      path: KOMPASSWidgets/KOMPASSWidgets.entitlements
+      properties:
+        com.apple.security.application-groups:
+          - group.de.kompass.privat.app
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: de.kompass.privat.app.widgets
+        CURRENT_PROJECT_VERSION: 206
+        MARKETING_VERSION: 1.9.16
+        GENERATE_INFOPLIST_FILE: YES
+        APPLICATION_EXTENSION_API_ONLY: YES
+        SKIP_INSTALL: YES
+        ASSETCATALOG_COMPILER_APPICON_NAME: ''
+        ASSETCATALOG_COMPILER_ALTERNATE_APPICON_NAMES: ''

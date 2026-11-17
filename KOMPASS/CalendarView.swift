@@ -80,7 +80,14 @@ struct KAppointment: Identifiable, Codable {
         if syncReminders { Task { await KOMPASSReminders.syncAllAppointments(items) } }
     }
     private func persist() {
-        if let data = try? JSONEncoder().encode(entries) { UserDefaults.standard.set(data, forKey: key) }
+        if let data = try? JSONEncoder().encode(entries) {
+            UserDefaults.standard.set(data, forKey: key)
+            // Termine werden unabhängig vom AppState-Snapshot gespeichert.
+            // Nur die Anzeige spiegeln, keine vorhandenen Termine umschreiben.
+            if let appState = KWidgetRuntimeState.current {
+                KWidgetBridge.publish(tasks: appState.tasks, settings: appState.settings, appointments: entries)
+            }
+        }
     }
 }
 
