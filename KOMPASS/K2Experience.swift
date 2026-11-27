@@ -1581,6 +1581,8 @@ private struct K2TaskScreen: View {
     @Binding var focus: KFocusRequest?
     @State private var showCoachPicker = false
     @State private var planTaskID: UUID?
+    @State private var postponeRoutineID: UUID?
+    @State private var skipRoutineID: UUID?
     let style: K2Style
     private var filtered: [TaskItem] {
         switch filter {
@@ -1629,6 +1631,20 @@ private struct K2TaskScreen: View {
                     .contentShape(Rectangle())
                     .onTapGesture { showCoachPicker = true }
                 }
+                if filter == .routines {
+                    K2Card(style: style, padding: 13) {
+                        HStack(alignment: .top, spacing: 10) {
+                            Image(systemName: "arrow.triangle.2.circlepath")
+                                .foregroundStyle(style.accent)
+                            VStack(alignment: .leading, spacing: 4) {
+                                Text("Dein Rhythmus darf flexibel bleiben")
+                                    .font(.subheadline.weight(.semibold)).foregroundStyle(style.ink)
+                                Text("Du kannst verschieben, nachholen oder einen Durchgang auslassen. Ein Zeitpuffer macht verspätete Routinen weniger drängend; deine Erinnerungen bleiben wie eingestellt.")
+                                    .font(.caption).foregroundStyle(style.secondaryInk)
+                            }
+                        }
+                    }
+                }
                 if filtered.isEmpty {
                     K2Card(style: style) {
                         VStack(alignment: .leading, spacing: 7) {
@@ -1665,8 +1681,37 @@ private struct K2TaskScreen: View {
                                             .font(.caption2).foregroundStyle(style.accent)
                                     }
                                     if let due = task.nextDueDate {
-                                        Text(due.formatted(date: .abbreviated, time: .omitted))
+                                        Text(task.repeatEveryDays != nil
+                                             ? "Geplant: \(due.formatted(date: .abbreviated, time: .omitted))"
+                                             : due.formatted(date: .abbreviated, time: .omitted))
                                             .font(.caption2).foregroundStyle(style.secondaryInk)
+                                    }
+                                    if task.repeatEveryDays != nil {
+                                        switch KRoutineBufferPolicy.status(nextDueDate: task.nextDueDate,
+                                            bufferDays: task.routineBufferDays, paused: task.routinePaused) {
+                                        case .inBuffer:
+                                            if let end = KRoutineBufferPolicy.bufferEndDate(
+                                                nextDueDate: task.nextDueDate, bufferDays: task.routineBufferDays) {
+                                                Text("Im Puffer – bis \(end.formatted(date: .abbreviated, time: .omitted))")
+                                                    .font(.caption2).foregroundStyle(style.accent)
+                                            }
+                                        case .overdue:
+                                            Text("Weiterhin offen – jederzeit nachholbar")
+                                                .font(.caption2).foregroundStyle(style.accent)
+                                        default:
+                                            EmptyView()
+                                        }
+                                        if task.isAvailable, let due = task.nextDueDate,
+                                           Calendar.current.startOfDay(for: due) < Calendar.current.startOfDay(for: Date()) {
+                                            Button {
+                                                focus = KFocusRequest(id: task.id)
+                                            } label: {
+                                                Label("Jetzt nachholen", systemImage: "play.circle.fill")
+                                                    .font(.caption.weight(.semibold))
+                                                    .foregroundStyle(style.accent)
+                                            }
+                                            .buttonStyle(.plain)
+                                        }
                                     }
                                 }
                                 Spacer(minLength: 0)
@@ -1681,6 +1726,27 @@ private struct K2TaskScreen: View {
                                     }
                                     Button("Schritte planen", systemImage: "list.bullet.rectangle") {
                                         planTaskID = task.id
+                                    }
+                                    if task.repeatEveryDays != nil {
+                                        if !task.routinePaused {
+                                            Button("Auf morgen verschieben", systemImage: "calendar.badge.clock") {
+                                                if let tomorrow = Calendar.current.date(byAdding: .day, value: 1,
+                                                   to: Calendar.current.startOfDay(for: Date())) {
+                                                    _ = state.postponeRoutine(id: task.id, to: tomorrow)
+                                                }
+                                            }
+                                            Button("Anderen Tag auswählen", systemImage: "calendar") {
+                                                postponeRoutineID = task.id
+                                            }
+                                            if task.isAvailable {
+                                                Button("Diesen Durchgang auslassen", systemImage: "forward.end") {
+                                                    skipRoutineID = task.id
+                                                }
+                                            }
+                                        }
+                                        Button("Routine bearbeiten / pausieren", systemImage: "pause.circle") {
+                                            editTaskID = task.id
+                                        }
                                     }
                                 } label: {
                                     Image(systemName: "ellipsis.circle")
@@ -1700,6 +1766,20 @@ private struct K2TaskScreen: View {
                         .background(style.surface, in: RoundedRectangle(cornerRadius: 14))
                 }
             }.padding(.horizontal, 19).padding(.top, 8).padding(.bottom, 30)
+        }
+        .sheet(isPresented: Binding(get: { postponeRoutineID != nil }, set: { if !$0 { postponeRoutineID = nil } })) {
+            if let id = postponeRoutineID { PostponeRoutineSheet(taskID: id) }
+        }
+        .confirmationDialog("Diesen Routinedurchgang auslassen?", isPresented: Binding(
+            get: { skipRoutineID != nil }, set: { if !$0 { skipRoutineID = nil } }
+        ), titleVisibility: .visible) {
+            Button("Durchgang auslassen") {
+                if let id = skipRoutineID { _ = state.skipRoutine(id: id) }
+                skipRoutineID = nil
+            }
+            Button("Abbrechen", role: .cancel) { skipRoutineID = nil }
+        } message: {
+            Text("Der nächste Durchgang wird eingeplant. Es wird nichts als erledigt gezählt.")
         }
         .sheet(isPresented: $addTask) { AddTaskSheet() }
         .sheet(isPresented: $showCoachPicker) { K2CoachPicker(style: style) }

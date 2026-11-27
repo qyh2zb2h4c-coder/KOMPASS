@@ -700,6 +700,7 @@ struct EditTaskSheet: View {
     let taskID: UUID
     @State private var title = ""
     @State private var repeatDays = 0
+    @State private var routineBufferDays = 0
     @State private var paused = false
     @State private var loaded = false
     @State private var showPostponeSheet = false
@@ -724,6 +725,15 @@ struct EditTaskSheet: View {
                         Text("Alle 4 Wochen").tag(28)
                     }
                     if repeatDays > 0 {
+                        Picker("Zeitpuffer", selection: $routineBufferDays) {
+                            Text("Kein Puffer").tag(0)
+                            Text("1 Tag").tag(1)
+                            Text("2 Tage").tag(2)
+                            Text("3 Tage").tag(3)
+                            Text("7 Tage").tag(7)
+                        }
+                        Text("Nur eine freundliche Einordnung nach der Fälligkeit. Erinnerungen kommen weiterhin wie eingestellt. Der nächste Durchgang startet ab dem tatsächlichen Abschluss.")
+                            .font(.footnote).foregroundStyle(.secondary)
                         Toggle("Routine pausieren", isOn: $paused)
                         Text("Pausierte Routinen erscheinen nicht im Tagesfokus. Beim Fortsetzen bleibt eine bereits gespeicherte Fälligkeit erhalten.")
                             .font(.footnote).foregroundStyle(.secondary)
@@ -788,6 +798,7 @@ struct EditTaskSheet: View {
         title = item.title
         repeatDays = item.repeatEveryDays ?? 0
         paused = item.routinePaused
+        routineBufferDays = KRoutineBufferPolicy.allowedDays.contains(item.routineBufferDays) ? item.routineBufferDays : 0
         hasPlannedDay = item.nextDueDate != nil
         plannedDay = max(Calendar.current.startOfDay(for: Date()), item.nextDueDate ?? Date())
     }
@@ -801,6 +812,7 @@ struct EditTaskSheet: View {
         }
         item.repeatEveryDays = repeatDays == 0 ? nil : repeatDays
         item.routinePaused = repeatDays > 0 && paused
+        item.routineBufferDays = repeatDays > 0 ? routineBufferDays : 0
         if repeatDays == 0 { item.nextDueDate = hasPlannedDay ? Calendar.current.startOfDay(for: plannedDay) : nil }
         state.tasks[index] = item
         dismiss()
@@ -812,6 +824,7 @@ struct AddTaskSheet: View {
     @Environment(\.dismiss) private var dismiss
     @State private var title = ""
     @State private var repeatDays = 0
+    @State private var routineBufferDays = 0
     @State private var hasPlannedDay = false
     @State private var plannedDay = Calendar.current.startOfDay(for: Date())
     // K-05: Schritte schon bei der Anlage erfassen; keine Coach-Zwischenstation.
@@ -834,6 +847,17 @@ struct AddTaskSheet: View {
                         Text("Wöchentlich").tag(7)
                         Text("Alle 2 Wochen").tag(14)
                         Text("Alle 4 Wochen").tag(28)
+                    }
+                    if repeatDays > 0 {
+                        Picker("Zeitpuffer", selection: $routineBufferDays) {
+                            Text("Kein Puffer").tag(0)
+                            Text("1 Tag").tag(1)
+                            Text("2 Tage").tag(2)
+                            Text("3 Tage").tag(3)
+                            Text("7 Tage").tag(7)
+                        }
+                        Text("Puffer wirkt nur auf die Anzeige. Erinnerungen bleiben unverändert.")
+                            .font(.caption).foregroundStyle(.secondary)
                     }
                     if repeatDays == 0 {
                         Toggle("Für einen Tag planen", isOn: $hasPlannedDay)
@@ -921,6 +945,7 @@ struct AddTaskSheet: View {
     private func saveTask() {
         var item = TaskItem(title: title.trimmingCharacters(in: .whitespacesAndNewlines))
         item.repeatEveryDays = repeatDays == 0 ? nil : repeatDays
+        item.routineBufferDays = repeatDays > 0 ? routineBufferDays : 0
         if repeatDays == 0 && hasPlannedDay {
             item.nextDueDate = Calendar.current.startOfDay(for: plannedDay)
         }

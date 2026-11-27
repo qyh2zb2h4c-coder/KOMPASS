@@ -72,6 +72,8 @@ struct TaskItem: Identifiable, Codable {
     var lastCompletedDate: Date? = nil
     var completedCycles: Int = 0
     var routinePaused: Bool = false
+    // F-02: Nur Anzeige-Puffer, kein Aufschub von Fälligkeit oder Erinnerungen.
+    var routineBufferDays: Int = 0
     var reminderAt: Date? = nil
     var routineReminderHour: Int? = nil
     var routineReminderMinute: Int? = nil
@@ -85,7 +87,7 @@ struct TaskItem: Identifiable, Codable {
         !done && !routinePaused && (nextDueDate.map { $0 <= Date() } ?? true)
     }
 
-    enum CodingKeys: String, CodingKey { case id, title, done, created, firstStep, ifCue, steps, repeatEveryDays, nextDueDate, lastCompletedDate, completedCycles, routinePaused, reminderAt, routineReminderHour, routineReminderMinute, additionalReminderDates, routineAdditionalReminderMinutes, snoozedReminderAt }
+    enum CodingKeys: String, CodingKey { case id, title, done, created, firstStep, ifCue, steps, repeatEveryDays, nextDueDate, lastCompletedDate, completedCycles, routinePaused, routineBufferDays, reminderAt, routineReminderHour, routineReminderMinute, additionalReminderDates, routineAdditionalReminderMinutes, snoozedReminderAt }
     init(title: String) { self.title = title }
     init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
@@ -101,6 +103,7 @@ struct TaskItem: Identifiable, Codable {
         lastCompletedDate = try c.decodeIfPresent(Date.self, forKey: .lastCompletedDate)
         completedCycles = try c.decodeIfPresent(Int.self, forKey: .completedCycles) ?? 0
         routinePaused = try c.decodeIfPresent(Bool.self, forKey: .routinePaused) ?? false
+        routineBufferDays = try c.decodeIfPresent(Int.self, forKey: .routineBufferDays) ?? 0
         reminderAt = try c.decodeIfPresent(Date.self, forKey: .reminderAt)
         routineReminderHour = try c.decodeIfPresent(Int.self, forKey: .routineReminderHour)
         routineReminderMinute = try c.decodeIfPresent(Int.self, forKey: .routineReminderMinute)
@@ -735,6 +738,9 @@ struct SettingsData: Codable {
         for task in value.tasks {
             if let days = task.repeatEveryDays, days <= 0 {
                 throw BackupImportError.invalidData("Ungültige Wiederholung in einer Aufgabe")
+            }
+            if !KRoutineBufferPolicy.allowedDays.contains(task.routineBufferDays) {
+                throw BackupImportError.invalidData("Ungültiger Routinepuffer")
             }
             if let hour = task.routineReminderHour, !(0...23).contains(hour) {
                 throw BackupImportError.invalidData("Ungültige Stundenangabe in einer Routine")
