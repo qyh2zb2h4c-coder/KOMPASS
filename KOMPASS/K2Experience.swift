@@ -211,13 +211,14 @@ private struct K2ActionButton: View {
 }
 
 private enum K2Tab: String, CaseIterable {
-    case now = "Jetzt", tasks = "Aufgaben", calendar = "Kalender", areas = "Bereiche"
+    case now = "Jetzt", tasks = "Aufgaben", calendar = "Kalender", areas = "Bereiche", zentrale = "Zentrale"
     var symbol: String {
         switch self {
         case .now: return "house"
         case .tasks: return "checkmark.circle"
         case .calendar: return "calendar"
         case .areas: return "square.grid.2x2"
+        case .zentrale: return "bolt"
         }
     }
 }
@@ -313,6 +314,7 @@ struct K2ExperienceRoot: View {
                         case .tasks: K2TaskScreen(focus: $portalFocus, style: style)
                         case .calendar: K2CalendarScreen(style: style)
                         case .areas: K2AreasScreen(style: style)
+                        case .zentrale: KZentraleScreen(style: style)
                         }
                     }
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -439,6 +441,8 @@ struct K2ExperienceRoot: View {
                state.tasks.contains(where: { $0.id == id && $0.isAvailable }) {
                 portalFocus = KFocusRequest(id: id)
             }
+        case "zentrale":
+            tab = .zentrale
         default:
             break
         }
@@ -464,7 +468,7 @@ struct K2ExperienceRoot: View {
             .frame(maxWidth: .infinity)
             .accessibilityLabel("Schnellerfassen")
             dockTab(.calendar)
-            dockTab(.areas)
+            dockTab(.zentrale)
         }
         .padding(.horizontal, 10)
         .padding(.top, 8)
@@ -480,18 +484,35 @@ struct K2ExperienceRoot: View {
             withAnimation(animation) { tab = item }
         } label: {
             VStack(spacing: 4) {
-                Image(systemName: tab == item ? item.symbol + ".fill" : item.symbol)
-                    .font(.system(size: 21, weight: .medium))
-                    .frame(height: 25)
-                Text(item.rawValue).font(.system(size: 10, weight: tab == item ? .bold : .medium))
+                ZStack {
+                    if item == .zentrale {
+                        // Pulsierender Halo für die Zentrale
+                        K2ZentraleDockGlow(active: tab == item, accent: style.accent,
+                                           reduceMotion: reduceMotion)
+                    }
+                    Image(systemName: tab == item ? item.symbol + ".fill" : item.symbol)
+                        .font(.system(size: 21, weight: .medium))
+                        .frame(height: 25)
+                        .foregroundStyle(tab == item ? style.accent : style.secondaryInk)
+                        .symbolEffect(.bounce, value: tab == item && item == .zentrale)
+                }
+                Text(item.rawValue)
+                    .font(.system(size: 10, weight: tab == item ? .bold : .medium))
+                    .foregroundStyle(tab == item ? style.accent : style.secondaryInk)
             }
-            .foregroundStyle(tab == item ? style.accent : style.secondaryInk)
             .frame(maxWidth: .infinity)
             .frame(height: 49)
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
         .accessibilityAddTraits(tab == item ? .isSelected : [])
+    }
+
+    // Separater Puls-Halo fürs Zentrale-Icon
+    private var reduceMotion: Bool {
+        // Liest den aktuellen Wert direkt aus der Accessibility-Umgebung.
+        // Wir nutzen hier einen Fallback; der echte Wert kommt per @Environment im View.
+        UIAccessibility.isReduceMotionEnabled
     }
 
     // Das zentrale Plus öffnet eine Ebene in derselben Ansicht; kein doppelter
@@ -2132,6 +2153,55 @@ private struct K2JournalCompose: View {
                     .disabled(title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && bodyText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                 }
             }
+        }
+    }
+}
+
+// MARK: – Zentrale Dock-Halo
+
+private struct K2ZentraleDockGlow: View {
+    let active: Bool
+    let accent: Color
+    let reduceMotion: Bool
+    @State private var pulse = false
+
+    var body: some View {
+        Circle()
+            .fill(accent.opacity(active ? 0.25 : 0.10))
+            .frame(width: 36, height: 36)
+            .scaleEffect(pulse ? 1.5 : 1.0)
+            .opacity(pulse ? 0 : 0.7)
+            .onAppear {
+                guard !reduceMotion else { return }
+                withAnimation(.easeOut(duration: 1.6).repeatForever(autoreverses: false)) {
+                    pulse = true
+                }
+            }
+    }
+}
+
+// MARK: – HomeScreen Entrance-Animation
+
+extension K2HomeScreen {
+    // Bestehende Routine-Karten bekommen über den vorhandenen KRoutineBufferPolicy-Status
+    // eine sichtbare Puffer-Anzeige. Diese Erweiterung fügt nur eine kleine
+    // Hilfsfunktion hinzu; die eigentliche Policy-Logik bleibt in KRoutineBufferPolicy.
+    static func bufferLabel(for task: TaskItem, at now: Date = Date()) -> String? {
+        guard task.isRepeating, !task.routinePaused else { return nil }
+        let bufferDays = task.routineBufferDays
+        let status = KRoutineBufferPolicy.status(
+            nextDueDate: task.nextDueDate,
+            bufferDays: bufferDays,
+            paused: task.routinePaused,
+            at: now
+        )
+        switch status {
+        case .inBuffer(let remaining):
+            return remaining == 0 ? "Im Puffer · letzter Tag" : "Im Puffer · noch \(remaining) Tag\(remaining == 1 ? "" : "e")"
+        case .overdue:
+            return "Jederzeit nachholbar"
+        default:
+            return nil
         }
     }
 }
