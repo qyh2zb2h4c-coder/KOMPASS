@@ -221,7 +221,7 @@ private struct F1Panel: View {
                 ZentraleEmptyState(
                     icon: "🏎",
                     title: "Kein F1-Kalender gefunden",
-                    subtitle: "Abonniere „einzelne Sessions – Formel 1" in der Kalender-App.",
+                    subtitle: "Abonniere 'einzelne Sessions – Formel 1' in der Kalender-App.",
                     style: style
                 )
             }
@@ -571,7 +571,7 @@ private struct FCNPanel: View {
                 ZentraleEmptyState(
                     icon: "⚽",
                     title: "Kein FCN-Kalender gefunden",
-                    subtitle: "Abonniere „1. FC Nürnberg" in der Kalender-App.",
+                    subtitle: "Abonniere '1. FC Nürnberg' in der Kalender-App.",
                     style: style
                 )
             }
