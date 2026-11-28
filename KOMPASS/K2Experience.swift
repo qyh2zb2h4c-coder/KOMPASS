@@ -19,7 +19,7 @@ private struct K2FocusHeroFrameKey: PreferenceKey {
     }
 }
 
-private struct K2Style {
+struct K2Style {
     let dark: Bool
     let background: Color
     let surface: Color
@@ -506,13 +506,6 @@ struct K2ExperienceRoot: View {
         }
         .buttonStyle(.plain)
         .accessibilityAddTraits(tab == item ? .isSelected : [])
-    }
-
-    // Separater Puls-Halo fürs Zentrale-Icon
-    private var reduceMotion: Bool {
-        // Liest den aktuellen Wert direkt aus der Accessibility-Umgebung.
-        // Wir nutzen hier einen Fallback; der echte Wert kommt per @Environment im View.
-        UIAccessibility.isReduceMotionEnabled
     }
 
     // Das zentrale Plus öffnet eine Ebene in derselben Ansicht; kein doppelter
@@ -2187,7 +2180,7 @@ extension K2HomeScreen {
     // eine sichtbare Puffer-Anzeige. Diese Erweiterung fügt nur eine kleine
     // Hilfsfunktion hinzu; die eigentliche Policy-Logik bleibt in KRoutineBufferPolicy.
     static func bufferLabel(for task: TaskItem, at now: Date = Date()) -> String? {
-        guard task.isRepeating, !task.routinePaused else { return nil }
+        guard let _ = task.repeatEveryDays, !task.routinePaused else { return nil }
         let bufferDays = task.routineBufferDays
         let status = KRoutineBufferPolicy.status(
             nextDueDate: task.nextDueDate,
