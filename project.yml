@@ -53,8 +53,8 @@ targets:
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: de.kompass.privat.app
-        CURRENT_PROJECT_VERSION: 218
-        MARKETING_VERSION: 1.9.28
+        CURRENT_PROJECT_VERSION: 219
+        MARKETING_VERSION: 1.9.29
         GENERATE_INFOPLIST_FILE: YES
   KOMPASSWidgets:
     type: app-extension
@@ -76,8 +76,8 @@ targets:
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: de.kompass.privat.app.widgets
-        CURRENT_PROJECT_VERSION: 218
-        MARKETING_VERSION: 1.9.28
+        CURRENT_PROJECT_VERSION: 219
+        MARKETING_VERSION: 1.9.29
         GENERATE_INFOPLIST_FILE: YES
         APPLICATION_EXTENSION_API_ONLY: YES
         SKIP_INSTALL: YES

@@ -1,4 +1,4 @@
-// KZentrale.swift – KOMPASS B218 / 1.9.28
+// KZentrale.swift – KOMPASS B219 / 1.9.29
 // Meine Zentrale: F1 + FCN + Schnellzugriff
 // Jolpica F1 API (api.jolpi.ca/ergast/f1) - Ergast-Nachfolger
 // OpenLigaDB (api.openligadb.de) fuer FCN / 2. Bundesliga
@@ -639,8 +639,6 @@ class KZentraleVM: ObservableObject {
     @Published var predictionStreak: Int = 0
     @Published var predictionCorrect: Bool = false
     @Published var showPredictionSheet = false
-    @Published var ampelPhase: Int = 0 // 0=aus, 1-5=Lichter, 6=Start!
-    @Published var ampelActive = false
 
     private let store = EKEventStore()
     private let streakKey = "kompass.zentrale.predStreak.v1"
@@ -760,26 +758,6 @@ class KZentraleVM: ObservableObject {
         defaults.set(predictionStreak, forKey: streakKey)
         defaults.set(predictionCorrect ? "correct" : "wrong", forKey: predOutcomeKey)
         objectWillChange.send()
-    }
-
-    func startAmpel() {
-        guard !ampelActive else { return }
-        ampelActive = true
-        ampelPhase = 0
-        for i in 1...5 {
-            DispatchQueue.main.asyncAfter(deadline: .now() + Double(i) * 0.9) { [weak self] in
-                self?.ampelPhase = i
-                UIImpactFeedbackGenerator(style: .rigid).impactOccurred()
-            }
-        }
-        DispatchQueue.main.asyncAfter(deadline: .now() + 5.5) { [weak self] in
-            self?.ampelPhase = 6
-            UINotificationFeedbackGenerator().notificationOccurred(.success)
-        }
-        DispatchQueue.main.asyncAfter(deadline: .now() + 8.0) { [weak self] in
-            self?.ampelPhase = 0
-            self?.ampelActive = false
-        }
     }
 
     var nextF1Event: KZentraleEvent? { calendarEvents.first(where: { $0.type != .fcnHome && $0.type != .fcnAway && $0.type != .fcnNeutral && ($0.isUpcoming || $0.isLive) }) }
@@ -1105,7 +1083,7 @@ struct F1Panel: View {
             }
 
             // Startampel
-            StartAmpel(vm: vm, style: style, reduceMotion: reduceMotion)
+            StartAmpel(style: style)
 
             // Letztes Rennen (aufklappbar)
             if let race = vm.f1LastRace {
@@ -1808,50 +1786,251 @@ struct F1HeroCard: View {
     }
 }
 
-// MARK: - Startampel
+// MARK: - Startampel / Reaktionstest
+
+@MainActor
+final class KReaktionsTest: ObservableObject {
+    enum Phase: Equatable {
+        case bereit
+        case lichter        // Lichter gehen an, noch nicht druecken
+        case los            // alle Lichter aus: jetzt druecken
+        case ergebnis(Int)  // Reaktionszeit in ms
+        case fehlstart
+    }
+
+    // Schneller als 100 ms gilt als geraten
+    private static let minimumMs = 100
+    private static let bestKey = "kompass.zentrale.reaction.best.v1"
+    private static let recentKey = "kompass.zentrale.reaction.recent.v1"
+
+    @Published private(set) var phase: Phase = .bereit
+    @Published private(set) var lit = 0
+    @Published private(set) var best = 0       // 0 = noch keine Zeit
+    @Published private(set) var recent: [Int] = []
+
+    private var sequence: Task<Void, Never>?
+    private var goTime: TimeInterval = 0
+    private var finishedAt: TimeInterval = 0
+
+    init() { loadScores() }
+
+    func loadScores() {
+        best = UserDefaults.standard.integer(forKey: Self.bestKey)
+        recent = UserDefaults.standard.array(forKey: Self.recentKey) as? [Int] ?? []
+    }
+
+    func press(at now: TimeInterval = ProcessInfo.processInfo.systemUptime) {
+        switch phase {
+        case .lichter:
+            falseStart(now)
+        case .los:
+            let ms = Int(((now - goTime) * 1000).rounded())
+            if ms < Self.minimumMs {
+                falseStart(now)
+            } else {
+                finishedAt = now
+                phase = .ergebnis(ms)
+                save(ms)
+                UINotificationFeedbackGenerator().notificationOccurred(.success)
+            }
+        case .bereit, .ergebnis, .fehlstart:
+            // Kurze Sperre, damit ein Doppeltipp nicht sofort neu startet
+            if now - finishedAt > 0.6 { start() }
+        }
+    }
+
+    // Abbruch, z.B. wenn die App in den Hintergrund geht
+    func cancel() {
+        sequence?.cancel()
+        sequence = nil
+        if phase == .lichter || phase == .los {
+            lit = 0
+            phase = .bereit
+        }
+    }
+
+    private func start() {
+        sequence?.cancel()
+        lit = 0
+        phase = .lichter
+        sequence = Task { [weak self] in
+            for i in 1...5 {
+                try? await Task.sleep(nanoseconds: 1_000_000_000)
+                if Task.isCancelled { return }
+                self?.lit = i
+                UIImpactFeedbackGenerator(style: .rigid).impactOccurred()
+            }
+            let pause = Double.random(in: 0.2...3.0)
+            try? await Task.sleep(nanoseconds: UInt64(pause * 1_000_000_000))
+            if Task.isCancelled { return }
+            self?.lightsOut()
+        }
+    }
+
+    private func lightsOut() {
+        lit = 0
+        goTime = ProcessInfo.processInfo.systemUptime
+        phase = .los
+    }
+
+    private func falseStart(_ now: TimeInterval) {
+        sequence?.cancel()
+        sequence = nil
+        finishedAt = now
+        phase = .fehlstart
+        UINotificationFeedbackGenerator().notificationOccurred(.error)
+    }
+
+    private func save(_ ms: Int) {
+        if best == 0 || ms < best { best = ms }
+        recent = Array(([ms] + recent).prefix(5))
+        UserDefaults.standard.set(best, forKey: Self.bestKey)
+        UserDefaults.standard.set(recent, forKey: Self.recentKey)
+    }
+}
+
+// Reagiert schon beim Aufsetzen des Fingers (nicht erst beim Loslassen)
+struct KTouchDownButton: UIViewRepresentable {
+    let label: String
+    let action: () -> Void
+
+    final class Coordinator {
+        var action: () -> Void = {}
+    }
+
+    func makeCoordinator() -> Coordinator { Coordinator() }
+
+    func makeUIView(context: Context) -> UIButton {
+        let button = UIButton(type: .custom)
+        let coordinator = context.coordinator
+        button.addAction(UIAction { _ in coordinator.action() }, for: .touchDown)
+        return button
+    }
+
+    func updateUIView(_ button: UIButton, context: Context) {
+        context.coordinator.action = action
+        button.accessibilityLabel = label
+    }
+}
+
+struct KStartLights: View {
+    let lit: Int
+    let size: CGFloat
+    private let f1Red = Color(red: 0.9, green: 0.1, blue: 0.1)
+
+    var body: some View {
+        HStack(spacing: size * 0.35) {
+            ForEach(1...5, id: \.self) { i in
+                Circle()
+                    .fill(lit >= i ? f1Red : Color.gray.opacity(0.25))
+                    .frame(width: size, height: size)
+                    .overlay(Circle().stroke(f1Red.opacity(0.4), lineWidth: 1))
+                    .shadow(color: lit >= i ? f1Red.opacity(0.6) : .clear, radius: 6)
+            }
+        }
+        .padding(.vertical, 8)
+        .padding(.horizontal, 12)
+        .background(Color.black.opacity(0.15), in: RoundedRectangle(cornerRadius: 10))
+    }
+}
 
 struct StartAmpel: View {
-    @ObservedObject var vm: KZentraleVM
     let style: K2Style
-    let reduceMotion: Bool
+    @State private var showGame = false
+    @AppStorage("kompass.zentrale.reaction.best.v1") private var best = 0
 
     private let f1Red = Color(red: 0.9, green: 0.1, blue: 0.1)
 
     var body: some View {
-        VStack(spacing: 6) {
-            HStack(spacing: 8) {
-                ForEach(1...5, id: \.self) { i in
-                    Circle()
-                        .fill(vm.ampelPhase >= i ? f1Red : Color.gray.opacity(0.25))
-                        .frame(width: 26, height: 26)
-                        .overlay(
-                            Circle().stroke(f1Red.opacity(0.4), lineWidth: 1)
-                        )
-                        .scaleEffect(vm.ampelPhase == i && !reduceMotion ? 1.2 : 1.0)
-                        .animation(reduceMotion ? nil : .spring(response: 0.3), value: vm.ampelPhase)
-                        .shadow(color: vm.ampelPhase >= i ? f1Red.opacity(0.6) : .clear, radius: 6)
-                }
-            }
-            .padding(.vertical, 6)
-            .padding(.horizontal, 12)
-            .background(Color.black.opacity(0.08), in: RoundedRectangle(cornerRadius: 10))
-
-            if vm.ampelPhase == 6 {
-                Text("GO GO GO!")
-                    .font(.system(size: 15, weight: .black, design: .rounded))
+        Button {
+            showGame = true
+        } label: {
+            VStack(spacing: 6) {
+                KStartLights(lit: 5, size: 26)
+                Text("Reaktionstest starten")
+                    .font(.system(size: 13, weight: .bold))
                     .foregroundStyle(f1Red)
-                    .transition(.scale.combined(with: .opacity))
-            } else if !vm.ampelActive {
-                Button {
-                    vm.startAmpel()
-                } label: {
-                    Text("Startampel starten")
-                        .font(.system(size: 12, weight: .semibold))
-                        .foregroundStyle(f1Red)
+                if best > 0 {
+                    Text("Bestzeit: \(best) ms")
+                        .font(.caption)
+                        .foregroundStyle(style.secondaryInk)
                 }
             }
+            .frame(maxWidth: .infinity)
         }
-        .animation(reduceMotion ? nil : .spring(response: 0.4), value: vm.ampelPhase)
+        .buttonStyle(KR1PressStyle())
+        .fullScreenCover(isPresented: $showGame) {
+            KReaktionsTestScreen()
+        }
+    }
+}
+
+struct KReaktionsTestScreen: View {
+    @StateObject private var game = KReaktionsTest()
+    @Environment(\.dismiss) private var dismiss
+    @Environment(\.scenePhase) private var scenePhase
+
+    private let f1Red = Color(red: 0.9, green: 0.1, blue: 0.1)
+
+    private var running: Bool { game.phase == .lichter || game.phase == .los }
+
+    private var headline: String {
+        switch game.phase {
+        case .bereit: return "Bereit?"
+        case .lichter, .los: return "Warte, bis alle Lichter aus sind"
+        case .ergebnis(let ms): return "\(ms) ms"
+        case .fehlstart: return "Fehlstart!"
+        }
+    }
+
+    var body: some View {
+        VStack(spacing: 24) {
+            HStack {
+                Button("Schließen") { dismiss() }
+                    .foregroundStyle(.white)
+                Spacer()
+            }
+
+            Spacer(minLength: 0)
+
+            KStartLights(lit: game.lit, size: 44)
+                .accessibilityLabel("\(game.lit) von 5 Lichtern an")
+
+            Text(headline)
+                .font(.system(size: running || game.phase == .bereit ? 18 : 48, weight: .black, design: .rounded))
+                .foregroundStyle(game.phase == .fehlstart ? f1Red : .white)
+                .multilineTextAlignment(.center)
+                .frame(minHeight: 64)
+
+            VStack(spacing: 6) {
+                Text(game.best > 0 ? "Bestzeit: \(game.best) ms" : "Noch keine Bestzeit")
+                    .font(.system(size: 15, weight: .bold, design: .rounded))
+                if !game.recent.isEmpty {
+                    Text("Letzte Versuche: " + game.recent.map { "\($0)" }.joined(separator: " · "))
+                        .font(.caption)
+                        .multilineTextAlignment(.center)
+                }
+            }
+            .foregroundStyle(.white.opacity(0.7))
+
+            Spacer(minLength: 0)
+
+            Text(running ? "LOS" : "START")
+                .font(.system(size: 44, weight: .black, design: .rounded))
+                .foregroundStyle(.white)
+                .frame(maxWidth: .infinity)
+                .frame(height: 200)
+                .background(f1Red, in: RoundedRectangle(cornerRadius: 32))
+                .accessibilityHidden(true)
+                .overlay(KTouchDownButton(label: running ? "Los" : "Start") { game.press() })
+        }
+        .padding(20)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background(Color.black.ignoresSafeArea())
+        .onDisappear { game.cancel() }
+        .onChange(of: scenePhase) { _, phase in
+            if phase != .active { game.cancel() }
+        }
     }
 }
 
