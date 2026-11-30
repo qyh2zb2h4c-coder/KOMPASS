@@ -469,7 +469,7 @@ class KZentraleVM: ObservableObject {
 
 // MARK: - Main Screen
 
-private enum ZentraleSubTab: String, CaseIterable {
+enum ZentraleSubTab: String, CaseIterable {
     case f1    = "F1"
     case fcn   = "FCN"
     case links = "Links"
