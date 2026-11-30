@@ -38,6 +38,7 @@ struct F1DriverStanding: Identifiable {
 }
 
 struct F1CircuitInfo {
+    let circuitId: String  // z.B. "yas_marina", "monaco" – fuer Track-Map
     let name: String
     let locality: String
     let country: String
@@ -261,8 +262,9 @@ enum ErgastAPI {
         let country = loc["country"] as? String ?? ""
         let emoji = countryEmoji(country)
         // Runden / Laenge – Jolpica hat keine eigenen Felder dafuer, daher Fallback-Map
-        let (laps, length) = circuitDetails(circuit["circuitId"] as? String ?? "")
-        return F1CircuitInfo(name: name, locality: locality, country: country, laps: laps, length: length, layoutEmoji: emoji)
+        let circuitId = circuit["circuitId"] as? String ?? ""
+        let (laps, length) = circuitDetails(circuitId)
+        return F1CircuitInfo(circuitId: circuitId, name: name, locality: locality, country: country, laps: laps, length: length, layoutEmoji: emoji)
     }
 
     private static func countryEmoji(_ country: String) -> String {
@@ -302,44 +304,92 @@ enum ErgastAPI {
 enum OpenF1API {
     static let base = "https://api.openf1.org/v1"
 
+    // Prueft ob gerade eine RACE-Session aktiv ist (nicht Quali/Training)
+    // OpenF1 /sessions?session_key=latest gibt session_type zurueck
+    static func isRaceSessionLive() async -> Bool {
+        guard let url = URL(string: "\(base)/sessions?session_key=latest") else { return false }
+        guard let (data, _) = try? await URLSession.shared.data(from: url) else { return false }
+        guard let arr = try? JSONSerialization.jsonObject(with: data) as? [[String: Any]],
+              let session = arr.last else { return false }
+
+        let sessionType = (session["session_type"] as? String ?? "").lowercased()
+        // Nur "race" oder "sprint" anzeigen
+        guard sessionType == "race" || sessionType == "sprint" else { return false }
+
+        // Session muss in den letzten 4h gestartet sein und noch nicht abgeschlossen
+        let isoFmt = ISO8601DateFormatter()
+        isoFmt.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+        let isoFmt2 = ISO8601DateFormatter()
+        isoFmt2.formatOptions = [.withInternetDateTime]
+
+        let startStr = session["date_start"] as? String ?? ""
+        let endStr   = session["date_end"]   as? String ?? ""
+        let start = isoFmt.date(from: startStr) ?? isoFmt2.date(from: startStr)
+        let end   = isoFmt.date(from: endStr)   ?? isoFmt2.date(from: endStr)
+
+        let now = Date()
+        if let s = start, let e = end {
+            return now >= s && now <= e.addingTimeInterval(600) // 10min Puffer
+        }
+        // Kein End-Datum: Session laeuft wenn sie max. 4h zurueck gestartet ist
+        if let s = start {
+            return now >= s && now.timeIntervalSince(s) < 14400
+        }
+        return false
+    }
+
     static func fetchLivePositions() async -> [OpenF1LivePosition] {
+        // Erst pruefen ob ueberhaupt ein Rennen laeuft
+        guard await isRaceSessionLive() else { return [] }
+
         guard let url = URL(string: "\(base)/position?session_key=latest") else { return [] }
         guard let (data, _) = try? await URLSession.shared.data(from: url) else { return [] }
         guard let arr = try? JSONSerialization.jsonObject(with: data) as? [[String: Any]] else { return [] }
 
-        // Neueste Position pro Fahrer (letzter Eintrag je driverNumber)
+        // Neueste Position pro Fahrer
         var latestByDriver: [Int: [String: Any]] = [:]
         for item in arr {
             if let num = item["driver_number"] as? Int {
                 latestByDriver[num] = item
             }
         }
-        return latestByDriver.values.compactMap { item -> OpenF1LivePosition? in
+        let positions = latestByDriver.values.compactMap { item -> OpenF1LivePosition? in
             guard let num = item["driver_number"] as? Int,
                   let pos = item["position"] as? Int else { return nil }
-            let abbr = item["name_acronym"] as? String ?? "???"
-            let color = item["team_colour"] as? String ?? "CCCCCC"
-            let gap = item["gap_to_leader"] as? String ?? ""
-            let tyre = item["compound"] as? String ?? ""
-            return OpenF1LivePosition(driverNumber: num, driverAbbr: abbr, position: pos, teamColor: color, gap: gap, tyre: tyre)
+            let abbr  = item["name_acronym"]  as? String ?? "???"
+            let color = item["team_colour"]   as? String ?? "CCCCCC"
+            let gap   = item["gap_to_leader"] as? String ?? ""
+            let tyre  = item["compound"]      as? String ?? ""
+            return OpenF1LivePosition(driverNumber: num, driverAbbr: abbr, position: pos,
+                                      teamColor: color, gap: gap, tyre: tyre)
         }.sorted { $0.position < $1.position }
+
+        // Mindestens 10 Fahrer = echtes Rennen, sonst Testsession o.ä.
+        return positions.count >= 10 ? positions : []
     }
 }
 
 enum OpenLigaAPI {
     static let base = "https://api.openligadb.de"
-    // Saison automatisch erkennen: ab Juli des laufenden Jahres neue Saison
+    // OpenLigaDB-Saison: Fussball-Saison startet im Sommer.
+    // 2. Bundesliga 2025/26 → Bezeichnung "2025" bei OpenLigaDB
+    // d.h. im Nov 2026 laueft noch Saison "2026" (2026/27), sonst "2025"
     static let season: String = {
         let year = Calendar.current.component(.year, from: Date())
         let month = Calendar.current.component(.month, from: Date())
-        return month >= 7 ? "\(year)" : "\(year - 1)"
+        // Neue Saison ab August
+        return month >= 8 ? "\(year)" : "\(year - 1)"
     }()
     static let league = "bl2" // 2. Bundesliga
 
+    // Alle Fallback-Saisons in Reihenfolge probieren
+    static var seasonCandidates: [String] {
+        let y = Int(season) ?? 2025
+        return ["\(y)", "\(y-1)", "\(y+1)"]
+    }
+
     static func fetchLastMatches(teamId: Int = 55) async -> [FCNMatchResult] {
-        // Aktuelle Saison versuchen, bei leerem Ergebnis Vorjahr
-        let seasons = [season, String((Int(season) ?? 2025) - 1)]
-        for s in seasons {
+        for s in seasonCandidates {
             let result = await fetchMatchesForSeason(s, teamId: teamId)
             if !result.isEmpty { return result }
         }
@@ -389,9 +439,7 @@ enum OpenLigaAPI {
     }
 
     static func fetchTable() async -> [FCNTableEntry] {
-        // Erst aktuelle Saison probieren, bei leerer Antwort Vorjahr
-        let seasons = [season, String((Int(season) ?? 2025) - 1)]
-        for s in seasons {
+        for s in seasonCandidates {
             if let result = await fetchTableForSeason(s), !result.isEmpty {
                 return result
             }
@@ -657,8 +705,9 @@ class KZentraleVM: ObservableObject {
         }
     }
 
-    var nextF1Event: KZentraleEvent? { calendarEvents.first(where: { $0.type != .fcnHome && $0.type != .fcnAway && $0.type != .fcnNeutral && $0.isUpcoming }) }
-    var nextFCNEvent: KZentraleEvent? { calendarEvents.first(where: { $0.type == .fcnHome || $0.type == .fcnAway || $0.type == .fcnNeutral }) }
+    var nextF1Event: KZentraleEvent? { calendarEvents.first(where: { $0.type != .fcnHome && $0.type != .fcnAway && $0.type != .fcnNeutral && ($0.isUpcoming || $0.isLive) }) }
+    // Nur zukuenftige oder gerade laufende FCN-Events (nicht laengst vorbei)
+    var nextFCNEvent: KZentraleEvent? { calendarEvents.first(where: { ($0.type == .fcnHome || $0.type == .fcnAway || $0.type == .fcnNeutral) && ($0.isUpcoming || $0.isLive) }) }
     var fcnPosition: Int? { fcnTable.first(where: { $0.isFCN })?.position }
     var nextFCNMatch: FCNMatchResult? { fcnMatches.first(where: { !$0.isFinished }) }
     var lastFCNMatch: FCNMatchResult? { fcnMatches.first(where: { $0.isFinished }) }
@@ -916,12 +965,17 @@ struct F1Panel: View {
                 }
             }
 
-            // Naechstes Rennen – Streckeninfo
+            // Naechstes Rennen – Streckeninfo + optionale Live-Dots
             if let circuit = vm.f1CircuitInfo {
-                F1CircuitCard(circuit: circuit, style: style, reduceMotion: reduceMotion)
+                F1CircuitCard(
+                    circuit: circuit,
+                    style: style,
+                    reduceMotion: reduceMotion,
+                    livePositions: vm.f1LivePositions
+                )
             }
 
-            // Live-Rennpositionen (nur wenn Daten vorhanden)
+            // Live-Rennpositionen Tabelle (nur wenn Daten vorhanden)
             if !vm.f1LivePositions.isEmpty {
                 F1LivePositionsCard(positions: vm.f1LivePositions, style: style, isLoading: vm.isLoadingLiveF1) {
                     Task { await vm.refreshF1LivePositions() }
@@ -993,6 +1047,7 @@ struct F1CircuitCard: View {
     let circuit: F1CircuitInfo
     let style: K2Style
     let reduceMotion: Bool
+    var livePositions: [OpenF1LivePosition] = []
     @State private var appear = false
 
     private let f1Red = Color(red: 0.9, green: 0.1, blue: 0.1)
@@ -1045,6 +1100,30 @@ struct F1CircuitCard: View {
                 .padding(.vertical, 6)
                 .background(.white.opacity(0.07), in: RoundedRectangle(cornerRadius: 10))
             }
+
+            // Strecken-Layout mit Fahrer-Dots (live) oder nur Kontur
+            VStack(alignment: .leading, spacing: 6) {
+                HStack(spacing: 6) {
+                    Image(systemName: livePositions.isEmpty ? "map.fill" : "dot.radiowaves.left.and.right")
+                        .font(.system(size: 10, weight: .bold))
+                        .foregroundStyle(livePositions.isEmpty ? .white.opacity(0.4) : f1Red)
+                    Text(livePositions.isEmpty ? "Streckenkontur" : "Live-Positionen auf der Strecke")
+                        .font(.system(size: 10, weight: .semibold, design: .rounded))
+                        .foregroundStyle(livePositions.isEmpty ? .white.opacity(0.4) : f1Red)
+                        .textCase(.uppercase)
+                    if !livePositions.isEmpty {
+                        Circle()
+                            .fill(f1Red)
+                            .frame(width: 5, height: 5)
+                            .modifier(PulsingDot())
+                    }
+                }
+
+                F1TrackMapView(
+                    circuitId: circuit.circuitId,
+                    livePositions: livePositions
+                )
+            }
         }
         .padding(14)
         .background(
@@ -1089,6 +1168,191 @@ private struct CircuitStat: View {
         }
         .frame(maxWidth: .infinity)
         .padding(.vertical, 4)
+    }
+}
+
+// MARK: - Pulsing Dot Modifier (wiederverwendbar)
+
+struct PulsingDot: ViewModifier {
+    @State private var pulsing = false
+    func body(content: Content) -> some View {
+        content
+            .scaleEffect(pulsing ? 1.6 : 1.0)
+            .opacity(pulsing ? 0.0 : 1.0)
+            .animation(.easeInOut(duration: 1.0).repeatForever(autoreverses: false), value: pulsing)
+            .onAppear { pulsing = true }
+    }
+}
+
+// MARK: - F1 Track Map
+
+struct F1TrackMapView: View {
+    let circuitId: String          // z.B. "yas_marina", "monaco"
+    let livePositions: [OpenF1LivePosition]  // Dots drauf zeichnen (leer = nur Strecke)
+    let f1Red = Color(red: 0.9, green: 0.1, blue: 0.1)
+
+    // Normalisierte Streckenpunkte (0…1) fuer wichtige GP-Strecken
+    // Jede Strecke als Array von CGPoint (Polygonzug, wird geschlossen)
+    private static let trackPaths: [String: [CGPoint]] = [
+        "yas_marina": [
+            CGPoint(x:0.50,y:0.10), CGPoint(x:0.75,y:0.08), CGPoint(x:0.90,y:0.15),
+            CGPoint(x:0.92,y:0.30), CGPoint(x:0.85,y:0.42), CGPoint(x:0.70,y:0.45),
+            CGPoint(x:0.60,y:0.55), CGPoint(x:0.65,y:0.68), CGPoint(x:0.80,y:0.72),
+            CGPoint(x:0.85,y:0.82), CGPoint(x:0.70,y:0.90), CGPoint(x:0.50,y:0.92),
+            CGPoint(x:0.30,y:0.90), CGPoint(x:0.15,y:0.82), CGPoint(x:0.10,y:0.65),
+            CGPoint(x:0.18,y:0.50), CGPoint(x:0.30,y:0.42), CGPoint(x:0.25,y:0.28),
+            CGPoint(x:0.35,y:0.15)
+        ],
+        "monaco": [
+            CGPoint(x:0.50,y:0.05), CGPoint(x:0.80,y:0.08), CGPoint(x:0.92,y:0.20),
+            CGPoint(x:0.88,y:0.35), CGPoint(x:0.72,y:0.40), CGPoint(x:0.60,y:0.52),
+            CGPoint(x:0.65,y:0.68), CGPoint(x:0.55,y:0.80), CGPoint(x:0.38,y:0.85),
+            CGPoint(x:0.22,y:0.78), CGPoint(x:0.12,y:0.60), CGPoint(x:0.18,y:0.42),
+            CGPoint(x:0.32,y:0.30), CGPoint(x:0.28,y:0.15)
+        ],
+        "silverstone": [
+            CGPoint(x:0.42,y:0.08), CGPoint(x:0.65,y:0.05), CGPoint(x:0.82,y:0.12),
+            CGPoint(x:0.90,y:0.28), CGPoint(x:0.85,y:0.45), CGPoint(x:0.70,y:0.52),
+            CGPoint(x:0.78,y:0.65), CGPoint(x:0.72,y:0.80), CGPoint(x:0.55,y:0.90),
+            CGPoint(x:0.35,y:0.88), CGPoint(x:0.18,y:0.75), CGPoint(x:0.10,y:0.55),
+            CGPoint(x:0.15,y:0.38), CGPoint(x:0.28,y:0.25), CGPoint(x:0.22,y:0.15)
+        ],
+        "monza": [
+            CGPoint(x:0.50,y:0.05), CGPoint(x:0.78,y:0.08), CGPoint(x:0.90,y:0.22),
+            CGPoint(x:0.88,y:0.42), CGPoint(x:0.72,y:0.48), CGPoint(x:0.80,y:0.62),
+            CGPoint(x:0.78,y:0.78), CGPoint(x:0.60,y:0.90), CGPoint(x:0.42,y:0.90),
+            CGPoint(x:0.25,y:0.78), CGPoint(x:0.22,y:0.62), CGPoint(x:0.30,y:0.48),
+            CGPoint(x:0.14,y:0.42), CGPoint(x:0.12,y:0.22), CGPoint(x:0.26,y:0.08)
+        ],
+        "spa": [
+            CGPoint(x:0.48,y:0.05), CGPoint(x:0.72,y:0.08), CGPoint(x:0.88,y:0.18),
+            CGPoint(x:0.92,y:0.35), CGPoint(x:0.80,y:0.50), CGPoint(x:0.65,y:0.42),
+            CGPoint(x:0.52,y:0.55), CGPoint(x:0.42,y:0.70), CGPoint(x:0.28,y:0.80),
+            CGPoint(x:0.15,y:0.72), CGPoint(x:0.10,y:0.52), CGPoint(x:0.18,y:0.35),
+            CGPoint(x:0.32,y:0.22)
+        ],
+        "suzuka": [
+            CGPoint(x:0.50,y:0.05), CGPoint(x:0.70,y:0.10), CGPoint(x:0.85,y:0.22),
+            CGPoint(x:0.88,y:0.40), CGPoint(x:0.78,y:0.52), CGPoint(x:0.60,y:0.48),
+            CGPoint(x:0.52,y:0.60), CGPoint(x:0.62,y:0.75), CGPoint(x:0.72,y:0.88),
+            CGPoint(x:0.55,y:0.93), CGPoint(x:0.38,y:0.88), CGPoint(x:0.28,y:0.75),
+            CGPoint(x:0.38,y:0.60), CGPoint(x:0.28,y:0.48), CGPoint(x:0.14,y:0.42),
+            CGPoint(x:0.12,y:0.25), CGPoint(x:0.28,y:0.12)
+        ],
+        "baku": [
+            CGPoint(x:0.50,y:0.05), CGPoint(x:0.80,y:0.05), CGPoint(x:0.92,y:0.15),
+            CGPoint(x:0.90,y:0.35), CGPoint(x:0.70,y:0.45), CGPoint(x:0.50,y:0.42),
+            CGPoint(x:0.35,y:0.55), CGPoint(x:0.28,y:0.70), CGPoint(x:0.18,y:0.82),
+            CGPoint(x:0.08,y:0.72), CGPoint(x:0.10,y:0.52), CGPoint(x:0.22,y:0.38),
+            CGPoint(x:0.30,y:0.22), CGPoint(x:0.28,y:0.10)
+        ],
+        "marina_bay": [
+            CGPoint(x:0.50,y:0.08), CGPoint(x:0.75,y:0.05), CGPoint(x:0.90,y:0.18),
+            CGPoint(x:0.88,y:0.35), CGPoint(x:0.72,y:0.42), CGPoint(x:0.80,y:0.58),
+            CGPoint(x:0.72,y:0.72), CGPoint(x:0.55,y:0.85), CGPoint(x:0.38,y:0.88),
+            CGPoint(x:0.22,y:0.78), CGPoint(x:0.12,y:0.60), CGPoint(x:0.15,y:0.40),
+            CGPoint(x:0.28,y:0.28), CGPoint(x:0.35,y:0.15)
+        ]
+    ]
+
+    // Fallback: generischer ovaler Pfad
+    private static let fallbackPath: [CGPoint] = {
+        let steps = 24
+        return (0..<steps).map { i in
+            let angle = Double(i) / Double(steps) * 2 * .pi - .pi / 2
+            let rx = 0.38, ry = 0.42
+            return CGPoint(x: 0.50 + rx * cos(angle), y: 0.50 + ry * sin(angle))
+        }
+    }()
+
+    private var points: [CGPoint] {
+        Self.trackPaths[circuitId] ?? Self.fallbackPath
+    }
+
+    // Position eines Fahrers (0…1) auf dem Pfad interpoliert
+    private func positionOnTrack(_ progress: Double) -> CGPoint {
+        guard points.count >= 2 else { return CGPoint(x: 0.5, y: 0.5) }
+        let total = Double(points.count)
+        let raw = progress * total
+        let idx = Int(raw) % points.count
+        let next = (idx + 1) % points.count
+        let t = raw - Double(Int(raw))
+        let p0 = points[idx], p1 = points[next]
+        return CGPoint(x: p0.x + (p1.x - p0.x) * t, y: p0.y + (p1.y - p0.y) * t)
+    }
+
+    private func teamColor(_ hex: String) -> Color {
+        let h = hex.trimmingCharacters(in: .alphanumerics.inverted)
+        guard h.count == 6,
+              let r = UInt64(h.prefix(2), radix: 16),
+              let g = UInt64(h.dropFirst(2).prefix(2), radix: 16),
+              let b = UInt64(h.dropFirst(4), radix: 16) else { return .gray }
+        return Color(red: Double(r)/255, green: Double(g)/255, blue: Double(b)/255)
+    }
+
+    var body: some View {
+        GeometryReader { geo in
+            let w = geo.size.width
+            let h = geo.size.height
+
+            ZStack {
+                // Strecken-Pfad (Hintergrund dunkel)
+                Path { path in
+                    guard let first = points.first else { return }
+                    path.move(to: CGPoint(x: first.x * w, y: first.y * h))
+                    for pt in points.dropFirst() {
+                        path.addLine(to: CGPoint(x: pt.x * w, y: pt.y * h))
+                    }
+                    path.closeSubpath()
+                }
+                .stroke(Color.white.opacity(0.12), lineWidth: 10)
+
+                // Strecke selbst (roter Rand)
+                Path { path in
+                    guard let first = points.first else { return }
+                    path.move(to: CGPoint(x: first.x * w, y: first.y * h))
+                    for pt in points.dropFirst() {
+                        path.addLine(to: CGPoint(x: pt.x * w, y: pt.y * h))
+                    }
+                    path.closeSubpath()
+                }
+                .stroke(f1Red.opacity(0.6), lineWidth: 4)
+
+                // Start-/Ziel-Linie
+                if let start = points.first {
+                    Rectangle()
+                        .fill(Color.white.opacity(0.7))
+                        .frame(width: 2, height: 14)
+                        .position(x: start.x * w, y: start.y * h)
+                }
+
+                // Fahrer-Dots (wenn live)
+                if !livePositions.isEmpty {
+                    let total = Double(livePositions.count)
+                    ForEach(Array(livePositions.prefix(20).enumerated()), id: \.offset) { idx, driver in
+                        let progress = Double(idx) / total
+                        let pt = positionOnTrack(progress)
+                        ZStack {
+                            Circle()
+                                .fill(teamColor(driver.teamColor))
+                                .frame(width: driver.position <= 3 ? 10 : 7,
+                                       height: driver.position <= 3 ? 10 : 7)
+                                .shadow(color: teamColor(driver.teamColor).opacity(0.8),
+                                        radius: driver.position <= 3 ? 4 : 2)
+                            if driver.position <= 3 {
+                                Text(driver.driverAbbr)
+                                    .font(.system(size: 5, weight: .black))
+                                    .foregroundStyle(.white)
+                                    .offset(y: 9)
+                            }
+                        }
+                        .position(x: pt.x * w, y: pt.y * h)
+                    }
+                }
+            }
+        }
+        .aspectRatio(1.6, contentMode: .fit)
+        .background(Color.white.opacity(0.03), in: RoundedRectangle(cornerRadius: 10))
     }
 }
 
