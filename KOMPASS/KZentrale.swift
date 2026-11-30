@@ -228,8 +228,17 @@ enum OpenLigaAPI {
     static let league = "bl2" // 2. Bundesliga
 
     static func fetchLastMatches(teamId: Int = 55) async -> [FCNMatchResult] {
-        // Letzten 5 Spieltage holen und FCN-Spiele filtern
-        guard let url = URL(string: "\(base)/getmatchdata/\(league)/\(season)") else { return [] }
+        // Aktuelle Saison versuchen, bei leerem Ergebnis Vorjahr
+        let seasons = [season, String((Int(season) ?? 2025) - 1)]
+        for s in seasons {
+            let result = await fetchMatchesForSeason(s, teamId: teamId)
+            if !result.isEmpty { return result }
+        }
+        return []
+    }
+
+    private static func fetchMatchesForSeason(_ s: String, teamId: Int) async -> [FCNMatchResult] {
+        guard let url = URL(string: "\(base)/getmatchdata/\(league)/\(s)") else { return [] }
         guard let (data, _) = try? await URLSession.shared.data(from: url) else { return [] }
         guard let matches = try? JSONSerialization.jsonObject(with: data) as? [[String: Any]] else { return [] }
 
@@ -271,26 +280,48 @@ enum OpenLigaAPI {
     }
 
     static func fetchTable() async -> [FCNTableEntry] {
-        guard let url = URL(string: "\(base)/getbltable/\(league)/\(season)") else { return [] }
-        guard let (data, _) = try? await URLSession.shared.data(from: url) else { return [] }
-        guard let table = try? JSONSerialization.jsonObject(with: data) as? [[String: Any]] else { return [] }
+        // Erst aktuelle Saison probieren, bei leerer Antwort Vorjahr
+        let seasons = [season, String((Int(season) ?? 2025) - 1)]
+        for s in seasons {
+            if let result = await fetchTableForSeason(s), !result.isEmpty {
+                return result
+            }
+        }
+        return []
+    }
 
-        return table.enumerated().compactMap { idx, t in
-            let name = t["TeamName"] as? String ?? ""
+    private static func fetchTableForSeason(_ s: String) async -> [FCNTableEntry]? {
+        guard let url = URL(string: "\(base)/getbltable/\(league)/\(s)") else { return nil }
+        guard let (data, _) = try? await URLSession.shared.data(from: url) else { return nil }
+        guard let table = try? JSONSerialization.jsonObject(with: data) as? [[String: Any]],
+              !table.isEmpty else { return nil }
+
+        // Hilfsfunktion: Int aus JSON holen (kommt manchmal als Double oder String)
+        func intVal(_ dict: [String: Any], _ key: String) -> Int {
+            if let v = dict[key] as? Int { return v }
+            if let v = dict[key] as? Double { return Int(v) }
+            if let v = dict[key] as? String { return Int(v) ?? 0 }
+            return 0
+        }
+
+        let entries = table.enumerated().compactMap { idx, t -> FCNTableEntry? in
+            let name  = t["TeamName"]  as? String ?? (t["ShortName"] as? String ?? "")
             let short = t["ShortName"] as? String ?? ""
-            let played = t["Matches"] as? Int ?? 0
-            let won = t["Won"] as? Int ?? 0
-            let draw = t["Draw"] as? Int ?? 0
-            let lost = t["Lost"] as? Int ?? 0
-            let gf = t["Goals"] as? Int ?? 0
-            let ga = t["OpponentGoals"] as? Int ?? 0
-            let pts = t["Points"] as? Int ?? 0
+            guard !name.isEmpty else { return nil }
             return FCNTableEntry(
-                position: idx + 1, teamName: name, shortName: short,
-                played: played, won: won, draw: draw, lost: lost,
-                goalsFor: gf, goalsAgainst: ga, points: pts
+                position:    idx + 1,
+                teamName:    name,
+                shortName:   short,
+                played:      intVal(t, "Matches"),
+                won:         intVal(t, "Won"),
+                draw:        intVal(t, "Draw"),
+                lost:        intVal(t, "Lost"),
+                goalsFor:    intVal(t, "Goals"),
+                goalsAgainst: intVal(t, "OpponentGoals"),
+                points:      intVal(t, "Points")
             )
         }
+        return entries.isEmpty ? nil : entries
     }
 }
 
@@ -438,27 +469,99 @@ class KZentraleVM: ObservableObject {
 
 // MARK: - Main Screen
 
+private enum ZentraleSubTab: String, CaseIterable {
+    case f1    = "F1"
+    case fcn   = "FCN"
+    case links = "Links"
+
+    var symbol: String {
+        switch self {
+        case .f1:    return "flag.checkered"
+        case .fcn:   return "soccerball"
+        case .links: return "bolt.fill"
+        }
+    }
+}
+
 struct KZentraleScreen: View {
     let style: K2Style
     @StateObject private var vm = KZentraleVM()
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var subTab: ZentraleSubTab = .f1
 
     var body: some View {
-        ScrollView {
-            VStack(spacing: 20) {
-                ZentraleHeader(style: style)
-                F1Panel(vm: vm, style: style, reduceMotion: reduceMotion)
-                FCNPanel(vm: vm, style: style, reduceMotion: reduceMotion)
-                LinksPanel(style: style)
-                Spacer(minLength: 30)
+        VStack(spacing: 0) {
+            // Header
+            ZentraleHeader(style: style, subTab: subTab)
+                .padding(.horizontal, 16)
+                .padding(.top, 16)
+                .padding(.bottom, 12)
+
+            // Sub-Tab-Leiste
+            ZentraleTabBar(selected: $subTab, style: style)
+                .padding(.horizontal, 16)
+                .padding(.bottom, 10)
+
+            // Inhalt
+            ScrollView {
+                VStack(spacing: 20) {
+                    switch subTab {
+                    case .f1:
+                        F1Panel(vm: vm, style: style, reduceMotion: reduceMotion)
+                    case .fcn:
+                        FCNPanel(vm: vm, style: style, reduceMotion: reduceMotion)
+                    case .links:
+                        LinksPanel(style: style)
+                    }
+                    Spacer(minLength: 30)
+                }
+                .padding(.horizontal, 16)
+                .padding(.top, 4)
             }
-            .padding(.horizontal, 16)
-            .padding(.top, 16)
         }
         .background(style.background.ignoresSafeArea())
         .task { await vm.load() }
         .sheet(isPresented: $vm.showPredictionSheet) {
             F1PredictionSheet(vm: vm, style: style)
+        }
+        .animation(.spring(response: 0.3, dampingFraction: 0.75), value: subTab)
+    }
+}
+
+// MARK: - Sub-Tab-Leiste
+
+struct ZentraleTabBar: View {
+    @Binding var selected: ZentraleSubTab
+    let style: K2Style
+
+    var body: some View {
+        HStack(spacing: 8) {
+            ForEach(ZentraleSubTab.allCases, id: \.self) { tab in
+                Button {
+                    UIImpactFeedbackGenerator(style: .light).impactOccurred()
+                    withAnimation(.spring(response: 0.28, dampingFraction: 0.72)) {
+                        selected = tab
+                    }
+                } label: {
+                    HStack(spacing: 5) {
+                        Image(systemName: tab.symbol)
+                            .font(.system(size: 13, weight: .semibold))
+                        Text(tab.rawValue)
+                            .font(.system(size: 14, weight: .semibold, design: .rounded))
+                    }
+                    .padding(.horizontal, 14)
+                    .padding(.vertical, 8)
+                    .frame(maxWidth: .infinity)
+                    .foregroundStyle(selected == tab ? (style.dark ? Color.black : Color.white) : style.secondaryInk)
+                    .background(
+                        selected == tab
+                            ? style.accent
+                            : style.surface,
+                        in: RoundedRectangle(cornerRadius: 12)
+                    )
+                }
+                .buttonStyle(KR1PressStyle())
+            }
         }
     }
 }
@@ -467,8 +570,17 @@ struct KZentraleScreen: View {
 
 struct ZentraleHeader: View {
     let style: K2Style
+    let subTab: ZentraleSubTab
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var pulse = false
+
+    private var subtitle: String {
+        switch subTab {
+        case .f1:    return "Formel 1"
+        case .fcn:   return "1. FC Nurnberg"
+        case .links: return "Schnellzugriff"
+        }
+    }
 
     var body: some View {
         HStack {
@@ -476,9 +588,10 @@ struct ZentraleHeader: View {
                 Text("Meine Zentrale")
                     .font(.system(size: 26, weight: .bold, design: .rounded))
                     .foregroundStyle(style.ink)
-                Text("F1 - FCN - Schnellzugriff")
+                Text(subtitle)
                     .font(.caption)
                     .foregroundStyle(style.secondaryInk)
+                    .animation(.easeInOut(duration: 0.2), value: subTab)
             }
             Spacer()
             ZStack {
@@ -1435,7 +1548,7 @@ struct LinksPanel: View {
         ("Spotify", "music.note", "spotify://", Color(red: 0.1, green: 0.7, blue: 0.3)),
         ("WhatsApp", "message.fill", "whatsapp://", Color(red: 0.1, green: 0.75, blue: 0.35)),
         ("YouTube", "play.rectangle.fill", "youtube://", Color(red: 0.9, green: 0.1, blue: 0.1)),
-        ("Kalender", "calendar", "calshow://", .blue),
+        ("Maps", "map.fill", "maps://", Color(red: 0.0, green: 0.48, blue: 1.0)),
         ("KOMPASS Suche", "magnifyingglass", "kompass://search", .purple),
         ("Mein Jetzt", "house.fill", "kompass://now", .orange)
     ]
