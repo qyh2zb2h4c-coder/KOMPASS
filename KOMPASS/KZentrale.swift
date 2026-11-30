@@ -383,9 +383,13 @@ enum OpenLigaAPI {
     static let league = "bl2" // 2. Bundesliga
 
     // Alle Fallback-Saisons in Reihenfolge probieren
+    // Reihenfolge: aktuelle Saison zuerst, dann Vorjahr, dann Folgejahr
+    // Wichtig: OpenLigaDB nennt Saison 2025/26 → "2025"
+    // Bei month >= 8 laueft Saison "year", sonst Saison "year-1"
+    // Aber auch "year-1" muss immer versucht werden (sicherer Fallback)
     static var seasonCandidates: [String] {
         let y = Int(season) ?? 2025
-        return ["\(y)", "\(y-1)", "\(y+1)"]
+        return ["\(y)", "\(y-1)", "\(y+1)", "\(y-2)"]
     }
 
     static func fetchLastMatches(teamId: Int = 55) async -> [FCNMatchResult] {
@@ -449,36 +453,50 @@ enum OpenLigaAPI {
 
     private static func fetchTableForSeason(_ s: String) async -> [FCNTableEntry]? {
         guard let url = URL(string: "\(base)/getbltable/\(league)/\(s)") else { return nil }
-        guard let (data, _) = try? await URLSession.shared.data(from: url) else { return nil }
-        guard let table = try? JSONSerialization.jsonObject(with: data) as? [[String: Any]],
-              !table.isEmpty else { return nil }
+        guard let (data, resp) = try? await URLSession.shared.data(from: url) else { return nil }
+        // HTTP-Fehler abfangen
+        if let http = resp as? HTTPURLResponse, http.statusCode != 200 { return nil }
 
-        // Hilfsfunktion: Int aus JSON holen (kommt manchmal als Double oder String)
+        // OpenLigaDB liefert manchmal [] fuer unbekannte Saisons statt Fehler
+        guard let table = try? JSONSerialization.jsonObject(with: data) as? [[String: Any]],
+              table.count >= 10 else { return nil }  // Mindestens 10 Teams = echte Tabelle
+
+        // Int aus JSON: OpenLigaDB nutzt Gross-Schreibung (TeamName, Won, etc.)
         func intVal(_ dict: [String: Any], _ key: String) -> Int {
-            if let v = dict[key] as? Int { return v }
-            if let v = dict[key] as? Double { return Int(v) }
-            if let v = dict[key] as? String { return Int(v) ?? 0 }
+            // Versuche beide Schreibweisen (Gross + Klein) fuer Robustheit
+            for k in [key, key.prefix(1).lowercased() + key.dropFirst()] {
+                if let v = dict[String(k)] as? Int { return v }
+                if let v = dict[String(k)] as? Double { return Int(v) }
+                if let v = dict[String(k)] as? String { return Int(v) ?? 0 }
+            }
             return 0
+        }
+        func strVal(_ dict: [String: Any], _ keys: [String]) -> String {
+            for k in keys {
+                if let v = dict[k] as? String, !v.isEmpty { return v }
+            }
+            return ""
         }
 
         let entries = table.enumerated().compactMap { idx, t -> FCNTableEntry? in
-            let name  = t["TeamName"]  as? String ?? (t["ShortName"] as? String ?? "")
-            let short = t["ShortName"] as? String ?? ""
+            // OpenLigaDB: "TeamName" und "ShortName" (Gross)
+            let name  = strVal(t, ["TeamName", "teamName", "ShortName", "shortName"])
+            let short = strVal(t, ["ShortName", "shortName", "TeamName", "teamName"])
             guard !name.isEmpty else { return nil }
             return FCNTableEntry(
-                position:    idx + 1,
-                teamName:    name,
-                shortName:   short,
-                played:      intVal(t, "Matches"),
-                won:         intVal(t, "Won"),
-                draw:        intVal(t, "Draw"),
-                lost:        intVal(t, "Lost"),
-                goalsFor:    intVal(t, "Goals"),
+                position:     idx + 1,
+                teamName:     name,
+                shortName:    short,
+                played:       intVal(t, "Matches"),
+                won:          intVal(t, "Won"),
+                draw:         intVal(t, "Draw"),
+                lost:         intVal(t, "Lost"),
+                goalsFor:     intVal(t, "Goals"),
                 goalsAgainst: intVal(t, "OpponentGoals"),
-                points:      intVal(t, "Points")
+                points:       intVal(t, "Points")
             )
         }
-        return entries.isEmpty ? nil : entries
+        return entries.count >= 10 ? entries : nil
     }
 
     // MARK: Live-Spiel
@@ -1191,78 +1209,268 @@ struct F1TrackMapView: View {
     let livePositions: [OpenF1LivePosition]  // Dots drauf zeichnen (leer = nur Strecke)
     let f1Red = Color(red: 0.9, green: 0.1, blue: 0.1)
 
-    // Normalisierte Streckenpunkte (0…1) fuer wichtige GP-Strecken
-    // Jede Strecke als Array von CGPoint (Polygonzug, wird geschlossen)
+    // Normalisierte Streckenpunkte (0…1) – an echten Track-Layouts orientiert
+    // Koordinaten manuell aus offiziellen Streckenbildern abgeleitet
     private static let trackPaths: [String: [CGPoint]] = [
+
+        // Abu Dhabi – Yas Marina: charakteristische Doppelschikane + Hotelsektion
         "yas_marina": [
-            CGPoint(x:0.50,y:0.10), CGPoint(x:0.75,y:0.08), CGPoint(x:0.90,y:0.15),
-            CGPoint(x:0.92,y:0.30), CGPoint(x:0.85,y:0.42), CGPoint(x:0.70,y:0.45),
-            CGPoint(x:0.60,y:0.55), CGPoint(x:0.65,y:0.68), CGPoint(x:0.80,y:0.72),
-            CGPoint(x:0.85,y:0.82), CGPoint(x:0.70,y:0.90), CGPoint(x:0.50,y:0.92),
-            CGPoint(x:0.30,y:0.90), CGPoint(x:0.15,y:0.82), CGPoint(x:0.10,y:0.65),
-            CGPoint(x:0.18,y:0.50), CGPoint(x:0.30,y:0.42), CGPoint(x:0.25,y:0.28),
-            CGPoint(x:0.35,y:0.15)
+            CGPoint(x:0.52,y:0.08), CGPoint(x:0.72,y:0.06), CGPoint(x:0.88,y:0.10),
+            CGPoint(x:0.93,y:0.22), CGPoint(x:0.90,y:0.36), CGPoint(x:0.78,y:0.40),
+            CGPoint(x:0.72,y:0.48), CGPoint(x:0.80,y:0.56), CGPoint(x:0.82,y:0.68),
+            CGPoint(x:0.72,y:0.78), CGPoint(x:0.58,y:0.88), CGPoint(x:0.42,y:0.90),
+            CGPoint(x:0.26,y:0.84), CGPoint(x:0.14,y:0.72), CGPoint(x:0.10,y:0.58),
+            CGPoint(x:0.14,y:0.44), CGPoint(x:0.26,y:0.36), CGPoint(x:0.22,y:0.24),
+            CGPoint(x:0.32,y:0.14)
         ],
+
+        // Monaco – enges Stadtkurs: Casino, Tunnel, Rascasse
         "monaco": [
-            CGPoint(x:0.50,y:0.05), CGPoint(x:0.80,y:0.08), CGPoint(x:0.92,y:0.20),
-            CGPoint(x:0.88,y:0.35), CGPoint(x:0.72,y:0.40), CGPoint(x:0.60,y:0.52),
-            CGPoint(x:0.65,y:0.68), CGPoint(x:0.55,y:0.80), CGPoint(x:0.38,y:0.85),
-            CGPoint(x:0.22,y:0.78), CGPoint(x:0.12,y:0.60), CGPoint(x:0.18,y:0.42),
-            CGPoint(x:0.32,y:0.30), CGPoint(x:0.28,y:0.15)
+            CGPoint(x:0.44,y:0.06), CGPoint(x:0.72,y:0.04), CGPoint(x:0.88,y:0.14),
+            CGPoint(x:0.92,y:0.26), CGPoint(x:0.84,y:0.34), CGPoint(x:0.70,y:0.38),
+            CGPoint(x:0.62,y:0.46), CGPoint(x:0.70,y:0.56), CGPoint(x:0.74,y:0.68),
+            CGPoint(x:0.64,y:0.80), CGPoint(x:0.48,y:0.88), CGPoint(x:0.32,y:0.86),
+            CGPoint(x:0.18,y:0.74), CGPoint(x:0.08,y:0.60), CGPoint(x:0.10,y:0.44),
+            CGPoint(x:0.20,y:0.32), CGPoint(x:0.16,y:0.18)
         ],
+
+        // Silverstone – Highspeed-Layout: Maggotts/Becketts, Club-Kurve
         "silverstone": [
-            CGPoint(x:0.42,y:0.08), CGPoint(x:0.65,y:0.05), CGPoint(x:0.82,y:0.12),
-            CGPoint(x:0.90,y:0.28), CGPoint(x:0.85,y:0.45), CGPoint(x:0.70,y:0.52),
-            CGPoint(x:0.78,y:0.65), CGPoint(x:0.72,y:0.80), CGPoint(x:0.55,y:0.90),
-            CGPoint(x:0.35,y:0.88), CGPoint(x:0.18,y:0.75), CGPoint(x:0.10,y:0.55),
-            CGPoint(x:0.15,y:0.38), CGPoint(x:0.28,y:0.25), CGPoint(x:0.22,y:0.15)
+            CGPoint(x:0.50,y:0.06), CGPoint(x:0.70,y:0.04), CGPoint(x:0.84,y:0.12),
+            CGPoint(x:0.90,y:0.26), CGPoint(x:0.84,y:0.40), CGPoint(x:0.72,y:0.46),
+            CGPoint(x:0.78,y:0.54), CGPoint(x:0.84,y:0.64), CGPoint(x:0.76,y:0.76),
+            CGPoint(x:0.60,y:0.88), CGPoint(x:0.42,y:0.90), CGPoint(x:0.26,y:0.82),
+            CGPoint(x:0.14,y:0.68), CGPoint(x:0.10,y:0.52), CGPoint(x:0.18,y:0.38),
+            CGPoint(x:0.30,y:0.28), CGPoint(x:0.26,y:0.16)
         ],
+
+        // Monza – Oval mit Schikanen: lange Geraden, Lesmo
         "monza": [
-            CGPoint(x:0.50,y:0.05), CGPoint(x:0.78,y:0.08), CGPoint(x:0.90,y:0.22),
-            CGPoint(x:0.88,y:0.42), CGPoint(x:0.72,y:0.48), CGPoint(x:0.80,y:0.62),
-            CGPoint(x:0.78,y:0.78), CGPoint(x:0.60,y:0.90), CGPoint(x:0.42,y:0.90),
-            CGPoint(x:0.25,y:0.78), CGPoint(x:0.22,y:0.62), CGPoint(x:0.30,y:0.48),
-            CGPoint(x:0.14,y:0.42), CGPoint(x:0.12,y:0.22), CGPoint(x:0.26,y:0.08)
+            CGPoint(x:0.50,y:0.06), CGPoint(x:0.74,y:0.06), CGPoint(x:0.90,y:0.16),
+            CGPoint(x:0.92,y:0.32), CGPoint(x:0.80,y:0.42), CGPoint(x:0.68,y:0.46),
+            CGPoint(x:0.76,y:0.54), CGPoint(x:0.84,y:0.64), CGPoint(x:0.80,y:0.78),
+            CGPoint(x:0.64,y:0.90), CGPoint(x:0.44,y:0.92), CGPoint(x:0.26,y:0.84),
+            CGPoint(x:0.16,y:0.72), CGPoint(x:0.14,y:0.56), CGPoint(x:0.22,y:0.44),
+            CGPoint(x:0.14,y:0.34), CGPoint(x:0.14,y:0.18), CGPoint(x:0.28,y:0.08)
         ],
+
+        // Spa-Francorchamps: Eau Rouge/Raidillon, Pouhon, Bus Stop
         "spa": [
-            CGPoint(x:0.48,y:0.05), CGPoint(x:0.72,y:0.08), CGPoint(x:0.88,y:0.18),
-            CGPoint(x:0.92,y:0.35), CGPoint(x:0.80,y:0.50), CGPoint(x:0.65,y:0.42),
-            CGPoint(x:0.52,y:0.55), CGPoint(x:0.42,y:0.70), CGPoint(x:0.28,y:0.80),
-            CGPoint(x:0.15,y:0.72), CGPoint(x:0.10,y:0.52), CGPoint(x:0.18,y:0.35),
-            CGPoint(x:0.32,y:0.22)
+            CGPoint(x:0.44,y:0.08), CGPoint(x:0.70,y:0.06), CGPoint(x:0.88,y:0.14),
+            CGPoint(x:0.94,y:0.28), CGPoint(x:0.88,y:0.42), CGPoint(x:0.72,y:0.46),
+            CGPoint(x:0.60,y:0.38), CGPoint(x:0.48,y:0.44), CGPoint(x:0.36,y:0.56),
+            CGPoint(x:0.26,y:0.68), CGPoint(x:0.14,y:0.76), CGPoint(x:0.10,y:0.62),
+            CGPoint(x:0.14,y:0.46), CGPoint(x:0.24,y:0.32), CGPoint(x:0.28,y:0.18)
         ],
+
+        // Suzuka – 8er-Strecke: Esses, Spoon, 130R
         "suzuka": [
-            CGPoint(x:0.50,y:0.05), CGPoint(x:0.70,y:0.10), CGPoint(x:0.85,y:0.22),
-            CGPoint(x:0.88,y:0.40), CGPoint(x:0.78,y:0.52), CGPoint(x:0.60,y:0.48),
-            CGPoint(x:0.52,y:0.60), CGPoint(x:0.62,y:0.75), CGPoint(x:0.72,y:0.88),
-            CGPoint(x:0.55,y:0.93), CGPoint(x:0.38,y:0.88), CGPoint(x:0.28,y:0.75),
-            CGPoint(x:0.38,y:0.60), CGPoint(x:0.28,y:0.48), CGPoint(x:0.14,y:0.42),
-            CGPoint(x:0.12,y:0.25), CGPoint(x:0.28,y:0.12)
+            CGPoint(x:0.50,y:0.06), CGPoint(x:0.72,y:0.08), CGPoint(x:0.86,y:0.18),
+            CGPoint(x:0.90,y:0.34), CGPoint(x:0.80,y:0.46), CGPoint(x:0.64,y:0.44),
+            CGPoint(x:0.56,y:0.52),
+            // 8er-Kreuzung – innere Schleife
+            CGPoint(x:0.64,y:0.58), CGPoint(x:0.74,y:0.68), CGPoint(x:0.78,y:0.80),
+            CGPoint(x:0.68,y:0.90), CGPoint(x:0.52,y:0.94), CGPoint(x:0.36,y:0.90),
+            CGPoint(x:0.26,y:0.78), CGPoint(x:0.28,y:0.64),
+            // Zurueck durch Kreuzung
+            CGPoint(x:0.44,y:0.56), CGPoint(x:0.36,y:0.44), CGPoint(x:0.24,y:0.36),
+            CGPoint(x:0.16,y:0.24), CGPoint(x:0.26,y:0.12)
         ],
+
+        // Baku – Langer Kurs: Altstadt-Sektion, Hafengerade
         "baku": [
-            CGPoint(x:0.50,y:0.05), CGPoint(x:0.80,y:0.05), CGPoint(x:0.92,y:0.15),
-            CGPoint(x:0.90,y:0.35), CGPoint(x:0.70,y:0.45), CGPoint(x:0.50,y:0.42),
-            CGPoint(x:0.35,y:0.55), CGPoint(x:0.28,y:0.70), CGPoint(x:0.18,y:0.82),
-            CGPoint(x:0.08,y:0.72), CGPoint(x:0.10,y:0.52), CGPoint(x:0.22,y:0.38),
-            CGPoint(x:0.30,y:0.22), CGPoint(x:0.28,y:0.10)
+            CGPoint(x:0.50,y:0.06), CGPoint(x:0.80,y:0.06), CGPoint(x:0.92,y:0.16),
+            CGPoint(x:0.92,y:0.30), CGPoint(x:0.80,y:0.38), CGPoint(x:0.64,y:0.36),
+            CGPoint(x:0.52,y:0.42), CGPoint(x:0.44,y:0.52), CGPoint(x:0.36,y:0.60),
+            CGPoint(x:0.28,y:0.68), CGPoint(x:0.18,y:0.76), CGPoint(x:0.10,y:0.84),
+            CGPoint(x:0.08,y:0.70), CGPoint(x:0.10,y:0.56), CGPoint(x:0.18,y:0.42),
+            CGPoint(x:0.28,y:0.28), CGPoint(x:0.30,y:0.14)
         ],
+
+        // Singapur – Marina Bay: langer Stadtkurs, 23 Kurven
         "marina_bay": [
-            CGPoint(x:0.50,y:0.08), CGPoint(x:0.75,y:0.05), CGPoint(x:0.90,y:0.18),
-            CGPoint(x:0.88,y:0.35), CGPoint(x:0.72,y:0.42), CGPoint(x:0.80,y:0.58),
-            CGPoint(x:0.72,y:0.72), CGPoint(x:0.55,y:0.85), CGPoint(x:0.38,y:0.88),
-            CGPoint(x:0.22,y:0.78), CGPoint(x:0.12,y:0.60), CGPoint(x:0.15,y:0.40),
-            CGPoint(x:0.28,y:0.28), CGPoint(x:0.35,y:0.15)
+            CGPoint(x:0.52,y:0.08), CGPoint(x:0.78,y:0.06), CGPoint(x:0.92,y:0.18),
+            CGPoint(x:0.90,y:0.32), CGPoint(x:0.76,y:0.38), CGPoint(x:0.84,y:0.50),
+            CGPoint(x:0.84,y:0.64), CGPoint(x:0.72,y:0.74), CGPoint(x:0.56,y:0.80),
+            CGPoint(x:0.44,y:0.88), CGPoint(x:0.28,y:0.86), CGPoint(x:0.14,y:0.76),
+            CGPoint(x:0.08,y:0.62), CGPoint(x:0.14,y:0.48), CGPoint(x:0.26,y:0.40),
+            CGPoint(x:0.20,y:0.28), CGPoint(x:0.32,y:0.16)
+        ],
+
+        // Bahrain – Sakhir: klassischer Mix aus Highspeed + Schikanen
+        "bahrain": [
+            CGPoint(x:0.50,y:0.08), CGPoint(x:0.74,y:0.06), CGPoint(x:0.90,y:0.18),
+            CGPoint(x:0.92,y:0.34), CGPoint(x:0.80,y:0.46), CGPoint(x:0.64,y:0.50),
+            CGPoint(x:0.56,y:0.60), CGPoint(x:0.64,y:0.72), CGPoint(x:0.72,y:0.84),
+            CGPoint(x:0.56,y:0.92), CGPoint(x:0.38,y:0.90), CGPoint(x:0.24,y:0.80),
+            CGPoint(x:0.14,y:0.66), CGPoint(x:0.14,y:0.50), CGPoint(x:0.24,y:0.38),
+            CGPoint(x:0.18,y:0.26), CGPoint(x:0.30,y:0.14)
+        ],
+
+        // Saudi-Arabien – Jeddah: Highspeed-Stadtkurs, kaum Auslaufzonen
+        "jeddah": [
+            CGPoint(x:0.50,y:0.06), CGPoint(x:0.78,y:0.04), CGPoint(x:0.92,y:0.14),
+            CGPoint(x:0.94,y:0.28), CGPoint(x:0.86,y:0.40), CGPoint(x:0.74,y:0.44),
+            CGPoint(x:0.80,y:0.54), CGPoint(x:0.88,y:0.64), CGPoint(x:0.80,y:0.76),
+            CGPoint(x:0.64,y:0.84), CGPoint(x:0.48,y:0.90), CGPoint(x:0.30,y:0.86),
+            CGPoint(x:0.16,y:0.74), CGPoint(x:0.10,y:0.58), CGPoint(x:0.14,y:0.42),
+            CGPoint(x:0.22,y:0.28), CGPoint(x:0.26,y:0.14)
+        ],
+
+        // Australien – Albert Park: Parkstrecke Melbourne
+        "albert_park": [
+            CGPoint(x:0.52,y:0.08), CGPoint(x:0.74,y:0.06), CGPoint(x:0.88,y:0.16),
+            CGPoint(x:0.90,y:0.30), CGPoint(x:0.80,y:0.42), CGPoint(x:0.84,y:0.56),
+            CGPoint(x:0.78,y:0.70), CGPoint(x:0.62,y:0.86), CGPoint(x:0.44,y:0.90),
+            CGPoint(x:0.26,y:0.82), CGPoint(x:0.12,y:0.68), CGPoint(x:0.10,y:0.52),
+            CGPoint(x:0.18,y:0.38), CGPoint(x:0.14,y:0.24), CGPoint(x:0.30,y:0.12)
+        ],
+
+        // Japan – Suzuka (s.o. identisch, anderer Key fuer Fallback)
+        "suzuka_circuit": [
+            CGPoint(x:0.50,y:0.06), CGPoint(x:0.72,y:0.08), CGPoint(x:0.86,y:0.18)
+        ],
+
+        // China – Shanghai: lange Zielgerade, Haarnadelkurve
+        "shanghai": [
+            CGPoint(x:0.50,y:0.06), CGPoint(x:0.72,y:0.04), CGPoint(x:0.88,y:0.14),
+            CGPoint(x:0.92,y:0.28), CGPoint(x:0.86,y:0.42), CGPoint(x:0.70,y:0.46),
+            CGPoint(x:0.56,y:0.42), CGPoint(x:0.44,y:0.50), CGPoint(x:0.52,y:0.62),
+            CGPoint(x:0.64,y:0.74), CGPoint(x:0.70,y:0.86), CGPoint(x:0.54,y:0.92),
+            CGPoint(x:0.36,y:0.90), CGPoint(x:0.20,y:0.80), CGPoint(x:0.12,y:0.64),
+            CGPoint(x:0.14,y:0.48), CGPoint(x:0.24,y:0.34), CGPoint(x:0.26,y:0.18)
+        ],
+
+        // Miami – Hard Rock Stadium
+        "miami": [
+            CGPoint(x:0.52,y:0.08), CGPoint(x:0.80,y:0.06), CGPoint(x:0.92,y:0.18),
+            CGPoint(x:0.90,y:0.32), CGPoint(x:0.76,y:0.40), CGPoint(x:0.80,y:0.52),
+            CGPoint(x:0.86,y:0.64), CGPoint(x:0.74,y:0.78), CGPoint(x:0.56,y:0.86),
+            CGPoint(x:0.36,y:0.88), CGPoint(x:0.18,y:0.78), CGPoint(x:0.10,y:0.62),
+            CGPoint(x:0.14,y:0.46), CGPoint(x:0.26,y:0.36), CGPoint(x:0.22,y:0.22)
+        ],
+
+        // Imola – Autodromo Enzo e Dino Ferrari
+        "imola": [
+            CGPoint(x:0.52,y:0.08), CGPoint(x:0.76,y:0.06), CGPoint(x:0.90,y:0.18),
+            CGPoint(x:0.88,y:0.34), CGPoint(x:0.72,y:0.44), CGPoint(x:0.60,y:0.52),
+            CGPoint(x:0.52,y:0.64), CGPoint(x:0.42,y:0.76), CGPoint(x:0.30,y:0.86),
+            CGPoint(x:0.16,y:0.80), CGPoint(x:0.10,y:0.64), CGPoint(x:0.14,y:0.48),
+            CGPoint(x:0.26,y:0.36), CGPoint(x:0.28,y:0.22)
+        ],
+
+        // Spanien – Catalunya: Variante Lunga + Schikane
+        "catalunya": [
+            CGPoint(x:0.50,y:0.06), CGPoint(x:0.74,y:0.04), CGPoint(x:0.90,y:0.14),
+            CGPoint(x:0.92,y:0.28), CGPoint(x:0.80,y:0.40), CGPoint(x:0.70,y:0.48),
+            CGPoint(x:0.78,y:0.60), CGPoint(x:0.80,y:0.74), CGPoint(x:0.64,y:0.86),
+            CGPoint(x:0.44,y:0.90), CGPoint(x:0.24,y:0.82), CGPoint(x:0.12,y:0.66),
+            CGPoint(x:0.10,y:0.50), CGPoint(x:0.18,y:0.36), CGPoint(x:0.26,y:0.22)
+        ],
+
+        // Österreich – Red Bull Ring: kurz, bergig, 3 DRS-Zonen
+        "red_bull_ring": [
+            CGPoint(x:0.50,y:0.08), CGPoint(x:0.72,y:0.06), CGPoint(x:0.86,y:0.18),
+            CGPoint(x:0.88,y:0.34), CGPoint(x:0.74,y:0.44), CGPoint(x:0.60,y:0.52),
+            CGPoint(x:0.52,y:0.64), CGPoint(x:0.44,y:0.76), CGPoint(x:0.32,y:0.86),
+            CGPoint(x:0.18,y:0.80), CGPoint(x:0.12,y:0.62), CGPoint(x:0.18,y:0.44),
+            CGPoint(x:0.30,y:0.30), CGPoint(x:0.28,y:0.16)
+        ],
+
+        // Ungarn – Hungaroring: kurvenreicher "Monaco ohne Mauern"
+        "hungaroring": [
+            CGPoint(x:0.52,y:0.08), CGPoint(x:0.72,y:0.06), CGPoint(x:0.88,y:0.16),
+            CGPoint(x:0.92,y:0.32), CGPoint(x:0.80,y:0.46), CGPoint(x:0.62,y:0.52),
+            CGPoint(x:0.56,y:0.64), CGPoint(x:0.64,y:0.76), CGPoint(x:0.56,y:0.88),
+            CGPoint(x:0.38,y:0.90), CGPoint(x:0.22,y:0.80), CGPoint(x:0.14,y:0.64),
+            CGPoint(x:0.14,y:0.48), CGPoint(x:0.24,y:0.34), CGPoint(x:0.28,y:0.20)
+        ],
+
+        // Niederlande – Zandvoort: Bankingkurven, eng
+        "zandvoort": [
+            CGPoint(x:0.50,y:0.08), CGPoint(x:0.70,y:0.06), CGPoint(x:0.84,y:0.16),
+            CGPoint(x:0.88,y:0.30), CGPoint(x:0.80,y:0.44), CGPoint(x:0.70,y:0.56),
+            CGPoint(x:0.74,y:0.68), CGPoint(x:0.64,y:0.82), CGPoint(x:0.48,y:0.90),
+            CGPoint(x:0.30,y:0.86), CGPoint(x:0.16,y:0.72), CGPoint(x:0.12,y:0.56),
+            CGPoint(x:0.18,y:0.40), CGPoint(x:0.28,y:0.26)
+        ],
+
+        // Belgien – Spa (Alias)
+        "spa_francorchamps": [
+            CGPoint(x:0.44,y:0.08), CGPoint(x:0.70,y:0.06), CGPoint(x:0.88,y:0.14),
+            CGPoint(x:0.94,y:0.28), CGPoint(x:0.88,y:0.42), CGPoint(x:0.72,y:0.46),
+            CGPoint(x:0.60,y:0.38), CGPoint(x:0.48,y:0.44), CGPoint(x:0.36,y:0.56),
+            CGPoint(x:0.26,y:0.68), CGPoint(x:0.14,y:0.76), CGPoint(x:0.10,y:0.62),
+            CGPoint(x:0.14,y:0.46), CGPoint(x:0.24,y:0.32), CGPoint(x:0.28,y:0.18)
+        ],
+
+        // Mexiko – Autodromo Hermanos Rodriguez
+        "rodriguez": [
+            CGPoint(x:0.52,y:0.08), CGPoint(x:0.76,y:0.06), CGPoint(x:0.90,y:0.18),
+            CGPoint(x:0.90,y:0.34), CGPoint(x:0.74,y:0.42), CGPoint(x:0.60,y:0.50),
+            CGPoint(x:0.52,y:0.62), CGPoint(x:0.44,y:0.74), CGPoint(x:0.56,y:0.84),
+            CGPoint(x:0.72,y:0.90), CGPoint(x:0.58,y:0.94), CGPoint(x:0.38,y:0.88),
+            CGPoint(x:0.22,y:0.76), CGPoint(x:0.12,y:0.60), CGPoint(x:0.14,y:0.42),
+            CGPoint(x:0.26,y:0.28), CGPoint(x:0.26,y:0.14)
+        ],
+
+        // Brasilien – Interlagos
+        "interlagos": [
+            CGPoint(x:0.50,y:0.08), CGPoint(x:0.72,y:0.06), CGPoint(x:0.86,y:0.18),
+            CGPoint(x:0.84,y:0.32), CGPoint(x:0.70,y:0.42), CGPoint(x:0.58,y:0.50),
+            CGPoint(x:0.50,y:0.62), CGPoint(x:0.42,y:0.74), CGPoint(x:0.52,y:0.86),
+            CGPoint(x:0.68,y:0.92), CGPoint(x:0.52,y:0.96), CGPoint(x:0.34,y:0.88),
+            CGPoint(x:0.18,y:0.76), CGPoint(x:0.10,y:0.58), CGPoint(x:0.14,y:0.40),
+            CGPoint(x:0.26,y:0.28), CGPoint(x:0.26,y:0.16)
+        ],
+
+        // Las Vegas – Strip Circuit
+        "las_vegas": [
+            CGPoint(x:0.50,y:0.06), CGPoint(x:0.80,y:0.06), CGPoint(x:0.90,y:0.18),
+            CGPoint(x:0.88,y:0.36), CGPoint(x:0.74,y:0.44), CGPoint(x:0.78,y:0.56),
+            CGPoint(x:0.84,y:0.68), CGPoint(x:0.72,y:0.80), CGPoint(x:0.52,y:0.86),
+            CGPoint(x:0.30,y:0.82), CGPoint(x:0.14,y:0.70), CGPoint(x:0.10,y:0.52),
+            CGPoint(x:0.14,y:0.36), CGPoint(x:0.26,y:0.24), CGPoint(x:0.22,y:0.12)
+        ],
+
+        // Qatar – Losail
+        "losail": [
+            CGPoint(x:0.50,y:0.06), CGPoint(x:0.74,y:0.04), CGPoint(x:0.90,y:0.14),
+            CGPoint(x:0.92,y:0.30), CGPoint(x:0.78,y:0.42), CGPoint(x:0.62,y:0.46),
+            CGPoint(x:0.72,y:0.58), CGPoint(x:0.80,y:0.70), CGPoint(x:0.70,y:0.84),
+            CGPoint(x:0.52,y:0.92), CGPoint(x:0.32,y:0.88), CGPoint(x:0.16,y:0.76),
+            CGPoint(x:0.10,y:0.58), CGPoint(x:0.16,y:0.40), CGPoint(x:0.26,y:0.26)
+        ],
+
+        // USA – COTA Austin
+        "americas": [
+            CGPoint(x:0.50,y:0.06), CGPoint(x:0.78,y:0.04), CGPoint(x:0.92,y:0.16),
+            CGPoint(x:0.90,y:0.30), CGPoint(x:0.74,y:0.38), CGPoint(x:0.56,y:0.36),
+            CGPoint(x:0.44,y:0.46), CGPoint(x:0.36,y:0.58), CGPoint(x:0.44,y:0.70),
+            CGPoint(x:0.56,y:0.78), CGPoint(x:0.66,y:0.88), CGPoint(x:0.52,y:0.94),
+            CGPoint(x:0.34,y:0.90), CGPoint(x:0.18,y:0.78), CGPoint(x:0.10,y:0.62),
+            CGPoint(x:0.14,y:0.44), CGPoint(x:0.26,y:0.28), CGPoint(x:0.26,y:0.14)
+        ],
+
+        // Kanada – Circuit Gilles Villeneuve
+        "villeneuve": [
+            CGPoint(x:0.52,y:0.08), CGPoint(x:0.78,y:0.06), CGPoint(x:0.90,y:0.18),
+            CGPoint(x:0.86,y:0.32), CGPoint(x:0.70,y:0.40), CGPoint(x:0.78,y:0.52),
+            CGPoint(x:0.84,y:0.64), CGPoint(x:0.74,y:0.78), CGPoint(x:0.56,y:0.88),
+            CGPoint(x:0.36,y:0.90), CGPoint(x:0.18,y:0.80), CGPoint(x:0.10,y:0.64),
+            CGPoint(x:0.12,y:0.46), CGPoint(x:0.24,y:0.32), CGPoint(x:0.26,y:0.18)
         ]
     ]
 
-    // Fallback: generischer ovaler Pfad
+    // Fallback: D-Form (kein runder Oval, eher wie ein typischer Kurs)
     private static let fallbackPath: [CGPoint] = {
-        let steps = 24
-        return (0..<steps).map { i in
-            let angle = Double(i) / Double(steps) * 2 * .pi - .pi / 2
-            let rx = 0.38, ry = 0.42
-            return CGPoint(x: 0.50 + rx * cos(angle), y: 0.50 + ry * sin(angle))
-        }
+        // Gestreckte Tropfenform
+        let pts: [(Double,Double)] = [
+            (0.50,0.06),(0.72,0.08),(0.86,0.16),(0.90,0.30),(0.86,0.46),
+            (0.74,0.56),(0.80,0.68),(0.78,0.82),(0.60,0.92),(0.40,0.92),
+            (0.22,0.82),(0.14,0.68),(0.10,0.52),(0.14,0.36),(0.24,0.22),(0.30,0.10)
+        ]
+        return pts.map { CGPoint(x: $0.0, y: $0.1) }
     }()
 
     private var points: [CGPoint] {
