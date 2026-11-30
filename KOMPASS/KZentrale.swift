@@ -1,4 +1,4 @@
-// KZentrale.swift – KOMPASS B217 / 1.9.27
+// KZentrale.swift – KOMPASS B218 / 1.9.28
 // Meine Zentrale: F1 + FCN + Schnellzugriff
 // Jolpica F1 API (api.jolpi.ca/ergast/f1) - Ergast-Nachfolger
 // OpenLigaDB (api.openligadb.de) fuer FCN / 2. Bundesliga
@@ -8,6 +8,7 @@
 import SwiftUI
 import EventKit
 import Foundation
+import WebKit
 
 // MARK: - Models
 
@@ -1019,6 +1020,7 @@ struct F1Panel: View {
     let reduceMotion: Bool
     @State private var showResults = false
     @State private var showStandings = false
+    @State private var showLiveTiming = false
     @State private var flagWave = false
 
     private let f1Red = Color(red: 0.9, green: 0.1, blue: 0.1)
@@ -1048,6 +1050,30 @@ struct F1Panel: View {
                             .foregroundStyle(style.secondaryInk)
                     }
                 }
+            }
+
+            // Live Timing (externe Seite in der App)
+            Button {
+                showLiveTiming = true
+            } label: {
+                HStack(spacing: 8) {
+                    Image(systemName: "dot.radiowaves.left.and.right")
+                    Text("Live Timing")
+                        .font(.system(size: 14, weight: .bold, design: .rounded))
+                    Spacer()
+                    Text("f1livedata.com")
+                        .font(.caption2)
+                        .opacity(0.75)
+                    Image(systemName: "chevron.right")
+                        .font(.caption)
+                }
+                .foregroundStyle(.white)
+                .padding(12)
+                .background(f1Red, in: RoundedRectangle(cornerRadius: 12))
+            }
+            .buttonStyle(KR1PressStyle())
+            .fullScreenCover(isPresented: $showLiveTiming) {
+                KF1LiveScreen()
             }
 
             // Naechstes Rennen – Streckeninfo + optionale Live-Dots
@@ -1123,6 +1149,157 @@ struct F1Panel: View {
                 )
         )
         .clipShape(RoundedRectangle(cornerRadius: 22))
+    }
+}
+
+// MARK: - F1 Live Timing (Webansicht)
+
+@MainActor
+final class KF1LiveWeb: NSObject, ObservableObject, WKNavigationDelegate, WKUIDelegate {
+    private static let host = "f1livedata.com"
+    private static let home = URL(string: "https://f1livedata.com/")!
+
+    @Published var isLoading = true
+    @Published var errorText: String?
+    let webView = WKWebView(frame: .zero, configuration: WKWebViewConfiguration())
+
+    override init() {
+        super.init()
+        webView.navigationDelegate = self
+        webView.uiDelegate = self
+        webView.allowsBackForwardNavigationGestures = true
+        loadHome()
+    }
+
+    private func loadHome() {
+        errorText = nil
+        isLoading = true
+        webView.load(URLRequest(url: Self.home))
+    }
+
+    func reload() {
+        if errorText != nil || webView.url == nil {
+            loadHome()
+        } else {
+            isLoading = true
+            webView.reload()
+        }
+    }
+
+    private func isOwnPage(_ url: URL) -> Bool {
+        guard let host = url.host?.lowercased() else { return false }
+        return host == Self.host || host.hasSuffix("." + Self.host)
+    }
+
+    // Angetippte Links zu anderen Seiten oeffnen in Safari
+    func webView(_ webView: WKWebView, decidePolicyFor navigationAction: WKNavigationAction) async -> WKNavigationActionPolicy {
+        if navigationAction.navigationType == .linkActivated,
+           let url = navigationAction.request.url, !isOwnPage(url) {
+            _ = await UIApplication.shared.open(url)
+            return .cancel
+        }
+        return .allow
+    }
+
+    // Links, die ein neues Fenster verlangen
+    func webView(_ webView: WKWebView, createWebViewWith configuration: WKWebViewConfiguration,
+                 for navigationAction: WKNavigationAction, windowFeatures: WKWindowFeatures) -> WKWebView? {
+        guard let url = navigationAction.request.url else { return nil }
+        if isOwnPage(url) {
+            webView.load(navigationAction.request)
+        } else if navigationAction.navigationType == .linkActivated {
+            UIApplication.shared.open(url, options: [:], completionHandler: nil)
+        }
+        return nil
+    }
+
+    func webView(_ webView: WKWebView, didStartProvisionalNavigation navigation: WKNavigation!) {
+        isLoading = true
+        errorText = nil
+    }
+
+    func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
+        isLoading = false
+    }
+
+    func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: Error) {
+        show(error)
+    }
+
+    func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) {
+        show(error)
+    }
+
+    func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
+        loadHome()
+    }
+
+    private func show(_ error: Error) {
+        isLoading = false
+        // Abgebrochene Ladevorgaenge (z.B. neuer Link waehrend des Ladens) sind kein Fehler
+        if (error as NSError).code == NSURLErrorCancelled { return }
+        errorText = error.localizedDescription
+    }
+}
+
+struct KF1LiveWebContainer: UIViewRepresentable {
+    let webView: WKWebView
+    func makeUIView(context: Context) -> WKWebView { webView }
+    func updateUIView(_ uiView: WKWebView, context: Context) {}
+}
+
+struct KF1LiveScreen: View {
+    @StateObject private var web = KF1LiveWeb()
+    @Environment(\.dismiss) private var dismiss
+    @State private var idleTimerWasDisabled = false
+
+    var body: some View {
+        NavigationStack {
+            ZStack {
+                KF1LiveWebContainer(webView: web.webView)
+                    .ignoresSafeArea(edges: .bottom)
+
+                if let message = web.errorText {
+                    VStack(spacing: 12) {
+                        Image(systemName: "wifi.exclamationmark")
+                            .font(.largeTitle)
+                        Text("Seite konnte nicht geladen werden")
+                            .font(.headline)
+                        Text(message)
+                            .font(.caption)
+                            .multilineTextAlignment(.center)
+                        Button("Erneut versuchen") { web.reload() }
+                            .buttonStyle(.borderedProminent)
+                    }
+                    .padding(24)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .background(Color(.systemBackground))
+                }
+            }
+            .navigationTitle("Live Timing")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("Schließen") { dismiss() }
+                }
+                ToolbarItem(placement: .primaryAction) {
+                    if web.isLoading {
+                        ProgressView()
+                    } else {
+                        Button { web.reload() } label: { Image(systemName: "arrow.clockwise") }
+                            .accessibilityLabel("Neu laden")
+                    }
+                }
+            }
+        }
+        // Bildschirm bleibt waehrend des Live Timings an
+        .onAppear {
+            idleTimerWasDisabled = UIApplication.shared.isIdleTimerDisabled
+            UIApplication.shared.isIdleTimerDisabled = true
+        }
+        .onDisappear {
+            UIApplication.shared.isIdleTimerDisabled = idleTimerWasDisabled
+        }
     }
 }
 
