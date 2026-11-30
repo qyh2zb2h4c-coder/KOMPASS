@@ -1134,6 +1134,7 @@ private struct K2HomeScreen: View {
     @State private var editFavorites = false
     @State private var confirmMedication = false
     @State private var showActiveTimers = false
+    @State private var showNeonPreview = false
     @State private var timerChangeRevision = 0
     let style: K2Style
 
@@ -1209,6 +1210,8 @@ private struct K2HomeScreen: View {
                     .font(.subheadline).foregroundStyle(style.secondaryInk)
                     .padding(.top, -14)
 
+                neonPreviewButton
+
                 K2Card(style: style, padding: 21) {
                     VStack(alignment: .leading, spacing: 13) {
                         Label("DEIN NÄCHSTER SCHRITT", systemImage: "scope")
@@ -1283,6 +1286,11 @@ private struct K2HomeScreen: View {
         }
         .sheet(isPresented: $editFavorites) { K2FavoritesEditor(style: style) }
         .sheet(isPresented: $showActiveTimers) { K2TimerOverview(style: style) }
+        .fullScreenCover(isPresented: $showNeonPreview) {
+            KNeonPreview(taskTitle: nextTask?.title, firstStep: nextStep,
+                         appointmentTitle: laterToday?.title,
+                         appointmentDate: laterToday?.displayedStart)
+        }
         // Ein Start/Stop aus Timeransicht, Fokus oder NFC kann die Karte sofort
         // neu aufbauen; beim Zurückkehren aus der App wird der Speicher neu gelesen.
         .onReceive(NotificationCenter.default.publisher(for: KTimerStore.didChange)) { _ in
@@ -1295,6 +1303,36 @@ private struct K2HomeScreen: View {
         } message: {
             Text("Nur bestätigen, wenn du das Medikament tatsächlich eingenommen hast. KOMPASS kann das nicht selbst überprüfen.")
         }
+    }
+
+    // B220: Einstieg in die Neon-Vorschau. Liest nur vorhandene Daten.
+    private var laterToday: KAppointment? {
+        calendar.entries.filter {
+            !$0.isAnnualBirthday && $0.displayedStart > Date()
+                && Calendar.current.isDateInToday($0.displayedStart)
+        }
+        .min { $0.displayedStart < $1.displayedStart }
+    }
+
+    private var neonPreviewButton: some View {
+        Button { showNeonPreview = true } label: {
+            HStack(spacing: 11) {
+                Image(systemName: "car.rear.fill").foregroundStyle(style.accent)
+                Text("Neon-Fahrt ansehen").foregroundStyle(style.ink)
+                Spacer()
+                Text("Vorschau")
+                    .font(.caption.weight(.semibold)).foregroundStyle(style.secondaryInk)
+                Image(systemName: "chevron.right")
+                    .font(.caption.weight(.semibold)).foregroundStyle(style.secondaryInk)
+            }
+            .font(.subheadline.weight(.semibold))
+            .padding(.horizontal, 16)
+            .padding(.vertical, 13)
+            .background(style.surface, in: RoundedRectangle(cornerRadius: 16))
+            .overlay(RoundedRectangle(cornerRadius: 16).strokeBorder(style.accent.opacity(0.55)))
+        }
+        .buttonStyle(KR1PressStyle())
+        .accessibilityHint("Öffnet die Vorschau des neuen Designs")
     }
 
     private var activeTimersSection: some View {
