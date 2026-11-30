@@ -1,4 +1,4 @@
-// KZentrale.swift – KOMPASS B210 / 1.9.20
+// KZentrale.swift – KOMPASS B214 / 1.9.24
 // Meine Zentrale: F1 + FCN + Schnellzugriff
 // Jolpica F1 API (api.jolpi.ca/ergast/f1) - Ergast-Nachfolger
 // OpenLigaDB (api.openligadb.de) fuer FCN / 2. Bundesliga
@@ -35,6 +35,35 @@ struct F1DriverStanding: Identifiable {
     let team: String
     let points: Int
     let wins: Int
+}
+
+struct F1CircuitInfo {
+    let name: String
+    let locality: String
+    let country: String
+    let laps: Int
+    let length: String   // z.B. "5.303 km"
+    let layoutEmoji: String // stellvertretendes Emoji fuer Land-Flagge
+}
+
+struct OpenF1LivePosition: Identifiable {
+    let id = UUID()
+    let driverNumber: Int
+    let driverAbbr: String
+    let position: Int
+    let teamColor: String
+    let gap: String
+    let tyre: String
+}
+
+struct FCNLiveMatch {
+    let homeTeam: String
+    let awayTeam: String
+    let homeGoals: Int
+    let awayGoals: Int
+    let matchMinute: Int   // 0 wenn noch nicht live
+    let isLive: Bool
+    let matchDay: Int
 }
 
 struct FCNMatchResult: Identifiable {
@@ -215,6 +244,86 @@ enum ErgastAPI {
         }.sorted()
         return names.isEmpty ? fallbackDrivers : names
     }
+
+    // Naechstes Rennen mit Strecken-Infos (Jolpica)
+    static func fetchNextRaceInfo() async -> F1CircuitInfo? {
+        guard let url = URL(string: "\(base)/current/next.json") else { return nil }
+        guard let (data, _) = try? await URLSession.shared.data(from: url) else { return nil }
+        guard let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+              let mrData = json["MRData"] as? [String: Any],
+              let raceTable = mrData["RaceTable"] as? [String: Any],
+              let races = raceTable["Races"] as? [[String: Any]],
+              let race = races.first else { return nil }
+        let circuit = race["Circuit"] as? [String: Any] ?? [:]
+        let loc = circuit["Location"] as? [String: Any] ?? [:]
+        let name = circuit["circuitName"] as? String ?? "Unbekannte Strecke"
+        let locality = loc["locality"] as? String ?? ""
+        let country = loc["country"] as? String ?? ""
+        let emoji = countryEmoji(country)
+        // Runden / Laenge – Jolpica hat keine eigenen Felder dafuer, daher Fallback-Map
+        let (laps, length) = circuitDetails(circuit["circuitId"] as? String ?? "")
+        return F1CircuitInfo(name: name, locality: locality, country: country, laps: laps, length: length, layoutEmoji: emoji)
+    }
+
+    private static func countryEmoji(_ country: String) -> String {
+        let map: [String: String] = [
+            "Australia": "🇦🇺", "Bahrain": "🇧🇭", "Saudi Arabia": "🇸🇦", "Japan": "🇯🇵",
+            "China": "🇨🇳", "USA": "🇺🇸", "United States": "🇺🇸", "Italy": "🇮🇹",
+            "Monaco": "🇲🇨", "Canada": "🇨🇦", "Spain": "🇪🇸", "Austria": "🇦🇹",
+            "UK": "🇬🇧", "United Kingdom": "🇬🇧", "Hungary": "🇭🇺", "Belgium": "🇧🇪",
+            "Netherlands": "🇳🇱", "Azerbaijan": "🇦🇿", "Singapore": "🇸🇬", "Mexico": "🇲🇽",
+            "Brazil": "🇧🇷", "Las Vegas": "🇺🇸", "Qatar": "🇶🇦", "UAE": "🇦🇪",
+            "United Arab Emirates": "🇦🇪"
+        ]
+        return map[country] ?? "🏎️"
+    }
+
+    private static func circuitDetails(_ id: String) -> (Int, String) {
+        let details: [String: (Int, String)] = [
+            "albert_park": (58, "5.278 km"), "bahrain": (57, "5.412 km"),
+            "jeddah": (50, "6.174 km"), "suzuka": (53, "5.807 km"),
+            "shanghai": (56, "5.451 km"), "miami": (57, "5.412 km"),
+            "imola": (63, "4.909 km"), "monaco": (78, "3.337 km"),
+            "catalunya": (66, "4.675 km"), "villeneuve": (70, "4.361 km"),
+            "red_bull_ring": (71, "4.318 km"), "silverstone": (52, "5.891 km"),
+            "hungaroring": (70, "4.381 km"), "spa": (44, "7.004 km"),
+            "zandvoort": (72, "4.259 km"), "monza": (53, "5.793 km"),
+            "baku": (51, "6.003 km"), "marina_bay": (61, "4.940 km"),
+            "americas": (56, "5.513 km"), "rodriguez": (71, "4.304 km"),
+            "interlagos": (71, "4.309 km"), "las_vegas": (50, "6.120 km"),
+            "losail": (57, "5.380 km"), "yas_marina": (58, "5.281 km")
+        ]
+        return details[id] ?? (0, "")
+    }
+}
+
+// MARK: - OpenF1 Live API
+
+enum OpenF1API {
+    static let base = "https://api.openf1.org/v1"
+
+    static func fetchLivePositions() async -> [OpenF1LivePosition] {
+        guard let url = URL(string: "\(base)/position?session_key=latest") else { return [] }
+        guard let (data, _) = try? await URLSession.shared.data(from: url) else { return [] }
+        guard let arr = try? JSONSerialization.jsonObject(with: data) as? [[String: Any]] else { return [] }
+
+        // Neueste Position pro Fahrer (letzter Eintrag je driverNumber)
+        var latestByDriver: [Int: [String: Any]] = [:]
+        for item in arr {
+            if let num = item["driver_number"] as? Int {
+                latestByDriver[num] = item
+            }
+        }
+        return latestByDriver.values.compactMap { item -> OpenF1LivePosition? in
+            guard let num = item["driver_number"] as? Int,
+                  let pos = item["position"] as? Int else { return nil }
+            let abbr = item["name_acronym"] as? String ?? "???"
+            let color = item["team_colour"] as? String ?? "CCCCCC"
+            let gap = item["gap_to_leader"] as? String ?? ""
+            let tyre = item["compound"] as? String ?? ""
+            return OpenF1LivePosition(driverNumber: num, driverAbbr: abbr, position: pos, teamColor: color, gap: gap, tyre: tyre)
+        }.sorted { $0.position < $1.position }
+    }
 }
 
 enum OpenLigaAPI {
@@ -323,6 +432,55 @@ enum OpenLigaAPI {
         }
         return entries.isEmpty ? nil : entries
     }
+
+    // MARK: Live-Spiel
+    // OpenLigaDB: aktueller Spieltag → pruefen ob FCN gerade spielt
+    static func fetchLiveMatch(teamId: Int = 55) async -> FCNLiveMatch? {
+        // Hole aktuellen Spieltag
+        guard let url = URL(string: "\(base)/getmatchdata/\(league)") else { return nil }
+        guard let (data, _) = try? await URLSession.shared.data(from: url) else { return nil }
+        guard let matches = try? JSONSerialization.jsonObject(with: data) as? [[String: Any]] else { return nil }
+
+        let now = Date()
+        for m in matches {
+            let team1 = m["Team1"] as? [String: Any] ?? [:]
+            let team2 = m["Team2"] as? [String: Any] ?? [:]
+            let t1Id = team1["TeamId"] as? Int ?? 0
+            let t2Id = team2["TeamId"] as? Int ?? 0
+            guard t1Id == teamId || t2Id == teamId else { continue }
+
+            let isFinished = m["MatchIsFinished"] as? Bool ?? false
+            if isFinished { continue }
+
+            let dateStr = m["MatchDateTimeUTC"] as? String ?? ""
+            let formatter = ISO8601DateFormatter()
+            formatter.formatOptions = [.withInternetDateTime]
+            let kickoff = formatter.date(from: dateStr) ?? Date.distantFuture
+
+            // Spiel laueft wenn Anpfiff max. 2h zurueck
+            let timeSinceKickoff = now.timeIntervalSince(kickoff)
+            guard timeSinceKickoff >= 0 && timeSinceKickoff < 7200 else { continue }
+
+            let t1Name = team1["TeamName"] as? String ?? ""
+            let t2Name = team2["TeamName"] as? String ?? ""
+            let matchResults = m["MatchResults"] as? [[String: Any]] ?? []
+            // ResultTypeID=1 = Halbzeit, =2 = Endergebnis, keins = live laufend
+            let liveResult = matchResults.max(by: { ($0["ResultTypeID"] as? Int ?? 0) < ($1["ResultTypeID"] as? Int ?? 0) })
+            let homeGoals = liveResult?["PointsTeam1"] as? Int ?? 0
+            let awayGoals = liveResult?["PointsTeam2"] as? Int ?? 0
+            let matchMinute = Int(timeSinceKickoff / 60)
+            let matchDay = (m["Group"] as? [String: Any])?["GroupOrderID"] as? Int ?? 0
+
+            return FCNLiveMatch(
+                homeTeam: t1Name, awayTeam: t2Name,
+                homeGoals: homeGoals, awayGoals: awayGoals,
+                matchMinute: min(matchMinute, 90),
+                isLive: true,
+                matchDay: matchDay
+            )
+        }
+        return nil
+    }
 }
 
 // MARK: - Calendar Reader
@@ -370,8 +528,12 @@ class KZentraleVM: ObservableObject {
     @Published var f1LastRace: F1RaceResult?
     @Published var f1Standings: [F1DriverStanding] = []
     @Published var f1Drivers: [String] = ErgastAPI.fallbackDrivers
+    @Published var f1CircuitInfo: F1CircuitInfo?           // Naechste Strecke
+    @Published var f1LivePositions: [OpenF1LivePosition] = [] // Live-Rennpositionen
+    @Published var isLoadingLiveF1 = false
     @Published var fcnMatches: [FCNMatchResult] = []
     @Published var fcnTable: [FCNTableEntry] = []
+    @Published var fcnLiveMatch: FCNLiveMatch?             // Aktuelles Live-Spiel
     @Published var isLoadingF1 = false
     @Published var isLoadingFCN = false
     @Published var calendarPermission: EKAuthorizationStatus = .notDetermined
@@ -386,6 +548,7 @@ class KZentraleVM: ObservableObject {
     private let store = EKEventStore()
     private let streakKey = "kompass.zentrale.predStreak.v1"
     private let predKey = "kompass.zentrale.lastPred.v1"
+    private var livePollingTask: Task<Void, Never>?
 
     init() {
         predictionStreak = UserDefaults.standard.integer(forKey: streakKey)
@@ -408,19 +571,53 @@ class KZentraleVM: ObservableObject {
         async let race = ErgastAPI.fetchLastRaceResults()
         async let standings = ErgastAPI.fetchDriverStandings()
         async let drivers = ErgastAPI.fetchCurrentDrivers()
+        async let circuit = ErgastAPI.fetchNextRaceInfo()
         f1LastRace = await race
         f1Standings = await standings
         f1Drivers = await drivers
+        f1CircuitInfo = await circuit
         isLoadingF1 = false
+        // Live-Positionen separat laden (laeuft auch ausserhalb von Rennen, gibt dann nur leere Liste)
+        await refreshF1LivePositions()
+    }
+
+    func refreshF1LivePositions() async {
+        isLoadingLiveF1 = true
+        f1LivePositions = await OpenF1API.fetchLivePositions()
+        isLoadingLiveF1 = false
     }
 
     func loadFCN() async {
         isLoadingFCN = true
         async let matches = OpenLigaAPI.fetchLastMatches()
         async let table = OpenLigaAPI.fetchTable()
+        async let live = OpenLigaAPI.fetchLiveMatch()
         fcnMatches = await matches
         fcnTable = await table
+        fcnLiveMatch = await live
         isLoadingFCN = false
+    }
+
+    func refreshFCNLive() async {
+        fcnLiveMatch = await OpenLigaAPI.fetchLiveMatch()
+    }
+
+    // Live-Polling starten (alle 30s)
+    func startLivePolling() {
+        livePollingTask?.cancel()
+        livePollingTask = Task {
+            while !Task.isCancelled {
+                try? await Task.sleep(nanoseconds: 30_000_000_000)
+                if Task.isCancelled { break }
+                await refreshFCNLive()
+                await refreshF1LivePositions()
+            }
+        }
+    }
+
+    func stopLivePolling() {
+        livePollingTask?.cancel()
+        livePollingTask = nil
     }
 
     func savePrediction(_ name: String) {
@@ -505,14 +702,23 @@ struct KZentraleScreen: View {
             // Inhalt
             ScrollView {
                 VStack(spacing: 20) {
-                    switch subTab {
-                    case .f1:
-                        F1Panel(vm: vm, style: style, reduceMotion: reduceMotion)
-                    case .fcn:
-                        FCNPanel(vm: vm, style: style, reduceMotion: reduceMotion)
-                    case .links:
-                        LinksPanel(style: style)
+                    Group {
+                        switch subTab {
+                        case .f1:
+                            F1Panel(vm: vm, style: style, reduceMotion: reduceMotion)
+                        case .fcn:
+                            FCNPanel(vm: vm, style: style, reduceMotion: reduceMotion)
+                        case .links:
+                            LinksPanel(style: style)
+                        }
                     }
+                    .transition(
+                        .asymmetric(
+                            insertion: .move(edge: .trailing).combined(with: .opacity),
+                            removal:   .move(edge: .leading).combined(with: .opacity)
+                        )
+                    )
+                    .id(subTab)
                     Spacer(minLength: 30)
                 }
                 .padding(.horizontal, 16)
@@ -524,7 +730,7 @@ struct KZentraleScreen: View {
         .sheet(isPresented: $vm.showPredictionSheet) {
             F1PredictionSheet(vm: vm, style: style)
         }
-        .animation(.spring(response: 0.3, dampingFraction: 0.75), value: subTab)
+        .animation(.spring(response: 0.35, dampingFraction: 0.78), value: subTab)
     }
 }
 
@@ -533,36 +739,58 @@ struct KZentraleScreen: View {
 struct ZentraleTabBar: View {
     @Binding var selected: ZentraleSubTab
     let style: K2Style
+    @Namespace private var tabNS
+
+    private func tabColor(_ tab: ZentraleSubTab) -> Color {
+        switch tab {
+        case .f1:    return Color(red: 0.9, green: 0.1, blue: 0.1)
+        case .fcn:   return Color(red: 0.85, green: 0.05, blue: 0.05)
+        case .links: return style.accent
+        }
+    }
 
     var body: some View {
-        HStack(spacing: 8) {
+        HStack(spacing: 6) {
             ForEach(ZentraleSubTab.allCases, id: \.self) { tab in
                 Button {
-                    UIImpactFeedbackGenerator(style: .light).impactOccurred()
-                    withAnimation(.spring(response: 0.28, dampingFraction: 0.72)) {
+                    UIImpactFeedbackGenerator(style: .medium).impactOccurred()
+                    withAnimation(.spring(response: 0.32, dampingFraction: 0.68)) {
                         selected = tab
                     }
                 } label: {
-                    HStack(spacing: 5) {
-                        Image(systemName: tab.symbol)
-                            .font(.system(size: 13, weight: .semibold))
-                        Text(tab.rawValue)
-                            .font(.system(size: 14, weight: .semibold, design: .rounded))
+                    ZStack {
+                        if selected == tab {
+                            RoundedRectangle(cornerRadius: 13)
+                                .fill(
+                                    LinearGradient(
+                                        colors: [tabColor(tab), tabColor(tab).opacity(0.75)],
+                                        startPoint: .topLeading, endPoint: .bottomTrailing
+                                    )
+                                )
+                                .matchedGeometryEffect(id: "TAB_BG", in: tabNS)
+                                .shadow(color: tabColor(tab).opacity(0.45), radius: 8, y: 3)
+                        } else {
+                            RoundedRectangle(cornerRadius: 13)
+                                .fill(style.surface)
+                        }
+                        HStack(spacing: 5) {
+                            Image(systemName: tab.symbol)
+                                .font(.system(size: 13, weight: .bold))
+                            Text(tab.rawValue)
+                                .font(.system(size: 13, weight: .bold, design: .rounded))
+                        }
+                        .foregroundStyle(selected == tab ? .white : style.secondaryInk)
+                        .scaleEffect(selected == tab ? 1.04 : 1.0)
                     }
-                    .padding(.horizontal, 14)
-                    .padding(.vertical, 8)
+                    .frame(height: 40)
                     .frame(maxWidth: .infinity)
-                    .foregroundStyle(selected == tab ? (style.dark ? Color.black : Color.white) : style.secondaryInk)
-                    .background(
-                        selected == tab
-                            ? style.accent
-                            : style.surface,
-                        in: RoundedRectangle(cornerRadius: 12)
-                    )
                 }
                 .buttonStyle(KR1PressStyle())
             }
         }
+        .padding(4)
+        .background(style.surface.opacity(0.5), in: RoundedRectangle(cornerRadius: 17))
+        .overlay(RoundedRectangle(cornerRadius: 17).stroke(style.border.opacity(0.3), lineWidth: 0.5))
     }
 }
 
@@ -573,44 +801,79 @@ struct ZentraleHeader: View {
     let subTab: ZentraleSubTab
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var pulse = false
+    @State private var shimmer = false
 
     private var subtitle: String {
         switch subTab {
-        case .f1:    return "Formel 1"
-        case .fcn:   return "1. FC Nurnberg"
+        case .f1:    return "Formel 1 · Saison 2025"
+        case .fcn:   return "1. FC Nürnberg · 2. Bundesliga"
         case .links: return "Schnellzugriff"
         }
     }
 
+    private var accentColor: Color {
+        switch subTab {
+        case .f1:    return Color(red: 0.9, green: 0.1, blue: 0.1)
+        case .fcn:   return Color(red: 0.85, green: 0.05, blue: 0.05)
+        case .links: return style.accent
+        }
+    }
+
+    private var headerIcon: String {
+        switch subTab {
+        case .f1:    return "flag.checkered.2.crossed"
+        case .fcn:   return "soccerball.inverse"
+        case .links: return "bolt.fill"
+        }
+    }
+
     var body: some View {
-        HStack {
-            VStack(alignment: .leading, spacing: 2) {
+        HStack(alignment: .center) {
+            VStack(alignment: .leading, spacing: 3) {
                 Text("Meine Zentrale")
-                    .font(.system(size: 26, weight: .bold, design: .rounded))
-                    .foregroundStyle(style.ink)
-                Text(subtitle)
-                    .font(.caption)
-                    .foregroundStyle(style.secondaryInk)
-                    .animation(.easeInOut(duration: 0.2), value: subTab)
+                    .font(.system(size: 27, weight: .black, design: .rounded))
+                    .foregroundStyle(
+                        LinearGradient(
+                            colors: [style.ink, style.ink.opacity(0.85)],
+                            startPoint: .leading, endPoint: .trailing
+                        )
+                    )
+                HStack(spacing: 5) {
+                    Circle()
+                        .fill(accentColor)
+                        .frame(width: 6, height: 6)
+                        .scaleEffect(pulse ? 1.5 : 1.0)
+                        .opacity(pulse ? 0.4 : 1.0)
+                    Text(subtitle)
+                        .font(.system(size: 12, weight: .semibold, design: .rounded))
+                        .foregroundStyle(accentColor.opacity(0.9))
+                }
+                .animation(.easeInOut(duration: 0.25), value: subTab)
             }
             Spacer()
             ZStack {
                 Circle()
-                    .fill(Color(red: 0.9, green: 0.1, blue: 0.1).opacity(0.15))
-                    .frame(width: 48, height: 48)
-                    .scaleEffect(pulse ? 1.25 : 1.0)
-                    .opacity(pulse ? 0.0 : 0.6)
-                Image(systemName: "bolt.fill")
+                    .fill(accentColor.opacity(0.15))
+                    .frame(width: 50, height: 50)
+                    .scaleEffect(pulse ? 1.35 : 1.0)
+                    .opacity(pulse ? 0.0 : 0.7)
+                Circle()
+                    .fill(accentColor.opacity(0.08))
+                    .frame(width: 50, height: 50)
+                Image(systemName: headerIcon)
                     .font(.system(size: 22, weight: .bold))
-                    .foregroundStyle(Color(red: 0.9, green: 0.1, blue: 0.1))
+                    .foregroundStyle(accentColor)
+                    .scaleEffect(pulse ? 0.95 : 1.0)
             }
+            .animation(.easeInOut(duration: 0.3), value: subTab)
             .onAppear {
                 guard !reduceMotion else { return }
-                withAnimation(.easeInOut(duration: 1.6).repeatForever(autoreverses: false)) {
+                withAnimation(.easeInOut(duration: 1.8).repeatForever(autoreverses: false)) {
                     pulse = true
                 }
             }
         }
+        .animation(.spring(response: 0.3, dampingFraction: 0.7), value: accentColor)
     }
 }
 
@@ -653,6 +916,18 @@ struct F1Panel: View {
                 }
             }
 
+            // Naechstes Rennen – Streckeninfo
+            if let circuit = vm.f1CircuitInfo {
+                F1CircuitCard(circuit: circuit, style: style, reduceMotion: reduceMotion)
+            }
+
+            // Live-Rennpositionen (nur wenn Daten vorhanden)
+            if !vm.f1LivePositions.isEmpty {
+                F1LivePositionsCard(positions: vm.f1LivePositions, style: style, isLoading: vm.isLoadingLiveF1) {
+                    Task { await vm.refreshF1LivePositions() }
+                }
+            }
+
             // Naechstes Event aus Kalender
             if let event = vm.nextF1Event {
                 F1HeroCard(event: event, style: style, reduceMotion: reduceMotion, vm: vm)
@@ -686,8 +961,256 @@ struct F1Panel: View {
             F1PredictionCard(vm: vm, style: style)
         }
         .padding(16)
-        .background(style.surface, in: RoundedRectangle(cornerRadius: 20))
-        .overlay(RoundedRectangle(cornerRadius: 20).stroke(f1Red.opacity(0.18), lineWidth: 1))
+        .background(
+            ZStack {
+                RoundedRectangle(cornerRadius: 22)
+                    .fill(style.surface)
+                // Racing-Streifen oben links
+                VStack(spacing: 3) {
+                    Rectangle().fill(f1Red.opacity(0.55)).frame(height: 3)
+                    Rectangle().fill(.clear).frame(height: 2)
+                    Rectangle().fill(f1Red.opacity(0.22)).frame(height: 1.5)
+                }
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+                .clipShape(RoundedRectangle(cornerRadius: 22))
+            }
+        )
+        .overlay(
+            RoundedRectangle(cornerRadius: 22)
+                .stroke(
+                    LinearGradient(colors: [f1Red.opacity(0.4), f1Red.opacity(0.1)],
+                                   startPoint: .topLeading, endPoint: .bottomTrailing),
+                    lineWidth: 1
+                )
+        )
+        .clipShape(RoundedRectangle(cornerRadius: 22))
+    }
+}
+
+// MARK: - F1 Circuit Card
+
+struct F1CircuitCard: View {
+    let circuit: F1CircuitInfo
+    let style: K2Style
+    let reduceMotion: Bool
+    @State private var appear = false
+
+    private let f1Red = Color(red: 0.9, green: 0.1, blue: 0.1)
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            // Titel-Zeile
+            HStack(spacing: 8) {
+                Text(circuit.layoutEmoji)
+                    .font(.system(size: 22))
+                VStack(alignment: .leading, spacing: 1) {
+                    Text("Nächstes Rennen")
+                        .font(.system(size: 10, weight: .semibold, design: .rounded))
+                        .foregroundStyle(f1Red.opacity(0.8))
+                        .textCase(.uppercase)
+                    Text(circuit.name)
+                        .font(.system(size: 14, weight: .bold, design: .rounded))
+                        .foregroundStyle(.white)
+                        .lineLimit(1)
+                }
+                Spacer()
+                VStack(alignment: .trailing, spacing: 1) {
+                    Text(circuit.locality)
+                        .font(.system(size: 11, weight: .medium, design: .rounded))
+                        .foregroundStyle(.white.opacity(0.6))
+                    Text(circuit.country)
+                        .font(.system(size: 11, weight: .semibold, design: .rounded))
+                        .foregroundStyle(.white.opacity(0.85))
+                }
+            }
+
+            // Strecken-Stats
+            if circuit.laps > 0 || !circuit.length.isEmpty {
+                HStack(spacing: 0) {
+                    if circuit.laps > 0 {
+                        CircuitStat(icon: "repeat.circle.fill", value: "\(circuit.laps)", label: "Runden", color: f1Red)
+                        Divider().frame(height: 32).overlay(.white.opacity(0.15))
+                    }
+                    if !circuit.length.isEmpty {
+                        CircuitStat(icon: "ruler.fill", value: circuit.length, label: "Länge", color: f1Red)
+                        if circuit.laps > 0 {
+                            // Gesamtdistanz
+                            Divider().frame(height: 32).overlay(.white.opacity(0.15))
+                            let distanceKm = (Double(circuit.length.replacingOccurrences(of: " km", with: "").replacingOccurrences(of: ",", with: ".")) ?? 0) * Double(circuit.laps)
+                            CircuitStat(icon: "arrow.triangle.2.circlepath", value: String(format: "%.1f km", distanceKm), label: "Gesamtdistanz", color: .orange)
+                        }
+                    }
+                }
+                .frame(maxWidth: .infinity)
+                .padding(.vertical, 6)
+                .background(.white.opacity(0.07), in: RoundedRectangle(cornerRadius: 10))
+            }
+        }
+        .padding(14)
+        .background(
+            LinearGradient(
+                colors: [Color(red: 0.18, green: 0.03, blue: 0.03), Color(red: 0.12, green: 0.01, blue: 0.01)],
+                startPoint: .topLeading, endPoint: .bottomTrailing
+            ),
+            in: RoundedRectangle(cornerRadius: 16)
+        )
+        .overlay(
+            RoundedRectangle(cornerRadius: 16)
+                .stroke(LinearGradient(colors: [f1Red.opacity(0.6), f1Red.opacity(0.1)],
+                                       startPoint: .topLeading, endPoint: .bottomTrailing), lineWidth: 1)
+        )
+        .scaleEffect(appear ? 1.0 : 0.95)
+        .opacity(appear ? 1.0 : 0.0)
+        .onAppear {
+            guard !reduceMotion else { appear = true; return }
+            withAnimation(.spring(response: 0.4, dampingFraction: 0.7).delay(0.05)) { appear = true }
+        }
+    }
+}
+
+private struct CircuitStat: View {
+    let icon: String
+    let value: String
+    let label: String
+    let color: Color
+
+    var body: some View {
+        VStack(spacing: 3) {
+            Image(systemName: icon)
+                .font(.system(size: 12, weight: .bold))
+                .foregroundStyle(color)
+            Text(value)
+                .font(.system(size: 13, weight: .black, design: .rounded))
+                .foregroundStyle(.white)
+            Text(label)
+                .font(.system(size: 9, weight: .medium, design: .rounded))
+                .foregroundStyle(.white.opacity(0.5))
+                .textCase(.uppercase)
+        }
+        .frame(maxWidth: .infinity)
+        .padding(.vertical, 4)
+    }
+}
+
+// MARK: - F1 Live Positions Card
+
+struct F1LivePositionsCard: View {
+    let positions: [OpenF1LivePosition]
+    let style: K2Style
+    let isLoading: Bool
+    let onRefresh: () -> Void
+    @State private var appear = false
+
+    private let f1Red = Color(red: 0.9, green: 0.1, blue: 0.1)
+
+    private func teamColor(_ hex: String) -> Color {
+        let h = hex.trimmingCharacters(in: .alphanumerics.inverted)
+        guard h.count == 6,
+              let r = UInt64(h.prefix(2), radix: 16),
+              let g = UInt64(h.dropFirst(2).prefix(2), radix: 16),
+              let b = UInt64(h.dropFirst(4), radix: 16) else {
+            return .gray
+        }
+        return Color(red: Double(r)/255, green: Double(g)/255, blue: Double(b)/255)
+    }
+
+    private func tyreColor(_ compound: String) -> Color {
+        switch compound.uppercased() {
+        case "SOFT":   return Color(red: 0.9, green: 0.1, blue: 0.1)
+        case "MEDIUM": return Color(red: 0.95, green: 0.75, blue: 0.1)
+        case "HARD":   return .white
+        case "INTER":  return Color(red: 0.2, green: 0.75, blue: 0.3)
+        case "WET":    return Color(red: 0.2, green: 0.4, blue: 0.9)
+        default:       return .gray
+        }
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            // Header
+            HStack {
+                HStack(spacing: 6) {
+                    Circle()
+                        .fill(f1Red)
+                        .frame(width: 8, height: 8)
+                        .opacity(appear ? 1.0 : 0.3)
+                        .animation(.easeInOut(duration: 0.8).repeatForever(autoreverses: true), value: appear)
+                    Text("LIVE")
+                        .font(.system(size: 11, weight: .black, design: .rounded))
+                        .foregroundStyle(f1Red)
+                    Text("Rennpositionen")
+                        .font(.system(size: 13, weight: .bold, design: .rounded))
+                        .foregroundStyle(.white)
+                }
+                Spacer()
+                Button(action: onRefresh) {
+                    Image(systemName: isLoading ? "arrow.triangle.2.circlepath" : "arrow.clockwise")
+                        .font(.system(size: 12, weight: .bold))
+                        .foregroundStyle(.white.opacity(0.6))
+                        .rotationEffect(.degrees(isLoading ? 360 : 0))
+                        .animation(isLoading ? .linear(duration: 1.0).repeatForever(autoreverses: false) : .default, value: isLoading)
+                }
+            }
+
+            // Top 10 Positionen
+            VStack(spacing: 4) {
+                ForEach(positions.prefix(10)) { p in
+                    HStack(spacing: 10) {
+                        // Position
+                        Text("\(p.position)")
+                            .font(.system(size: 12, weight: .black, design: .monospaced))
+                            .foregroundStyle(p.position <= 3 ? .yellow : .white.opacity(0.5))
+                            .frame(width: 20, alignment: .trailing)
+
+                        // Team-Farbstreifen
+                        RoundedRectangle(cornerRadius: 2)
+                            .fill(teamColor(p.teamColor))
+                            .frame(width: 3, height: 18)
+
+                        // Fahrer-Kürzel
+                        Text(p.driverAbbr)
+                            .font(.system(size: 13, weight: .bold, design: .monospaced))
+                            .foregroundStyle(.white)
+                            .frame(width: 36, alignment: .leading)
+
+                        Spacer()
+
+                        // Reifen
+                        if !p.tyre.isEmpty {
+                            Text(String(p.tyre.prefix(1)))
+                                .font(.system(size: 9, weight: .black, design: .rounded))
+                                .foregroundStyle(.black)
+                                .frame(width: 16, height: 16)
+                                .background(tyreColor(p.tyre), in: Circle())
+                        }
+
+                        // Gap
+                        if !p.gap.isEmpty {
+                            Text(p.gap)
+                                .font(.system(size: 11, weight: .medium, design: .monospaced))
+                                .foregroundStyle(.white.opacity(0.55))
+                                .frame(width: 55, alignment: .trailing)
+                        }
+                    }
+                    .padding(.horizontal, 8)
+                    .padding(.vertical, 5)
+                    .background(p.position <= 3 ? .white.opacity(0.07) : .clear, in: RoundedRectangle(cornerRadius: 8))
+                }
+            }
+        }
+        .padding(14)
+        .background(
+            LinearGradient(
+                colors: [Color(red: 0.08, green: 0.08, blue: 0.12), Color(red: 0.05, green: 0.05, blue: 0.08)],
+                startPoint: .topLeading, endPoint: .bottomTrailing
+            ),
+            in: RoundedRectangle(cornerRadius: 16)
+        )
+        .overlay(
+            RoundedRectangle(cornerRadius: 16)
+                .stroke(f1Red.opacity(0.4), lineWidth: 1)
+        )
+        .onAppear { appear = true }
     }
 }
 
@@ -1056,6 +1579,35 @@ struct F1PredictionSheet: View {
     }
 }
 
+// MARK: - FCN Konfetti Particle
+
+struct FCNKonfettiParticle: View {
+    let color: Color
+    @State private var opacity: Double = 1.0
+    @State private var offsetY: CGFloat = 0
+    @State private var offsetX: CGFloat = 0
+    @State private var rotation: Double = 0
+
+    var body: some View {
+        Circle()
+            .fill(color)
+            .frame(width: 6, height: 6)
+            .opacity(opacity)
+            .offset(x: offsetX, y: offsetY)
+            .rotationEffect(.degrees(rotation))
+            .onAppear {
+                let randX = CGFloat.random(in: -60...60)
+                let randY = CGFloat.random(in: -80...20)
+                withAnimation(.easeOut(duration: 1.4)) {
+                    offsetX = randX
+                    offsetY = randY
+                    rotation = Double.random(in: 0...360)
+                    opacity = 0
+                }
+            }
+    }
+}
+
 // MARK: - FCN Panel
 
 struct FCNPanel: View {
@@ -1063,89 +1615,278 @@ struct FCNPanel: View {
     let style: K2Style
     let reduceMotion: Bool
     @State private var showResults = false
-    @State private var showTable = false
-    @State private var ringPulse = false
+    @State private var showTable  = true   // Tabelle standardmaessig offen!
+    @State private var ringPulse  = false
+    @State private var showKonfetti = false
+    @State private var konfettiId   = UUID()
 
-    private let fcnRed = Color(red: 0.85, green: 0.05, blue: 0.05)
-    private let fcnBlack = Color(red: 0.08, green: 0.08, blue: 0.08)
+    private let fcnRed   = Color(red: 0.85, green: 0.05, blue: 0.05)
+    private let fcnBlack = Color(red: 0.06, green: 0.06, blue: 0.06)
+    private let fcnGold  = Color(red: 0.95, green: 0.75, blue: 0.1)
+
+    private var lastMatchIsWin: Bool {
+        guard let last = vm.lastFCNMatch, last.isFinished else { return false }
+        let isFCNHome = last.homeTeam.contains("Nürnberg") || last.homeTeam.contains("FCN")
+        let fcnGoals  = isFCNHome ? last.homeGoals : last.awayGoals
+        let oppGoals  = isFCNHome ? last.awayGoals : last.homeGoals
+        return fcnGoals > oppGoals
+    }
 
     var body: some View {
-        VStack(spacing: 12) {
-            // Header
-            HStack {
-                ZStack {
-                    Circle()
-                        .stroke(fcnRed, lineWidth: 2.5)
-                        .frame(width: 32, height: 32)
-                        .scaleEffect(ringPulse ? 1.15 : 1.0)
-                        .opacity(ringPulse ? 0.3 : 0.9)
-                        .animation(reduceMotion ? nil : .easeInOut(duration: 1.4).repeatForever(autoreverses: true), value: ringPulse)
-                        .onAppear { ringPulse = true }
-                    Text("FCN")
-                        .font(.system(size: 9, weight: .black))
-                        .foregroundStyle(fcnRed)
-                }
-                Text("1. FC Nürnberg")
-                    .font(.system(size: 17, weight: .bold, design: .rounded))
-                    .foregroundStyle(style.ink)
-                Spacer()
-                if let pos = vm.fcnPosition {
-                    Text("Platz \(pos)")
-                        .font(.system(size: 12, weight: .bold, design: .rounded))
-                        .foregroundStyle(.white)
-                        .padding(.horizontal, 8).padding(.vertical, 3)
-                        .background(fcnRed, in: Capsule())
-                }
-                if vm.isLoadingFCN {
-                    ProgressView().tint(fcnRed).scaleEffect(0.8)
-                } else {
-                    Button {
-                        Task { await vm.loadFCN() }
-                    } label: {
-                        Image(systemName: "arrow.clockwise")
-                            .font(.caption)
-                            .foregroundStyle(style.secondaryInk)
+        ZStack(alignment: .top) {
+            // Panel Hintergrund – dramatischer FCN-Gradient
+            RoundedRectangle(cornerRadius: 22)
+                .fill(
+                    LinearGradient(
+                        colors: [
+                            fcnBlack,
+                            fcnBlack.opacity(0.95),
+                            fcnRed.opacity(0.18)
+                        ],
+                        startPoint: .top, endPoint: .bottomTrailing
+                    )
+                )
+            RoundedRectangle(cornerRadius: 22)
+                .stroke(
+                    LinearGradient(
+                        colors: [fcnRed.opacity(0.5), fcnRed.opacity(0.1)],
+                        startPoint: .topLeading, endPoint: .bottomTrailing
+                    ),
+                    lineWidth: 1.2
+                )
+
+            // Racing-Streifen oben
+            VStack(spacing: 3) {
+                Rectangle()
+                    .fill(fcnRed.opacity(0.6))
+                    .frame(height: 3)
+                Rectangle()
+                    .fill(fcnBlack.opacity(0.0))
+                    .frame(height: 2)
+                Rectangle()
+                    .fill(fcnRed.opacity(0.25))
+                    .frame(height: 1.5)
+            }
+            .frame(maxWidth: .infinity)
+            .clipShape(RoundedRectangle(cornerRadius: 22))
+            .frame(maxHeight: .infinity, alignment: .top)
+
+            VStack(spacing: 14) {
+                // Header
+                HStack(alignment: .center) {
+                    // FCN Badge
+                    ZStack {
+                        Circle()
+                            .fill(fcnRed)
+                            .frame(width: 42, height: 42)
+                            .shadow(color: fcnRed.opacity(0.5), radius: 8)
+                        Circle()
+                            .stroke(Color.white.opacity(0.2), lineWidth: 1)
+                            .frame(width: 42, height: 42)
+                            .scaleEffect(ringPulse ? 1.3 : 1.0)
+                            .opacity(ringPulse ? 0.0 : 0.6)
+                            .animation(reduceMotion ? nil : .easeInOut(duration: 1.6).repeatForever(autoreverses: false), value: ringPulse)
+                            .onAppear { ringPulse = true }
+                        Text("FCN")
+                            .font(.system(size: 11, weight: .black))
+                            .foregroundStyle(.white)
+                    }
+
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("1. FC Nürnberg")
+                            .font(.system(size: 17, weight: .black, design: .rounded))
+                            .foregroundStyle(.white)
+                        if let pos = vm.fcnPosition {
+                            HStack(spacing: 4) {
+                                Text("Platz \(pos)")
+                                    .font(.system(size: 11, weight: .bold, design: .rounded))
+                                    .foregroundStyle(fcnRed)
+                                Text("· 2. Bundesliga")
+                                    .font(.system(size: 11))
+                                    .foregroundStyle(.white.opacity(0.45))
+                            }
+                        }
+                    }
+
+                    Spacer()
+
+                    if vm.isLoadingFCN {
+                        ProgressView().tint(fcnRed).scaleEffect(0.9)
+                    } else {
+                        Button {
+                            Task { await vm.loadFCN() }
+                        } label: {
+                            Image(systemName: "arrow.clockwise")
+                                .font(.system(size: 14, weight: .semibold))
+                                .foregroundStyle(.white.opacity(0.5))
+                                .padding(8)
+                                .background(.white.opacity(0.08), in: Circle())
+                        }
                     }
                 }
-            }
 
-            // Naechstes oder letztes Spiel Hero
-            if let next = vm.nextFCNMatch {
-                FCNHeroCard(match: next, isFCNHome: next.homeTeam.contains("Nürnberg"), style: style, reduceMotion: reduceMotion, isUpcoming: true)
-            } else if let last = vm.lastFCNMatch {
-                FCNHeroCard(match: last, isFCNHome: last.homeTeam.contains("Nürnberg"), style: style, reduceMotion: reduceMotion, isUpcoming: false)
-            } else if let event = vm.nextFCNEvent {
-                FCNCalEventCard(event: event, style: style, reduceMotion: reduceMotion)
-            } else if !vm.isLoadingFCN {
-                Text("Kein FCN-Termin im Kalender\nAbonniere '1. FC Nuernberg' in der Kalender-App.")
-                    .font(.caption)
-                    .foregroundStyle(style.secondaryInk)
-                    .multilineTextAlignment(.center)
+                // Konfetti-Overlay bei Sieg
+                if showKonfetti && !reduceMotion {
+                    ZStack {
+                        ForEach(0..<18, id: \.self) { i in
+                            FCNKonfettiParticle(color: [fcnRed, .white, fcnGold][i % 3])
+                        }
+                    }
+                    .id(konfettiId)
+                    .frame(height: 1)
+                }
+
+                // Live-Spiel Widget (wenn FCN gerade spielt)
+                if let live = vm.fcnLiveMatch, live.isLive {
+                    FCNLiveMatchCard(match: live, style: style)
+                }
+
+                // Naechstes oder letztes Spiel Hero
+                if let next = vm.nextFCNMatch {
+                    FCNHeroCard(match: next, isFCNHome: next.homeTeam.contains("Nürnberg"), style: style, reduceMotion: reduceMotion, isUpcoming: true)
+                } else if let last = vm.lastFCNMatch {
+                    FCNHeroCard(match: last, isFCNHome: last.homeTeam.contains("Nürnberg"), style: style, reduceMotion: reduceMotion, isUpcoming: false)
+                        .onAppear {
+                            if lastMatchIsWin && !reduceMotion {
+                                konfettiId = UUID()
+                                showKonfetti = true
+                                DispatchQueue.main.asyncAfter(deadline: .now() + 1.8) {
+                                    showKonfetti = false
+                                }
+                            }
+                        }
+                } else if let event = vm.nextFCNEvent {
+                    FCNCalEventCard(event: event, style: style, reduceMotion: reduceMotion)
+                } else if !vm.isLoadingFCN {
+                    HStack {
+                        Image(systemName: "calendar.badge.exclamationmark")
+                            .foregroundStyle(.white.opacity(0.4))
+                        Text("Kein FCN-Termin gefunden")
+                            .font(.caption)
+                            .foregroundStyle(.white.opacity(0.4))
+                    }
                     .padding(.vertical, 8)
-            }
+                }
 
-            // Letzte Spiele (aufklappbar, Spoiler-sicher)
-            let finishedMatches = vm.fcnMatches.filter { $0.isFinished }
-            if !finishedMatches.isEmpty {
-                FCNResultsCard(matches: finishedMatches, style: style, expanded: $showResults)
-            }
+                // Letzte Spiele
+                let finishedMatches = vm.fcnMatches.filter { $0.isFinished }
+                if !finishedMatches.isEmpty {
+                    FCNResultsCard(matches: finishedMatches, style: style, expanded: $showResults)
+                }
 
-            // Tabelle (aufklappbar)
-            if !vm.fcnTable.isEmpty {
-                FCNTableCard(table: vm.fcnTable, style: style, expanded: $showTable)
-            }
+                // Tabelle – IMMER sichtbar (Loading / Leer / Daten)
+                FCNTableCard(table: vm.fcnTable, style: style, expanded: $showTable, isLoading: vm.isLoadingFCN) {
+                    Task { await vm.loadFCN() }
+                }
 
-            // Chronik
-            FCNChronikCard(style: style)
+                // Chronik
+                FCNChronikCard(style: style)
+            }
+            .padding(16)
         }
-        .padding(16)
+        .clipShape(RoundedRectangle(cornerRadius: 22))
+    }
+}
+
+// MARK: - FCN Live Match Card
+
+struct FCNLiveMatchCard: View {
+    let match: FCNLiveMatch
+    let style: K2Style
+    @State private var pulse = false
+    @State private var glow = false
+
+    private let fcnRed  = Color(red: 0.85, green: 0.05, blue: 0.05)
+    private let fcnGold = Color(red: 1.0, green: 0.82, blue: 0.1)
+
+    private func isFCN(_ name: String) -> Bool {
+        name.contains("Nürnberg") || name.contains("Nuernberg") || name.contains("FCN") || name.contains("1. FC N")
+    }
+
+    var body: some View {
+        VStack(spacing: 10) {
+            // LIVE-Badge + Minute
+            HStack {
+                HStack(spacing: 5) {
+                    Circle()
+                        .fill(fcnRed)
+                        .frame(width: 8, height: 8)
+                        .scaleEffect(pulse ? 1.5 : 1.0)
+                        .opacity(pulse ? 0.3 : 1.0)
+                        .animation(.easeInOut(duration: 0.7).repeatForever(autoreverses: true), value: pulse)
+                        .onAppear { pulse = true }
+                    Text("LIVE")
+                        .font(.system(size: 11, weight: .black, design: .rounded))
+                        .foregroundStyle(fcnRed)
+                }
+                Spacer()
+                Text("\(match.matchMinute)'")
+                    .font(.system(size: 13, weight: .bold, design: .monospaced))
+                    .foregroundStyle(.white.opacity(0.7))
+                Text("· Spieltag \(match.matchDay)")
+                    .font(.system(size: 11, weight: .medium, design: .rounded))
+                    .foregroundStyle(.white.opacity(0.4))
+            }
+
+            // Score-Zeile
+            HStack(alignment: .center, spacing: 0) {
+                // Heimteam
+                VStack(spacing: 3) {
+                    Text(isFCN(match.homeTeam) ? "FCN" : match.homeTeam)
+                        .font(.system(size: 14, weight: .bold, design: .rounded))
+                        .foregroundStyle(isFCN(match.homeTeam) ? fcnGold : .white)
+                        .lineLimit(1)
+                    if isFCN(match.homeTeam) {
+                        Text("⚽").font(.system(size: 11))
+                    }
+                }
+                .frame(maxWidth: .infinity)
+
+                // Score
+                HStack(spacing: 6) {
+                    Text("\(match.homeGoals)")
+                        .font(.system(size: 36, weight: .black, design: .rounded))
+                        .foregroundStyle(match.homeGoals > match.awayGoals ? fcnGold : .white)
+                    Text(":")
+                        .font(.system(size: 28, weight: .black, design: .rounded))
+                        .foregroundStyle(.white.opacity(0.5))
+                    Text("\(match.awayGoals)")
+                        .font(.system(size: 36, weight: .black, design: .rounded))
+                        .foregroundStyle(match.awayGoals > match.homeGoals ? fcnGold : .white)
+                }
+                .padding(.horizontal, 12)
+                .padding(.vertical, 6)
+                .background(.white.opacity(0.1), in: RoundedRectangle(cornerRadius: 12))
+
+                // Auswärtsteam
+                VStack(spacing: 3) {
+                    Text(isFCN(match.awayTeam) ? "FCN" : match.awayTeam)
+                        .font(.system(size: 14, weight: .bold, design: .rounded))
+                        .foregroundStyle(isFCN(match.awayTeam) ? fcnGold : .white)
+                        .lineLimit(1)
+                    if isFCN(match.awayTeam) {
+                        Text("⚽").font(.system(size: 11))
+                    }
+                }
+                .frame(maxWidth: .infinity)
+            }
+        }
+        .padding(14)
         .background(
             LinearGradient(
-                colors: [fcnBlack.opacity(0.03), fcnRed.opacity(0.04)],
+                colors: [fcnRed.opacity(0.5), Color(red: 0.1, green: 0.0, blue: 0.0)],
                 startPoint: .topLeading, endPoint: .bottomTrailing
-            ), in: RoundedRectangle(cornerRadius: 20)
+            ),
+            in: RoundedRectangle(cornerRadius: 16)
         )
-        .overlay(RoundedRectangle(cornerRadius: 20).stroke(fcnRed.opacity(0.2), lineWidth: 1))
+        .overlay(
+            RoundedRectangle(cornerRadius: 16)
+                .stroke(LinearGradient(colors: [fcnRed.opacity(glow ? 0.9 : 0.5), fcnGold.opacity(0.3)],
+                                       startPoint: .topLeading, endPoint: .bottomTrailing), lineWidth: 1.5)
+        )
+        .shadow(color: fcnRed.opacity(glow ? 0.4 : 0.15), radius: glow ? 12 : 6, y: 4)
+        .animation(.easeInOut(duration: 1.6).repeatForever(autoreverses: true), value: glow)
+        .onAppear { glow = true }
     }
 }
 
@@ -1173,61 +1914,95 @@ struct FCNHeroCard: View {
 
     var body: some View {
         ZStack {
-            RoundedRectangle(cornerRadius: 16)
+            // Hintergrund
+            RoundedRectangle(cornerRadius: 18)
                 .fill(LinearGradient(
-                    colors: [Color(red: 0.08, green: 0.08, blue: 0.08), fcnRed.opacity(0.85)],
+                    colors: [
+                        Color(red: 0.06, green: 0.06, blue: 0.06),
+                        fcnRed.opacity(match.isFinished && fcnGoals > oppGoals ? 0.5 : 0.75)
+                    ],
                     startPoint: .topLeading, endPoint: .bottomTrailing
                 ))
+
+            // Glow-Border
             if !reduceMotion {
-                RoundedRectangle(cornerRadius: 16)
-                    .stroke(fcnRed.opacity(glow ? 0.6 : 0.2), lineWidth: 1.5)
-                    .animation(.easeInOut(duration: 1.8).repeatForever(autoreverses: true), value: glow)
+                RoundedRectangle(cornerRadius: 18)
+                    .stroke(
+                        LinearGradient(
+                            colors: [fcnRed.opacity(glow ? 0.7 : 0.25), fcnRed.opacity(0.05)],
+                            startPoint: .topLeading, endPoint: .bottomTrailing
+                        ),
+                        lineWidth: 1.5
+                    )
+                    .animation(.easeInOut(duration: 2.0).repeatForever(autoreverses: true), value: glow)
                     .onAppear { glow = true }
             }
-            VStack(spacing: 6) {
+
+            // Sieg-Glow
+            if match.isFinished && fcnGoals > oppGoals {
+                RoundedRectangle(cornerRadius: 18)
+                    .fill(Color(red: 0.1, green: 0.75, blue: 0.3).opacity(0.08))
+            }
+
+            VStack(alignment: .leading, spacing: 8) {
                 HStack {
-                    Text(isFCNHome ? "HEIMSPIEL" : "AUSWARTSSPIEL")
-                        .font(.system(size: 10, weight: .black))
-                        .foregroundStyle(fcnRed)
-                        .padding(.horizontal, 7).padding(.vertical, 2)
-                        .background(.white.opacity(0.12), in: Capsule())
+                    HStack(spacing: 5) {
+                        Circle()
+                            .fill(isFCNHome ? .white.opacity(0.3) : fcnRed.opacity(0.8))
+                            .frame(width: 6, height: 6)
+                        Text(isFCNHome ? "HEIMSPIEL" : "AUSWÄRTSSPIEL")
+                            .font(.system(size: 9, weight: .black))
+                            .foregroundStyle(.white.opacity(0.85))
+                    }
+                    .padding(.horizontal, 8).padding(.vertical, 3)
+                    .background(.white.opacity(0.1), in: Capsule())
+
                     Spacer()
+
                     if isUpcoming {
                         Text(countdownText(match.date))
-                            .font(.system(size: 12, weight: .bold))
+                            .font(.system(size: 12, weight: .black, design: .rounded))
                             .foregroundStyle(.white)
                     } else if match.isFinished {
                         Text(resultLabel)
                             .font(.system(size: 11, weight: .black))
                             .foregroundStyle(resultColor)
+                            .padding(.horizontal, 8).padding(.vertical, 3)
+                            .background(resultColor.opacity(0.2), in: Capsule())
                     }
                 }
-                Spacer()
-                HStack {
+
+                HStack(alignment: .bottom) {
                     VStack(alignment: .leading, spacing: 2) {
                         Text("FCN")
-                            .font(.system(size: 16, weight: .black))
+                            .font(.system(size: 18, weight: .black, design: .rounded))
                             .foregroundStyle(.white)
                         Text("vs \(opponent)")
-                            .font(.system(size: 12))
-                            .foregroundStyle(.white.opacity(0.75))
+                            .font(.system(size: 11, weight: .medium))
+                            .foregroundStyle(.white.opacity(0.6))
                             .lineLimit(1)
                     }
                     Spacer()
                     if match.isFinished {
                         Text("\(fcnGoals) : \(oppGoals)")
-                            .font(.system(size: 26, weight: .black, design: .rounded))
+                            .font(.system(size: 32, weight: .black, design: .rounded))
                             .foregroundStyle(.white)
+                            .shadow(color: resultColor.opacity(0.5), radius: 8)
                     } else {
-                        Text(formatDate(match.date))
-                            .font(.system(size: 12, weight: .semibold))
-                            .foregroundStyle(.white.opacity(0.85))
+                        VStack(alignment: .trailing, spacing: 2) {
+                            Text(formatDate(match.date))
+                                .font(.system(size: 12, weight: .bold, design: .rounded))
+                                .foregroundStyle(.white.opacity(0.9))
+                            Text("Spieltag \(match.matchDay)")
+                                .font(.system(size: 10))
+                                .foregroundStyle(.white.opacity(0.45))
+                        }
                     }
                 }
             }
             .padding(14)
         }
-        .frame(height: 100)
+        .frame(height: 110)
     }
 
     var resultLabel: String {
@@ -1380,97 +2155,212 @@ struct FCNTableCard: View {
     let table: [FCNTableEntry]
     let style: K2Style
     @Binding var expanded: Bool
+    let isLoading: Bool
+    let onRetry: () -> Void
 
-    private let fcnRed = Color(red: 0.85, green: 0.05, blue: 0.05)
+    private let fcnRed  = Color(red: 0.85, green: 0.05, blue: 0.05)
+    private let fcnGreen = Color(red: 0.1, green: 0.75, blue: 0.3)
 
     var body: some View {
         VStack(spacing: 0) {
+            // Header-Button
             Button {
-                withAnimation(.spring(response: 0.35)) { expanded.toggle() }
+                withAnimation(.spring(response: 0.35, dampingFraction: 0.72)) { expanded.toggle() }
             } label: {
-                HStack {
-                    Image(systemName: "list.number")
-                        .font(.system(size: 13))
-                        .foregroundStyle(fcnRed)
+                HStack(spacing: 8) {
+                    ZStack {
+                        Circle()
+                            .fill(fcnRed.opacity(0.15))
+                            .frame(width: 28, height: 28)
+                        Image(systemName: "list.number")
+                            .font(.system(size: 12, weight: .bold))
+                            .foregroundStyle(fcnRed)
+                    }
                     Text("2. Bundesliga Tabelle")
-                        .font(.system(size: 14, weight: .bold))
-                        .foregroundStyle(style.ink)
+                        .font(.system(size: 14, weight: .bold, design: .rounded))
+                        .foregroundStyle(.white)
+
+                    if isLoading {
+                        ProgressView()
+                            .tint(fcnRed)
+                            .scaleEffect(0.75)
+                    }
+
                     Spacer()
-                    Text(expanded ? "Ausblenden" : "Anzeigen")
-                        .font(.caption2)
-                        .foregroundStyle(style.secondaryInk)
+
+                    if !isLoading && table.isEmpty {
+                        Button(action: onRetry) {
+                            HStack(spacing: 3) {
+                                Image(systemName: "arrow.clockwise")
+                                    .font(.system(size: 11))
+                                Text("Retry")
+                                    .font(.system(size: 11, weight: .semibold))
+                            }
+                            .foregroundStyle(fcnRed)
+                            .padding(.horizontal, 8).padding(.vertical, 4)
+                            .background(fcnRed.opacity(0.15), in: Capsule())
+                        }
+                    }
+
                     Image(systemName: expanded ? "chevron.up" : "chevron.down")
-                        .font(.caption2)
-                        .foregroundStyle(style.secondaryInk)
+                        .font(.system(size: 11, weight: .semibold))
+                        .foregroundStyle(.white.opacity(0.45))
                 }
                 .padding(.vertical, 10)
                 .padding(.horizontal, 12)
-                .background(style.background.opacity(0.6), in: RoundedRectangle(cornerRadius: 12))
+                .background(.white.opacity(0.07), in: RoundedRectangle(cornerRadius: 12))
+                .overlay(RoundedRectangle(cornerRadius: 12).stroke(.white.opacity(0.08), lineWidth: 0.5))
             }
             .buttonStyle(KR1PressStyle())
 
             if expanded {
                 VStack(spacing: 0) {
-                    // Tabellenkopf
-                    HStack {
-                        Text("#")
-                            .frame(width: 20)
-                        Text("Team")
-                        Spacer()
-                        Text("Sp").frame(width: 22)
-                        Text("S").frame(width: 18)
-                        Text("U").frame(width: 18)
-                        Text("N").frame(width: 18)
-                        Text("Pkt").frame(width: 28)
-                    }
-                    .font(.system(size: 9, weight: .bold))
-                    .foregroundStyle(style.secondaryInk)
-                    .padding(.horizontal, 12)
-                    .padding(.top, 8)
-                    .padding(.bottom, 4)
-
-                    Divider().padding(.horizontal, 12).opacity(0.4)
-
-                    ForEach(table.prefix(18)) { entry in
-                        HStack {
-                            Text("\(entry.position)")
-                                .font(.system(size: 11, weight: .bold))
-                                .foregroundStyle(tablePositionColor(entry.position))
-                                .frame(width: 20)
-                            Text(entry.shortName.isEmpty ? String(entry.teamName.prefix(12)) : entry.shortName)
-                                .font(.system(size: 12, weight: entry.isFCN ? .black : .regular))
-                                .foregroundStyle(entry.isFCN ? fcnRed : style.ink)
-                                .lineLimit(1)
-                            Spacer()
-                            Text("\(entry.played)").font(.system(size: 11)).foregroundStyle(style.secondaryInk).frame(width: 22)
-                            Text("\(entry.won)").font(.system(size: 11)).foregroundStyle(Color(red: 0.1, green: 0.7, blue: 0.3)).frame(width: 18)
-                            Text("\(entry.draw)").font(.system(size: 11)).foregroundStyle(.orange).frame(width: 18)
-                            Text("\(entry.lost)").font(.system(size: 11)).foregroundStyle(fcnRed).frame(width: 18)
-                            Text("\(entry.points)")
-                                .font(.system(size: 12, weight: .bold))
-                                .foregroundStyle(entry.isFCN ? fcnRed : style.ink)
-                                .frame(width: 28)
+                    if isLoading {
+                        // Loading Skeleton
+                        VStack(spacing: 8) {
+                            ForEach(0..<6, id: \.self) { _ in
+                                HStack {
+                                    RoundedRectangle(cornerRadius: 4)
+                                        .fill(.white.opacity(0.1))
+                                        .frame(width: 20, height: 10)
+                                    RoundedRectangle(cornerRadius: 4)
+                                        .fill(.white.opacity(0.1))
+                                        .frame(width: CGFloat.random(in: 60...100), height: 10)
+                                    Spacer()
+                                    RoundedRectangle(cornerRadius: 4)
+                                        .fill(.white.opacity(0.1))
+                                        .frame(width: 30, height: 10)
+                                }
+                                .padding(.horizontal, 12)
+                            }
                         }
+                        .padding(.vertical, 12)
+                    } else if table.isEmpty {
+                        // Leerer State
+                        VStack(spacing: 8) {
+                            Image(systemName: "wifi.slash")
+                                .font(.system(size: 24))
+                                .foregroundStyle(.white.opacity(0.3))
+                            Text("Tabelle nicht verfügbar")
+                                .font(.system(size: 13, weight: .semibold))
+                                .foregroundStyle(.white.opacity(0.4))
+                            Text("Tippe Retry um es erneut zu versuchen")
+                                .font(.caption)
+                                .foregroundStyle(.white.opacity(0.25))
+                        }
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 20)
+                    } else {
+                        // Tabellenkopf
+                        HStack {
+                            Text("#").frame(width: 22, alignment: .center)
+                            Text("Team")
+                            Spacer()
+                            Text("Sp").frame(width: 22, alignment: .center)
+                            Text("S").frame(width: 18, alignment: .center)
+                            Text("U").frame(width: 18, alignment: .center)
+                            Text("N").frame(width: 18, alignment: .center)
+                            Text("Pkt").frame(width: 30, alignment: .center)
+                        }
+                        .font(.system(size: 9, weight: .black))
+                        .foregroundStyle(.white.opacity(0.35))
                         .padding(.horizontal, 12)
-                        .padding(.vertical, 4)
-                        .background(entry.isFCN ? fcnRed.opacity(0.1) : .clear)
-                        Divider().padding(.horizontal, 12).opacity(0.2)
+                        .padding(.top, 10)
+                        .padding(.bottom, 5)
+
+                        Divider()
+                            .background(.white.opacity(0.1))
+                            .padding(.horizontal, 12)
+
+                        ForEach(table.prefix(18)) { entry in
+                            HStack(spacing: 4) {
+                                // Position mit Farbe
+                                Text("\(entry.position)")
+                                    .font(.system(size: 11, weight: .black))
+                                    .foregroundStyle(tablePositionColor(entry.position))
+                                    .frame(width: 22, alignment: .center)
+
+                                // Aufstiegs-Indikator
+                                if entry.position <= 2 {
+                                    Rectangle()
+                                        .fill(fcnGreen)
+                                        .frame(width: 2.5, height: 16)
+                                        .cornerRadius(1)
+                                } else if entry.position == 3 {
+                                    Rectangle()
+                                        .fill(Color.blue)
+                                        .frame(width: 2.5, height: 16)
+                                        .cornerRadius(1)
+                                } else if entry.position == 16 {
+                                    Rectangle()
+                                        .fill(Color.orange)
+                                        .frame(width: 2.5, height: 16)
+                                        .cornerRadius(1)
+                                } else if entry.position >= 17 {
+                                    Rectangle()
+                                        .fill(fcnRed)
+                                        .frame(width: 2.5, height: 16)
+                                        .cornerRadius(1)
+                                } else {
+                                    Rectangle()
+                                        .fill(Color.clear)
+                                        .frame(width: 2.5, height: 16)
+                                }
+
+                                Text(entry.shortName.isEmpty ? String(entry.teamName.prefix(13)) : entry.shortName)
+                                    .font(.system(size: 12, weight: entry.isFCN ? .black : .regular, design: entry.isFCN ? .rounded : .default))
+                                    .foregroundStyle(entry.isFCN ? fcnRed : .white.opacity(0.85))
+                                    .lineLimit(1)
+
+                                Spacer()
+                                Text("\(entry.played)").font(.system(size: 11)).foregroundStyle(.white.opacity(0.45)).frame(width: 22, alignment: .center)
+                                Text("\(entry.won)").font(.system(size: 11)).foregroundStyle(fcnGreen).frame(width: 18, alignment: .center)
+                                Text("\(entry.draw)").font(.system(size: 11)).foregroundStyle(.orange.opacity(0.8)).frame(width: 18, alignment: .center)
+                                Text("\(entry.lost)").font(.system(size: 11)).foregroundStyle(fcnRed.opacity(0.9)).frame(width: 18, alignment: .center)
+                                Text("\(entry.points)")
+                                    .font(.system(size: 12, weight: entry.isFCN ? .black : .semibold, design: .rounded))
+                                    .foregroundStyle(entry.isFCN ? fcnRed : .white)
+                                    .frame(width: 30, alignment: .center)
+                            }
+                            .padding(.horizontal, 12)
+                            .padding(.vertical, 5)
+                            .background(
+                                entry.isFCN
+                                    ? LinearGradient(colors: [fcnRed.opacity(0.18), fcnRed.opacity(0.06)], startPoint: .leading, endPoint: .trailing)
+                                    : LinearGradient(colors: [.clear], startPoint: .leading, endPoint: .trailing)
+                            )
+                            .overlay(
+                                entry.isFCN
+                                    ? RoundedRectangle(cornerRadius: 0).stroke(fcnRed.opacity(0.2), lineWidth: 0)
+                                    : nil
+                            )
+
+                            if entry.position < min(table.count, 18) {
+                                Divider()
+                                    .background(.white.opacity(0.08))
+                                    .padding(.horizontal, 12)
+                            }
+                        }
                     }
                 }
-                .padding(.bottom, 6)
-                .background(style.background.opacity(0.4), in: RoundedRectangle(cornerRadius: 12))
-                .transition(.move(edge: .top).combined(with: .opacity))
+                .background(.white.opacity(0.04), in: RoundedRectangle(cornerRadius: 12))
+                .overlay(RoundedRectangle(cornerRadius: 12).stroke(.white.opacity(0.08), lineWidth: 0.5))
+                .padding(.top, 6)
+                .transition(.asymmetric(
+                    insertion: .move(edge: .top).combined(with: .opacity),
+                    removal:   .move(edge: .top).combined(with: .opacity)
+                ))
             }
         }
     }
 
     func tablePositionColor(_ pos: Int) -> Color {
         switch pos {
-        case 1...2: return Color(red: 0.1, green: 0.7, blue: 0.3)   // Aufstieg
-        case 3: return Color(red: 0.1, green: 0.5, blue: 0.9)       // Relegation oben
-        case 16: return Color.orange                                   // Relegation unten
-        case 17...18: return Color(red: 0.9, green: 0.1, blue: 0.1) // Abstieg
-        default: return style.secondaryInk
+        case 1...2:  return Color(red: 0.1, green: 0.75, blue: 0.3)
+        case 3:      return Color(red: 0.2, green: 0.5,  blue: 0.95)
+        case 16:     return Color.orange
+        case 17...18: return fcnRed
+        default:     return .white.opacity(0.5)
         }
     }
 }
@@ -1483,9 +2373,9 @@ struct FCNChronikCard: View {
 
     private let fcnRed = Color(red: 0.85, green: 0.05, blue: 0.05)
     private let milestones = [
-        ("1900", "Gruendung 1. FC Nuernberg"),
+        ("1900", "Gründung 1. FC Nürnberg"),
         ("1920", "Erster Deutscher Meister"),
-        ("1927", "Meister - Goldenes Jahrzehnt"),
+        ("1927", "Meister – Goldenes Jahrzehnt"),
         ("1968", "Letzter Meistertitel bisher"),
         ("2007", "DFB-Pokalsieger"),
         ("heute", "Dein Verein, deine Leidenschaft")
@@ -1502,37 +2392,43 @@ struct FCNChronikCard: View {
                         .foregroundStyle(fcnRed)
                     Text("FCN-Chronik")
                         .font(.system(size: 14, weight: .bold))
-                        .foregroundStyle(style.ink)
+                        .foregroundStyle(.white)
                     Spacer()
                     Text(expanded ? "Ausblenden" : "Anzeigen")
                         .font(.caption2)
-                        .foregroundStyle(style.secondaryInk)
+                        .foregroundStyle(.white.opacity(0.4))
                     Image(systemName: expanded ? "chevron.up" : "chevron.down")
                         .font(.caption2)
-                        .foregroundStyle(style.secondaryInk)
+                        .foregroundStyle(.white.opacity(0.4))
                 }
                 .padding(.vertical, 10)
                 .padding(.horizontal, 12)
-                .background(style.background.opacity(0.6), in: RoundedRectangle(cornerRadius: 12))
+                .background(.white.opacity(0.07), in: RoundedRectangle(cornerRadius: 12))
             }
             .buttonStyle(KR1PressStyle())
 
             if expanded {
-                VStack(alignment: .leading, spacing: 8) {
+                VStack(alignment: .leading, spacing: 10) {
                     ForEach(milestones, id: \.0) { year, text in
-                        HStack(alignment: .top, spacing: 10) {
+                        HStack(alignment: .top, spacing: 12) {
                             Text(year)
                                 .font(.system(size: 11, weight: .black, design: .rounded))
                                 .foregroundStyle(fcnRed)
-                                .frame(width: 38, alignment: .leading)
+                                .frame(width: 40, alignment: .leading)
+                            VStack(alignment: .leading, spacing: 1) {
+                                Rectangle()
+                                    .fill(fcnRed.opacity(0.3))
+                                    .frame(width: 1, height: 12)
+                                    .padding(.leading, 4)
+                            }
                             Text(text)
                                 .font(.system(size: 12))
-                                .foregroundStyle(style.ink)
+                                .foregroundStyle(.white.opacity(0.8))
                         }
                     }
                 }
                 .padding(12)
-                .background(style.background.opacity(0.4), in: RoundedRectangle(cornerRadius: 12))
+                .background(.white.opacity(0.05), in: RoundedRectangle(cornerRadius: 12))
                 .transition(.move(edge: .top).combined(with: .opacity))
             }
         }
@@ -1543,29 +2439,49 @@ struct FCNChronikCard: View {
 
 struct LinksPanel: View {
     let style: K2Style
+    @State private var appeared = false
 
     private let links: [(String, String, String, Color)] = [
-        ("Spotify", "music.note", "spotify://", Color(red: 0.1, green: 0.7, blue: 0.3)),
-        ("WhatsApp", "message.fill", "whatsapp://", Color(red: 0.1, green: 0.75, blue: 0.35)),
-        ("YouTube", "play.rectangle.fill", "youtube://", Color(red: 0.9, green: 0.1, blue: 0.1)),
-        ("Maps", "map.fill", "maps://", Color(red: 0.0, green: 0.48, blue: 1.0)),
-        ("KOMPASS Suche", "magnifyingglass", "kompass://search", .purple),
-        ("Mein Jetzt", "house.fill", "kompass://now", .orange)
+        ("Spotify",       "music.note",          "spotify://",       Color(red: 0.1, green: 0.7, blue: 0.3)),
+        ("WhatsApp",      "message.fill",         "whatsapp://",      Color(red: 0.1, green: 0.75, blue: 0.35)),
+        ("YouTube",       "play.rectangle.fill",  "youtube://",       Color(red: 0.9, green: 0.1, blue: 0.1)),
+        ("Maps",          "map.fill",              "maps://",          Color(red: 0.0, green: 0.48, blue: 1.0)),
+        ("KOMPASS Suche", "magnifyingglass",       "kompass://search", .purple),
+        ("Mein Jetzt",    "house.fill",            "kompass://now",    .orange)
     ]
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            Text("Schnellzugriff")
-                .font(.system(size: 15, weight: .bold, design: .rounded))
-                .foregroundStyle(style.ink)
-            LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible()), GridItem(.flexible())], spacing: 10) {
-                ForEach(links, id: \.0) { name, symbol, urlStr, color in
-                    LinkTile(name: name, symbol: symbol, urlStr: urlStr, color: color, style: style)
+        VStack(alignment: .leading, spacing: 14) {
+            HStack {
+                Image(systemName: "bolt.fill")
+                    .font(.system(size: 14, weight: .bold))
+                    .foregroundStyle(style.accent)
+                Text("Schnellzugriff")
+                    .font(.system(size: 16, weight: .black, design: .rounded))
+                    .foregroundStyle(style.ink)
+            }
+
+            LazyVGrid(
+                columns: [GridItem(.flexible()), GridItem(.flexible()), GridItem(.flexible())],
+                spacing: 12
+            ) {
+                ForEach(Array(links.enumerated()), id: \.1.0) { idx, link in
+                    LinkTile(name: link.0, symbol: link.1, urlStr: link.2, color: link.3, style: style)
+                        .opacity(appeared ? 1 : 0)
+                        .offset(y: appeared ? 0 : 20)
+                        .animation(
+                            .spring(response: 0.4, dampingFraction: 0.72)
+                                .delay(Double(idx) * 0.06),
+                            value: appeared
+                        )
                 }
             }
         }
         .padding(16)
-        .background(style.surface, in: RoundedRectangle(cornerRadius: 20))
+        .background(style.surface, in: RoundedRectangle(cornerRadius: 22))
+        .overlay(RoundedRectangle(cornerRadius: 22).stroke(style.border.opacity(0.3), lineWidth: 0.5))
+        .onAppear { appeared = true }
+        .onDisappear { appeared = false }
     }
 }
 
@@ -1575,30 +2491,61 @@ struct LinkTile: View {
     let urlStr: String
     let color: Color
     let style: K2Style
-    @State private var pressed = false
+    @State private var glowing = false
+    @State private var tapped = false
 
     var body: some View {
         Button {
+            UIImpactFeedbackGenerator(style: .medium).impactOccurred()
+            withAnimation(.spring(response: 0.2)) { tapped = true }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) {
+                withAnimation(.spring(response: 0.3)) { tapped = false }
+            }
             if let url = URL(string: urlStr) {
                 UIApplication.shared.open(url)
             }
         } label: {
-            VStack(spacing: 6) {
-                Image(systemName: symbol)
-                    .font(.system(size: 22, weight: .semibold))
-                    .foregroundStyle(color)
-                    .frame(width: 44, height: 44)
-                    .background(color.opacity(0.12), in: Circle())
+            VStack(spacing: 8) {
+                ZStack {
+                    Circle()
+                        .fill(color.opacity(0.18))
+                        .frame(width: 54, height: 54)
+                    Circle()
+                        .fill(color.opacity(glowing ? 0.12 : 0.0))
+                        .frame(width: 66, height: 66)
+                        .blur(radius: 8)
+                    Image(systemName: symbol)
+                        .font(.system(size: 24, weight: .semibold))
+                        .foregroundStyle(color)
+                        .scaleEffect(tapped ? 0.85 : 1.0)
+                }
                 Text(name)
-                    .font(.system(size: 11, weight: .semibold))
+                    .font(.system(size: 11, weight: .bold, design: .rounded))
                     .foregroundStyle(style.secondaryInk)
                     .lineLimit(1)
+                    .minimumScaleFactor(0.75)
             }
             .frame(maxWidth: .infinity)
-            .padding(.vertical, 10)
-            .background(style.background.opacity(0.6), in: RoundedRectangle(cornerRadius: 14))
+            .padding(.vertical, 12)
+            .background(
+                ZStack {
+                    RoundedRectangle(cornerRadius: 16)
+                        .fill(style.background.opacity(0.7))
+                    RoundedRectangle(cornerRadius: 16)
+                        .stroke(color.opacity(tapped ? 0.5 : 0.15), lineWidth: 1)
+                    if tapped {
+                        RoundedRectangle(cornerRadius: 16)
+                            .fill(color.opacity(0.08))
+                    }
+                }
+            )
         }
         .buttonStyle(KR1PressStyle())
+        .onAppear {
+            withAnimation(.easeInOut(duration: 2.5).repeatForever(autoreverses: true).delay(Double.random(in: 0...2))) {
+                glowing = true
+            }
+        }
     }
 }
 
