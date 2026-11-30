@@ -1,6 +1,6 @@
 // KZentrale.swift – KOMPASS B210 / 1.9.20
 // Meine Zentrale: F1 + FCN + Schnellzugriff
-// Ergast API (ergast.com/api/f1) fuer F1-Daten
+// Jolpica F1 API (api.jolpi.ca/ergast/f1) - Ergast-Nachfolger
 // OpenLigaDB (api.openligadb.de) fuer FCN / 2. Bundesliga
 // EventKit fuer abonnierte Kalender
 // Keine Authentifizierung erforderlich – komplett frei nutzbar
@@ -133,7 +133,7 @@ enum KZentraleEventType {
 // MARK: - APIs
 
 enum ErgastAPI {
-    static let base = "https://ergast.com/api/f1"
+    static let base = "https://api.jolpi.ca/ergast/f1"
     static let fallbackDrivers: [String] = [
         "Max Verstappen", "Sergio Perez", "Lewis Hamilton", "George Russell",
         "Charles Leclerc", "Carlos Sainz", "Lando Norris", "Oscar Piastri",
@@ -455,7 +455,7 @@ struct KZentraleScreen: View {
             .padding(.horizontal, 16)
             .padding(.top, 16)
         }
-        .background(style.bg.ignoresSafeArea())
+        .background(style.background.ignoresSafeArea())
         .task { await vm.load() }
         .sheet(isPresented: $vm.showPredictionSheet) {
             F1PredictionSheet(vm: vm, style: style)
@@ -478,7 +478,7 @@ struct ZentraleHeader: View {
                     .foregroundStyle(style.ink)
                 Text("F1 - FCN - Schnellzugriff")
                     .font(.caption)
-                    .foregroundStyle(style.subInk)
+                    .foregroundStyle(style.secondaryInk)
             }
             Spacer()
             ZStack {
@@ -535,7 +535,7 @@ struct F1Panel: View {
                     } label: {
                         Image(systemName: "arrow.clockwise")
                             .font(.caption)
-                            .foregroundStyle(style.subInk)
+                            .foregroundStyle(style.secondaryInk)
                     }
                 }
             }
@@ -546,7 +546,7 @@ struct F1Panel: View {
             } else {
                 Text("Kein F1-Termin im Kalender\nAbonniere 'einzelne Sessions - Formel 1' in der Kalender-App.")
                     .font(.caption)
-                    .foregroundStyle(style.subInk)
+                    .foregroundStyle(style.secondaryInk)
                     .multilineTextAlignment(.center)
                     .padding(.vertical, 8)
             }
@@ -560,7 +560,7 @@ struct F1Panel: View {
             } else if !vm.isLoadingF1 {
                 Text("Keine Rennergebnisse verfuegbar")
                     .font(.caption)
-                    .foregroundStyle(style.subInk)
+                    .foregroundStyle(style.secondaryInk)
                     .padding(.vertical, 4)
             }
 
@@ -700,11 +700,11 @@ struct F1ResultsCard: View {
                 HStack {
                     Image(systemName: "flag.checkered")
                         .font(.system(size: 13, weight: .semibold))
-                        .foregroundStyle(style.subInk)
+                        .foregroundStyle(style.secondaryInk)
                     VStack(alignment: .leading, spacing: 1) {
                         Text("Letztes Rennen")
                             .font(.system(size: 12, weight: .semibold))
-                            .foregroundStyle(style.subInk)
+                            .foregroundStyle(style.secondaryInk)
                         Text(race.race)
                             .font(.system(size: 14, weight: .bold))
                             .foregroundStyle(style.ink)
@@ -713,7 +713,7 @@ struct F1ResultsCard: View {
                     if expanded {
                         Text("Ausblenden")
                             .font(.caption2)
-                            .foregroundStyle(style.subInk)
+                            .foregroundStyle(style.secondaryInk)
                     } else {
                         Label("Ergebnis anzeigen", systemImage: "eye")
                             .font(.caption2)
@@ -721,11 +721,11 @@ struct F1ResultsCard: View {
                     }
                     Image(systemName: expanded ? "chevron.up" : "chevron.down")
                         .font(.caption2)
-                        .foregroundStyle(style.subInk)
+                        .foregroundStyle(style.secondaryInk)
                 }
                 .padding(.vertical, 10)
                 .padding(.horizontal, 12)
-                .background(style.bg.opacity(0.6), in: RoundedRectangle(cornerRadius: 12))
+                .background(style.background.opacity(0.6), in: RoundedRectangle(cornerRadius: 12))
             }
             .buttonStyle(KR1PressStyle())
 
@@ -735,7 +735,7 @@ struct F1ResultsCard: View {
                         HStack(spacing: 8) {
                             Text("\(r.position)")
                                 .font(.system(size: 12, weight: .bold, design: .rounded))
-                                .foregroundStyle(r.position <= 3 ? Color(red: 0.9, green: 0.7, blue: 0.1) : style.subInk)
+                                .foregroundStyle(r.position <= 3 ? Color(red: 0.9, green: 0.7, blue: 0.1) : style.secondaryInk)
                                 .frame(width: 20, alignment: .trailing)
                             Text(r.driverName)
                                 .font(.system(size: 13, weight: r.position == 1 ? .bold : .regular))
@@ -748,7 +748,7 @@ struct F1ResultsCard: View {
                             Spacer()
                             Text(r.time)
                                 .font(.system(size: 11, design: .monospaced))
-                                .foregroundStyle(style.subInk)
+                                .foregroundStyle(style.secondaryInk)
                                 .lineLimit(1)
                         }
                         .padding(.horizontal, 12)
@@ -760,7 +760,7 @@ struct F1ResultsCard: View {
                 }
                 .padding(.top, 6)
                 .padding(.bottom, 8)
-                .background(style.bg.opacity(0.4), in: RoundedRectangle(cornerRadius: 12))
+                .background(style.background.opacity(0.4), in: RoundedRectangle(cornerRadius: 12))
                 .transition(.move(edge: .top).combined(with: .opacity))
             }
         }
@@ -789,14 +789,14 @@ struct F1StandingsCard: View {
                     Spacer()
                     Text(expanded ? "Ausblenden" : "Anzeigen")
                         .font(.caption2)
-                        .foregroundStyle(style.subInk)
+                        .foregroundStyle(style.secondaryInk)
                     Image(systemName: expanded ? "chevron.up" : "chevron.down")
                         .font(.caption2)
-                        .foregroundStyle(style.subInk)
+                        .foregroundStyle(style.secondaryInk)
                 }
                 .padding(.vertical, 10)
                 .padding(.horizontal, 12)
-                .background(style.bg.opacity(0.6), in: RoundedRectangle(cornerRadius: 12))
+                .background(style.background.opacity(0.6), in: RoundedRectangle(cornerRadius: 12))
             }
             .buttonStyle(KR1PressStyle())
 
@@ -806,7 +806,7 @@ struct F1StandingsCard: View {
                         HStack(spacing: 8) {
                             Text("\(s.position)")
                                 .font(.system(size: 12, weight: .bold))
-                                .foregroundStyle(s.position <= 3 ? Color(red: 0.9, green: 0.7, blue: 0.1) : style.subInk)
+                                .foregroundStyle(s.position <= 3 ? Color(red: 0.9, green: 0.7, blue: 0.1) : style.secondaryInk)
                                 .frame(width: 20, alignment: .trailing)
                             VStack(alignment: .leading, spacing: 0) {
                                 Text(s.driverName)
@@ -814,7 +814,7 @@ struct F1StandingsCard: View {
                                     .foregroundStyle(style.ink)
                                 Text(s.team)
                                     .font(.system(size: 10))
-                                    .foregroundStyle(style.subInk)
+                                    .foregroundStyle(style.secondaryInk)
                             }
                             Spacer()
                             VStack(alignment: .trailing, spacing: 0) {
@@ -824,7 +824,7 @@ struct F1StandingsCard: View {
                                 if s.wins > 0 {
                                     Text("\(s.wins) Siege")
                                         .font(.system(size: 9))
-                                        .foregroundStyle(style.subInk)
+                                        .foregroundStyle(style.secondaryInk)
                                 }
                             }
                         }
@@ -837,7 +837,7 @@ struct F1StandingsCard: View {
                 }
                 .padding(.top, 6)
                 .padding(.bottom, 8)
-                .background(style.bg.opacity(0.4), in: RoundedRectangle(cornerRadius: 12))
+                .background(style.background.opacity(0.4), in: RoundedRectangle(cornerRadius: 12))
                 .transition(.move(edge: .top).combined(with: .opacity))
             }
         }
@@ -865,11 +865,11 @@ struct F1PredictionCard: View {
                     if vm.predictedWinner.isEmpty {
                         Text("Tippe den Rennsieger")
                             .font(.caption)
-                            .foregroundStyle(style.subInk)
+                            .foregroundStyle(style.secondaryInk)
                     } else {
                         Text(vm.predictedWinner)
                             .font(.caption)
-                            .foregroundStyle(style.subInk)
+                            .foregroundStyle(style.secondaryInk)
                     }
                 }
                 Spacer()
@@ -885,10 +885,10 @@ struct F1PredictionCard: View {
                 }
                 Image(systemName: "chevron.right")
                     .font(.caption)
-                    .foregroundStyle(style.subInk)
+                    .foregroundStyle(style.secondaryInk)
             }
             .padding(12)
-            .background(style.bg.opacity(0.6), in: RoundedRectangle(cornerRadius: 12))
+            .background(style.background.opacity(0.6), in: RoundedRectangle(cornerRadius: 12))
         }
         .buttonStyle(KR1PressStyle())
     }
@@ -991,7 +991,7 @@ struct FCNPanel: View {
                     } label: {
                         Image(systemName: "arrow.clockwise")
                             .font(.caption)
-                            .foregroundStyle(style.subInk)
+                            .foregroundStyle(style.secondaryInk)
                     }
                 }
             }
@@ -1006,7 +1006,7 @@ struct FCNPanel: View {
             } else if !vm.isLoadingFCN {
                 Text("Kein FCN-Termin im Kalender\nAbonniere '1. FC Nuernberg' in der Kalender-App.")
                     .font(.caption)
-                    .foregroundStyle(style.subInk)
+                    .foregroundStyle(style.secondaryInk)
                     .multilineTextAlignment(.center)
                     .padding(.vertical, 8)
             }
@@ -1163,7 +1163,7 @@ struct FCNCalEventCard: View {
                     .lineLimit(1)
                 Text(event.subtitle)
                     .font(.caption)
-                    .foregroundStyle(style.subInk)
+                    .foregroundStyle(style.secondaryInk)
             }
             Spacer()
             VStack(alignment: .trailing) {
@@ -1202,7 +1202,7 @@ struct FCNResultsCard: View {
                     if expanded {
                         Text("Ausblenden")
                             .font(.caption2)
-                            .foregroundStyle(style.subInk)
+                            .foregroundStyle(style.secondaryInk)
                     } else {
                         Label("Ergebnisse anzeigen", systemImage: "eye")
                             .font(.caption2)
@@ -1210,11 +1210,11 @@ struct FCNResultsCard: View {
                     }
                     Image(systemName: expanded ? "chevron.up" : "chevron.down")
                         .font(.caption2)
-                        .foregroundStyle(style.subInk)
+                        .foregroundStyle(style.secondaryInk)
                 }
                 .padding(.vertical, 10)
                 .padding(.horizontal, 12)
-                .background(style.bg.opacity(0.6), in: RoundedRectangle(cornerRadius: 12))
+                .background(style.background.opacity(0.6), in: RoundedRectangle(cornerRadius: 12))
             }
             .buttonStyle(KR1PressStyle())
 
@@ -1230,11 +1230,11 @@ struct FCNResultsCard: View {
                         HStack {
                             Text("S\(m.matchDay)")
                                 .font(.system(size: 10, weight: .bold))
-                                .foregroundStyle(style.subInk)
+                                .foregroundStyle(style.secondaryInk)
                                 .frame(width: 24)
                             Text(isFCNHome ? "H" : "A")
                                 .font(.system(size: 10, weight: .black))
-                                .foregroundStyle(isFCNHome ? style.subInk : fcnRed)
+                                .foregroundStyle(isFCNHome ? style.secondaryInk : fcnRed)
                                 .frame(width: 14)
                             Text(opponent)
                                 .font(.system(size: 12))
@@ -1254,7 +1254,7 @@ struct FCNResultsCard: View {
                 }
                 .padding(.top, 6)
                 .padding(.bottom, 8)
-                .background(style.bg.opacity(0.4), in: RoundedRectangle(cornerRadius: 12))
+                .background(style.background.opacity(0.4), in: RoundedRectangle(cornerRadius: 12))
                 .transition(.move(edge: .top).combined(with: .opacity))
             }
         }
@@ -1285,14 +1285,14 @@ struct FCNTableCard: View {
                     Spacer()
                     Text(expanded ? "Ausblenden" : "Anzeigen")
                         .font(.caption2)
-                        .foregroundStyle(style.subInk)
+                        .foregroundStyle(style.secondaryInk)
                     Image(systemName: expanded ? "chevron.up" : "chevron.down")
                         .font(.caption2)
-                        .foregroundStyle(style.subInk)
+                        .foregroundStyle(style.secondaryInk)
                 }
                 .padding(.vertical, 10)
                 .padding(.horizontal, 12)
-                .background(style.bg.opacity(0.6), in: RoundedRectangle(cornerRadius: 12))
+                .background(style.background.opacity(0.6), in: RoundedRectangle(cornerRadius: 12))
             }
             .buttonStyle(KR1PressStyle())
 
@@ -1311,7 +1311,7 @@ struct FCNTableCard: View {
                         Text("Pkt").frame(width: 28)
                     }
                     .font(.system(size: 9, weight: .bold))
-                    .foregroundStyle(style.subInk)
+                    .foregroundStyle(style.secondaryInk)
                     .padding(.horizontal, 12)
                     .padding(.top, 8)
                     .padding(.bottom, 4)
@@ -1329,7 +1329,7 @@ struct FCNTableCard: View {
                                 .foregroundStyle(entry.isFCN ? fcnRed : style.ink)
                                 .lineLimit(1)
                             Spacer()
-                            Text("\(entry.played)").font(.system(size: 11)).foregroundStyle(style.subInk).frame(width: 22)
+                            Text("\(entry.played)").font(.system(size: 11)).foregroundStyle(style.secondaryInk).frame(width: 22)
                             Text("\(entry.won)").font(.system(size: 11)).foregroundStyle(Color(red: 0.1, green: 0.7, blue: 0.3)).frame(width: 18)
                             Text("\(entry.draw)").font(.system(size: 11)).foregroundStyle(.orange).frame(width: 18)
                             Text("\(entry.lost)").font(.system(size: 11)).foregroundStyle(fcnRed).frame(width: 18)
@@ -1345,7 +1345,7 @@ struct FCNTableCard: View {
                     }
                 }
                 .padding(.bottom, 6)
-                .background(style.bg.opacity(0.4), in: RoundedRectangle(cornerRadius: 12))
+                .background(style.background.opacity(0.4), in: RoundedRectangle(cornerRadius: 12))
                 .transition(.move(edge: .top).combined(with: .opacity))
             }
         }
@@ -1357,7 +1357,7 @@ struct FCNTableCard: View {
         case 3: return Color(red: 0.1, green: 0.5, blue: 0.9)       // Relegation oben
         case 16: return Color.orange                                   // Relegation unten
         case 17...18: return Color(red: 0.9, green: 0.1, blue: 0.1) // Abstieg
-        default: return style.subInk
+        default: return style.secondaryInk
         }
     }
 }
@@ -1393,14 +1393,14 @@ struct FCNChronikCard: View {
                     Spacer()
                     Text(expanded ? "Ausblenden" : "Anzeigen")
                         .font(.caption2)
-                        .foregroundStyle(style.subInk)
+                        .foregroundStyle(style.secondaryInk)
                     Image(systemName: expanded ? "chevron.up" : "chevron.down")
                         .font(.caption2)
-                        .foregroundStyle(style.subInk)
+                        .foregroundStyle(style.secondaryInk)
                 }
                 .padding(.vertical, 10)
                 .padding(.horizontal, 12)
-                .background(style.bg.opacity(0.6), in: RoundedRectangle(cornerRadius: 12))
+                .background(style.background.opacity(0.6), in: RoundedRectangle(cornerRadius: 12))
             }
             .buttonStyle(KR1PressStyle())
 
@@ -1419,7 +1419,7 @@ struct FCNChronikCard: View {
                     }
                 }
                 .padding(12)
-                .background(style.bg.opacity(0.4), in: RoundedRectangle(cornerRadius: 12))
+                .background(style.background.opacity(0.4), in: RoundedRectangle(cornerRadius: 12))
                 .transition(.move(edge: .top).combined(with: .opacity))
             }
         }
@@ -1478,12 +1478,12 @@ struct LinkTile: View {
                     .background(color.opacity(0.12), in: Circle())
                 Text(name)
                     .font(.system(size: 11, weight: .semibold))
-                    .foregroundStyle(style.subInk)
+                    .foregroundStyle(style.secondaryInk)
                     .lineLimit(1)
             }
             .frame(maxWidth: .infinity)
             .padding(.vertical, 10)
-            .background(style.bg.opacity(0.6), in: RoundedRectangle(cornerRadius: 14))
+            .background(style.background.opacity(0.6), in: RoundedRectangle(cornerRadius: 14))
         }
         .buttonStyle(KR1PressStyle())
     }
