@@ -1,0 +1,7 @@
+pruefung/main.swift:109:9: warning: variable 'blank' was never mutated; consider changing to 'let' constant
+107 |         all.external[t] = KBathExternal(start: now.addingTimeInterval(-300), end: now.addingTimeInterval(3000))
+108 |     }
+109 |     var blank = KBathScene.render(run: all, stage: KBathStage(from: 262, to: 262, start: now.addingTimeInterval(-3), animated: true), now: now, resting: false, idle: true)
+    |         `- warning: variable 'blank' was never mutated; consider changing to 'let' constant
+110 |     sheet([(blank, "alle drei laufen")], name: "haushalt-laufen")
+111 | 

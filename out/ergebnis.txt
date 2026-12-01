@@ -1,22 +1,28 @@
-ok      Fortschritt Waschmaschine ca. 32 Prozent
-ok      Link Geraet
-ok      Link Umlaut
-ok      gespeichert jetzt-klein
-ok      gespeichert jetzt-mittel
-ok      gespeichert jetzt-gross
-ok      gespeichert jetzt-leer
-ok      gespeichert geraete-klein
-ok      gespeichert geraete-mittel
-ok      gespeichert popup-waschen
-ok      gespeichert popup-trockner-ohne-mitteilung
-ok      gespeichert popup-spuelen-frei
-ok      gespeichert pixelbilder
-ok      Raster 16x16 washer 0
-ok      Raster 16x16 washer 1
-ok      Raster 16x16 dryer 0
-ok      Raster 16x16 dryer 1
-ok      Raster 16x16 dishwasher 0
-ok      Raster 16x16 dishwasher 1
-ok      Raster 16x16 compass 0
-ok      Raster 16x16 compass 1
+ok      Raum: Wäsche = Haushalt
+ok      Raum: Badezimmer = Bad
+ok      Raum: WC/Spiegel = Bad
+ok      Raum: sonst Haushalt/Aufgabe
+["waschmaschine/einfuellen", "waschmaschine/einfuellen", "waschmaschine/einstellen", "waschmaschine/einstellen/scan", "waeschetrockner/buersten", "waeschetrockner/einfuellen", "muelleimer/wechseln/optional", "gelberSack/wechseln/optional"]
+ok      Wäsche: Stationen
+ok      Scan-Schritt erkannt
+ok      optionale Schritte erkannt
+ok      Aktionen Wäsche
+ok      Wasser ausgießen = einfüllen
+ok      Müllsack entnehmen = wechseln
+ok      vierter Schritt ist der Scan
+ok      alter Timer löst den Scan nicht aus
+ok      neuer Timer löst den Scan aus
+ok      Waschmaschine läuft
+ok      Start nach bereits erledigten Schritten
+ok      Heute nicht nötig zählt als erledigt
+ok      Zurück nach Überspringen
+ok      gespeichert haushalt-schritte
+ok      gespeichert haushalt-laufen
+ok      gespeichert einzelaufgabe
+ok      Einzelaufgabe: Station Aufgabe
+ok      gespeichert bad-kontrolle
+ok      gespeichert vorschau-scan
+ok      gespeichert vorschau-optional
+ok      gespeichert vorschau-start
+ok      gespeichert vorschau-einzel-fertig
 ALLES OK
