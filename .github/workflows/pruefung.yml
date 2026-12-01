@@ -1,0 +1,32 @@
+name: Pruefung B222 (voruebergehend)
+
+on:
+  push:
+    branches: ['pruefung/**']
+
+permissions:
+  contents: write
+
+jobs:
+  bilder:
+    runs-on: macos-15
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: maxim-lobanov/setup-xcode@v1
+        with:
+          xcode-version: latest-stable
+      - name: Widgets und Popup zeichnen
+        run: |
+          set -euo pipefail
+          mkdir -p out
+          xcrun swiftc -O -swift-version 5 -o pruefen KOMPASSWidgetShared/KWidgetModels.swift KOMPASSWidgetShared/KPixelUI.swift KOMPASS/KApplianceScan.swift pruefung/main.swift 2>&1 | tee out/compiler.txt
+          ./pruefen out | tee out/ergebnis.txt
+      - name: Ergebnis auf dem Pruefzweig ablegen
+        if: always()
+        run: |
+          git config user.name pruefung
+          git config user.email pruefung@users.noreply.github.com
+          git add -f out
+          git commit -qm "Pruefergebnis"
+          git push -q origin HEAD:${GITHUB_REF_NAME}
