@@ -1308,7 +1308,7 @@ private struct K2HomeScreen: View {
         .sheet(isPresented: $editFavorites) { K2FavoritesEditor(style: style) }
         .sheet(isPresented: $showActiveTimers) { K2TimerOverview(style: style) }
         .fullScreenCover(isPresented: $showBathPreview) {
-            KBathHost(tasks: state.tasks)
+            KSceneHost(state: state)
         }
         // Ein Start/Stop aus Timeransicht, Fokus oder NFC kann die Karte sofort
         // neu aufbauen; beim Zurückkehren aus der App wird der Speicher neu gelesen.
@@ -1329,9 +1329,9 @@ private struct K2HomeScreen: View {
         Button { showBathPreview = true } label: {
             HStack(spacing: 11) {
                 Image(systemName: "shower.fill").foregroundStyle(style.accent)
-                Text("Bad putzen in 8 Bit").foregroundStyle(style.ink)
+                Text("In 8 Bit erledigen").foregroundStyle(style.ink)
                 Spacer()
-                Text("Vorschau")
+                Text("Neu")
                     .font(.caption.weight(.semibold)).foregroundStyle(style.secondaryInk)
                 Image(systemName: "chevron.right")
                     .font(.caption.weight(.semibold)).foregroundStyle(style.secondaryInk)

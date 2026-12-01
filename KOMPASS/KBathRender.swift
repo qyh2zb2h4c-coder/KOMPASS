@@ -147,20 +147,26 @@ enum KBathRoom {
     static let height = KBathAssets.roomHeight
     static let top = 66
 
-    static let pixels: [UInt32] = {
+    private static func decode(_ base64: String, _ palette: [UInt32]) -> [UInt32] {
         var result: [UInt32] = []
         result.reserveCapacity(width * height)
-        let data = [UInt8](Data(base64Encoded: KBathAssets.room) ?? Data())
+        let data = [UInt8](Data(base64Encoded: base64) ?? Data())
         var index = 0
         while index + 1 < data.count {
-            let color = KBathAssets.palette[Int(data[index + 1])]
+            let color = palette[min(palette.count - 1, Int(data[index + 1]))]
             for _ in 0..<Int(data[index]) { result.append(color) }
             index += 2
         }
         return result
-    }()
+    }
 
-    static func draw(into canvas: inout KPixelCanvas) {
+    static let bathPixels: [UInt32] = decode(KBathAssets.room, KBathAssets.palette)
+    static let homePixels: [UInt32] = decode(KHomeAssets.room, KHomeAssets.palette)
+
+    static func pixels(for room: KBathRoomKind) -> [UInt32] { room == .bad ? bathPixels : homePixels }
+
+    static func draw(into canvas: inout KPixelCanvas, room: KBathRoomKind = .bad) {
+        let pixels = pixels(for: room)
         guard pixels.count == width * height else { return }
         for row in 0..<min(height, canvas.height) {
             var column = 0
@@ -205,6 +211,12 @@ struct KBathSpot {
         case .scheibe: return KBathSpot(stand: 442, wipeX: 486, wipeY: 168, swingX: 13, swingY: 16, pointX: 496, pointY: 165)
         case .duscharmatur: return KBathSpot(stand: 484, wipeX: 527, wipeY: 169, swingX: 5, swingY: 4, pointX: 538, pointY: 169)
         case .abfluss: return KBathSpot(stand: 490, wipeX: 524, wipeY: 206, swingX: 5, swingY: 2, pointX: 537, pointY: 211, kneel: true)
+        case .waschmaschine: return KBathSpot(stand: 10, wipeX: 62, wipeY: 196, swingX: 6, swingY: 4, pointX: 66, pointY: 184)
+        case .waeschetrockner: return KBathSpot(stand: 98, wipeX: 150, wipeY: 196, swingX: 6, swingY: 4, pointX: 156, pointY: 174)
+        case .spuelmaschine: return KBathSpot(stand: 210, wipeX: 262, wipeY: 198, swingX: 6, swingY: 4, pointX: 266, pointY: 190)
+        case .muelleimer: return KBathSpot(stand: 320, wipeX: 372, wipeY: 186, swingX: 5, swingY: 3, pointX: 376, pointY: 182)
+        case .gelberSack: return KBathSpot(stand: 418, wipeX: 509, wipeY: 196, swingX: 5, swingY: 3, pointX: 506, pointY: 190)
+        case .aufgabe: return KBathSpot(stand: 514, wipeX: 566, wipeY: 178, swingX: 7, swingY: 3, pointX: 570, pointY: 172)
         }
     }
 
@@ -273,14 +285,17 @@ enum KBathScene {
         var canvas = KPixelCanvas(width: viewWidth, height: viewHeight)
         canvas.originX = max(0, min(KBathRoom.width - viewWidth, x + 18 - 88))
         canvas.originY = KBathRoom.top
-        KBathRoom.draw(into: &canvas)
+        KBathRoom.draw(into: &canvas, room: run.room)
 
         let working = (!walking && !resting && !idle) ? run.current : nil
-        for target in KBathTarget.allCases {
+        for target in KBathTarget.targets(in: run.room) {
             drawState(&canvas, target: target, run: run, current: working, worked: stage.working(now), k: k)
         }
         for soak in run.soaks(now: now) where soak.remaining > 0 || soak.hasOpenFollowUp {
             drawBubble(&canvas, target: soak.target, ready: soak.remaining <= 0, k: k)
+        }
+        for target in KBathTarget.targets(in: run.room) where run.isRunning(target, now: now) {
+            drawRunning(&canvas, target: target, k: k)
         }
 
         if run.isFinished && !walking {
@@ -341,6 +356,15 @@ enum KBathScene {
             return (spot.pointX - 19 + [-3, -1, 1, 3, 1, -1][(k / 2) % 6], spot.pointY - (spot.kneel ? 9 : 15))
         case .schrauben:
             return (spot.pointX - 16, spot.pointY - 8 + Int(4 * sin(t * 0.5)))
+        case .einstellen:
+            return (spot.pointX - 14, spot.pointY - 4 + [0, 0, 2, 0][(k / 5) % 4])
+        case .raeumen:
+            let cycle = Double(k % 40) / 40
+            return (spot.wipeX - 20 + Int(cycle * 26), spot.wipeY - 6 - Int(sin(cycle * Double.pi) * 12))
+        case .wechseln:
+            return (spot.pointX - 10, spot.pointY - 2 + Int(5 * sin(t * 0.4)))
+        case .erledigen:
+            return (spot.wipeX - 16 + Int(Double(spot.swingX) * sin(t * 0.35)), spot.wipeY + Int(Double(spot.swingY) * cos(t * 0.35)))
         }
     }
 
@@ -450,6 +474,26 @@ enum KBathScene {
             canvas.rect(ex - 3, ey - 5 + turn, 10, 4, KPix.shade)
             canvas.rect(ex - 3, ey + 2 + turn, 10, 3, KPix.shade)
             canvas.rect(ex - 3, ey - 2 + turn, 4, 5, KPix.metal)
+        case .einstellen:
+            // Finger drueckt auf den Knopf, ein kleines Licht antwortet.
+            canvas.rect(x - 1, y - 2, 6, 5, KPix.K)
+            canvas.rect(x, y - 1, 4, 3, KPix.p)
+            if (k / 6) % 2 == 0 { canvas.rect(tool.targetX + 2, tool.targetY - 4, 4, 4, KPix.y) }
+        case .raeumen:
+            canvas.rect(x - 2, y - 1, 15, 4, KPix.K)
+            canvas.rect(x - 1, y, 13, 2, KPix.white2)
+            canvas.rect(x + 1, y - 5, 4, 5, KPix.K)
+            canvas.rect(x + 2, y - 4, 2, 4, KPix.w)
+        case .wechseln:
+            canvas.rect(x - 3, y - 2, 18, 20, KPix.K)
+            canvas.rect(x - 2, y - 1, 16, 18, KPix.G)
+            canvas.rect(x - 2, y - 1, 16, 3, KPix.teal)
+            canvas.rect(x + 3, y - 6, 6, 5, KPix.K)
+        case .erledigen:
+            canvas.rect(x - 1, y - 5, 12, 10, KPix.K)
+            canvas.rect(x, y - 4, 10, 8, KPix.y)
+            canvas.rect(x + 2, y - 2, 6, 1, KPix.a)
+            canvas.rect(x + 2, y + 1, 4, 1, KPix.a)
         }
     }
 
@@ -501,6 +545,7 @@ enum KBathScene {
             return [(536, 166), (542, 170), (538, 172), (533, 168), (544, 164), (540, 161)]
                 .map { Spot(x: $0.0, y: $0.1, w: 2, h: 2, color: KPix.m) }
         case .abfluss: return scatter(18, 527, 546, 208, 214, 3, 1, KPix.h, 19)
+        default: return []
         }
     }
 
@@ -515,6 +560,7 @@ enum KBathScene {
         case .scheibe: return [(488, 130), (508, 142), (494, 160), (516, 170), (486, 186), (506, 196), (518, 122)]
         case .duscharmatur: return [(534, 165), (540, 162), (545, 168), (537, 172), (531, 170)]
         case .abfluss: return [(531, 210), (536, 208), (542, 210)]
+        default: return []
         }
     }
 
@@ -563,6 +609,28 @@ enum KBathScene {
             let spot = KBathSpot.of(target)
             canvas.glint(spot.pointX - 10, spot.pointY - 14, k / 3)
             canvas.glint(spot.pointX + 12, spot.pointY - 6, k / 3 + 1)
+        }
+    }
+
+    // Das Geraet laeuft: Trommel dreht sich, Spuelmaschine blinkt, Dampf steigt.
+    private static func drawRunning(_ canvas: inout KPixelCanvas, target: KBathTarget, k: Int) {
+        let spot = KBathSpot.of(target)
+        let cx = spot.wipeX
+        switch target {
+        case .waschmaschine, .waeschetrockner:
+            let tint = target == .waschmaschine ? KPix.s : KPix.o
+            for i in 0..<4 {
+                let angle = Double(k) * 0.35 + Double(i) * 1.57
+                canvas.rect(cx + Int(cos(angle) * 7) - 2, 196 + Int(sin(angle) * 7) - 2, 4, 4, i % 2 == 0 ? KPix.w : tint)
+            }
+            if target == .waschmaschine { canvas.rect(cx - 10, 201, 21, 2, KPix.w) }
+        case .spuelmaschine:
+            canvas.rect(cx - 4, 196, 3, 3, (k / 5) % 2 == 0 ? KPix.G : KPix.K)
+            for i in 0..<3 {
+                let rise = (k / 2 + i * 6) % 18
+                canvas.rect(cx - 14 + i * 12, 174 - rise, 3, 3, KPix.w)
+            }
+        default: break
         }
     }
 
