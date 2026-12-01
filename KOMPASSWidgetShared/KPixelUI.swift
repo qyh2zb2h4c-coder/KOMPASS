@@ -217,6 +217,19 @@ enum KPixelClock {
 
 // MARK: - Gemeinsame Widget-Inhalte (in der Extension und in der Pruefung nutzbar)
 
+/// Link fuer Widgets. In der Bildpruefung (Mac) wird nur der Inhalt gezeichnet.
+struct KLink<Content: View>: View {
+    let destination: URL
+    @ViewBuilder var content: Content
+    var body: some View {
+        #if KPIXEL_PREVIEW
+        content
+        #else
+        Link(destination: destination) { content }
+        #endif
+    }
+}
+
 enum KWidgetLayout { case small, medium, large }
 
 /// Eine Gerätespalte: Sprite, Name, Zeit. Laufende Zeit zaehlt das System selbst.
@@ -279,7 +292,7 @@ struct KWDevicesContent: View {
             }
             HStack(alignment: .top, spacing: layout == .small ? 2 : 8) {
                 ForEach(devices, id: \.self) { device in
-                    Link(destination: KWidgetLink.timer(device)) {
+                    KLink(destination: KWidgetLink.timer(device)) {
                         KDeviceColumn(device: device,
                                       timer: timers.first(where: { $0.id == "appliance." + device }),
                                       date: date,
@@ -332,12 +345,12 @@ struct KWOverviewContent: View {
             }
             if layout != .small {
                 HStack(spacing: 8) {
-                    Link(destination: KWidgetLink.calendar) {
+                    KLink(destination: KWidgetLink.calendar) {
                         chip(icon: "calendar", text: appointment.map {
                             $0.title + " · " + $0.date.formatted(date: .omitted, time: $0.birthday ? .omitted : .shortened)
                         } ?? "Kein Termin", hot: appointment != nil)
                     }
-                    Link(destination: KWidgetLink.medication) {
+                    KLink(destination: KWidgetLink.medication) {
                         chip(icon: pending ? "pills.fill" : "checkmark",
                              text: snapshot == nil ? "App öffnen" : (pending ? "Offen" : "Erledigt"), hot: pending)
                             .frame(maxWidth: layout == .large ? .infinity : 96)
@@ -348,7 +361,7 @@ struct KWOverviewContent: View {
                 Rectangle().fill(KPix.blue.opacity(0.35)).frame(height: 2)
                 HStack(alignment: .top, spacing: 6) {
                     ForEach(["Waschmaschine", "Trockner", "Spülmaschine"], id: \.self) { device in
-                        Link(destination: KWidgetLink.timer(device)) {
+                        KLink(destination: KWidgetLink.timer(device)) {
                             KDeviceColumn(device: device,
                                           timer: timers.first(where: { $0.id == "appliance." + device }),
                                           date: date, spriteSize: 34, showBar: false)
@@ -359,10 +372,10 @@ struct KWOverviewContent: View {
             Spacer(minLength: 0)
             if layout != .small {
                 HStack(spacing: 8) {
-                    Link(destination: task.map { KWidgetLink.focus($0.id) } ?? KWidgetLink.now) {
+                    KLink(destination: task.map { KWidgetLink.focus($0.id) } ?? KWidgetLink.now) {
                         KPixelButton(title: "JETZT STARTEN", icon: "play.fill")
                     }
-                    Link(destination: KWidgetLink.thought) {
+                    KLink(destination: KWidgetLink.thought) {
                         KPixelButton(title: "GEDANKE", icon: "square.and.pencil", filled: false)
                     }
                 }

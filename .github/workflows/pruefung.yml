@@ -20,7 +20,7 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p out
-          xcrun swiftc -O -swift-version 5 -o pruefen KOMPASSWidgetShared/KWidgetModels.swift KOMPASSWidgetShared/KPixelUI.swift KOMPASS/KApplianceScan.swift pruefung/main.swift 2>&1 | tee out/compiler.txt
+          xcrun swiftc -O -swift-version 5 -D KPIXEL_PREVIEW -o pruefen KOMPASSWidgetShared/KWidgetModels.swift KOMPASSWidgetShared/KPixelUI.swift KOMPASS/KApplianceScan.swift pruefung/main.swift 2>&1 | tee out/compiler.txt
           ./pruefen out | tee out/ergebnis.txt
       - name: Ergebnis auf dem Pruefzweig ablegen
         if: always()
