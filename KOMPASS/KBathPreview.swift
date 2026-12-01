@@ -47,6 +47,10 @@ private struct KBathIcon: View {
         case .trockner: return ["#########.", "#.##...##.", "#########.", "#..###..#.", "#.#...#.#.", "#.#...#.#.", "#..###..#.", "#########."]
         case .heizung: return [".#.#.#.#..", "#########.", ".#.#.#.#..", ".#.#.#.#..", ".#.#.#.#..", ".#.#.#.#..", "#########.", ".#.....#.."]
         case .regal: return ["#########.", "#.##.##.#.", "#########.", "#..###..#.", "#########.", "#.##.##.#.", "#########.", ".#.....#.."]
+        case .waschmaschine, .waeschetrockner: return ["#########.", "#.#.....#.", "#########.", "#..###..#.", "#.#...#.#.", "#.#...#.#.", "#..###..#.", "#########."]
+        case .spuelmaschine: return ["#########.", "#########.", "#.......#.", "#.#.#.#.#.", "#.......#.", "#.#.#.#.#.", "#.......#.", "#########."]
+        case .muelleimer, .gelberSack: return ["..#####...", "#########.", ".#.#.#.#..", ".#.#.#.#..", ".#.#.#.#..", ".#.#.#.#..", ".#.#.#.#..", "..#####..."]
+        case .aufgabe: return ["#########.", "#.......#.", "#.##....#.", "#.......#.", "#.####..#.", "#.......#.", "#.###...#.", "#########."]
         }
     }
 
@@ -124,10 +128,23 @@ private struct KBathButtonStyle: ButtonStyle {
     }
 }
 
+// B223: Verbindung der Szene mit den echten Aufgaben. Nur in "Echte Zeit" wird sie genutzt.
+struct KSceneSync {
+    var initial: () -> (done: Set<UUID>, soak: [UUID: Date], released: Set<UUID>)
+    var timers: () -> [KBathTarget: KBathExternal]
+    var markDone: (UUID, Bool) -> Void
+    var unmark: (UUID) -> Void
+    var release: (UUID) -> Void
+    var unrelease: (UUID) -> Void
+    var complete: () -> Void
+}
+
 struct KBathPreview: View {
     let title: String
     let steps: [KBathStep]
     let isSample: Bool
+    var room: KBathRoomKind = .bad
+    var sync: KSceneSync? = nil
     var animationsAllowed: Bool
     var hapticsAllowed: Bool
     var onClose: () -> Void
@@ -136,12 +153,15 @@ struct KBathPreview: View {
     @State private var run: KBathRun?
     @State private var stage: KBathStage
 
-    init(title: String, steps: [KBathStep], isSample: Bool, animationsAllowed: Bool = true,
+    init(title: String, steps: [KBathStep], isSample: Bool, room: KBathRoomKind = .bad, sync: KSceneSync? = nil,
+         animationsAllowed: Bool = true,
          hapticsAllowed: Bool = true, run: KBathRun? = nil, stage: KBathStage? = nil,
          fixedNow: Date? = nil, onClose: @escaping () -> Void) {
         self.title = title
         self.steps = steps
         self.isSample = isSample
+        self.room = room
+        self.sync = sync
         self.animationsAllowed = animationsAllowed
         self.hapticsAllowed = hapticsAllowed
         self.onClose = onClose
@@ -188,9 +208,19 @@ struct KBathPreview: View {
         .padding(.top, 6)
     }
 
+    private var writes: Bool { run?.speed == 1 && sync != nil }
+
+    // In echter Zeit kommen die Geraetetimer aus der App, im Zeitraffer aus der Szene selbst.
+    private func live(_ run: KBathRun) -> KBathRun {
+        guard run.speed == 1, let sync else { return run }
+        var copy = run
+        copy.external = sync.timers()
+        return copy
+    }
+
     private func sceneImage(_ run: KBathRun, now: Date, idle: Bool) -> some View {
         let resting = !idle && run.currentID == nil && !run.isFinished && !stage.isWalking(now)
-        let image = KBathScene.render(run: run, stage: stage, now: now, resting: resting, idle: idle)
+        let image = KBathScene.render(run: live(run), stage: stage, now: now, resting: resting, idle: idle)
         return Group {
             if let image {
                 Image(decorative: image, scale: 1)
@@ -218,12 +248,12 @@ struct KBathPreview: View {
 
     private var intro: some View {
         VStack(spacing: 10) {
-            scene(KBathRun(steps: steps, speed: 1), idle: true)
+            scene(KBathRun(steps: steps, speed: 1, room: room), idle: true)
             Spacer(minLength: 0)
             KBathPixelText(text: "\(steps.count) Schritte", scale: 3, color: KPix.y)
             Text(isSample
-                 ? "Beispielschritte, weil keine Bad-Aufgabe mit Schritten gefunden wurde."
-                 : "Aus deiner Aufgabe. Probier es im Zeitraffer aus oder putz wirklich damit.")
+                 ? "Beispielschritte. Es gibt dazu keine echte Aufgabe, deshalb wird nichts abgehakt."
+                 : "Zeitraffer: nur ansehen, nichts wird abgehakt. Echte Zeit: Die Szene hakt deine Schritte wirklich ab.")
                 .font(.system(size: 17, weight: .medium, design: .rounded))
                 .foregroundStyle(kBathColor(KPix.q))
                 .multilineTextAlignment(.center)
@@ -236,7 +266,8 @@ struct KBathPreview: View {
                     .buttonStyle(KBathButtonStyle(kind: .blue))
             }
             .padding(.horizontal, 24)
-            Text("Vorschau: An deinen Aufgaben ändert sich nichts. Es kommen keine Mitteilungen.")
+            Text(isSample ? "Nichts wird gespeichert."
+                 : "Echte Zeit startet Einwirk-Timer wie im Fokus, mit den gewohnten Mitteilungen. Zurück nimmt einen Schritt wieder zurück.")
                 .font(.footnote)
                 .foregroundStyle(kBathColor(KPix.m))
                 .multilineTextAlignment(.center)
@@ -261,9 +292,16 @@ struct KBathPreview: View {
                 TimelineView(.periodic(from: .now, by: 0.5)) { context in panel(run, now: context.date) }
             }
         }
+        .task(id: run.currentID) {
+            while !Task.isCancelled {
+                try? await Task.sleep(nanoseconds: 1_000_000_000)
+                autoAdvance()
+            }
+        }
     }
 
-    private func chips(_ run: KBathRun, now: Date) -> some View {
+    private func chips(_ source: KBathRun, now: Date) -> some View {
+        let run = live(source)
         let soaks = run.soaks(now: now)
             .filter { $0.remaining > 0 || $0.hasOpenFollowUp }
             .sorted { $0.remaining < $1.remaining }
@@ -300,12 +338,13 @@ struct KBathPreview: View {
         .accessibilityLabel("\(run.doneOrder.count) von \(run.steps.count) Schritten erledigt")
     }
 
-    private func panel(_ run: KBathRun, now: Date) -> some View {
-        VStack(spacing: 6) {
+    private func panel(_ source: KBathRun, now: Date) -> some View {
+        let run = live(source)
+        return VStack(spacing: 6) {
             Spacer(minLength: 0)
             if run.isFinished {
                 KBathPixelText(text: "Geschafft!", scale: 5, color: KPix.y)
-                message("\(run.steps.count) Schritte erledigt.", color: KPix.q)
+                message(run.steps.count == 1 ? "Erledigt." : "\(run.steps.count) Schritte erledigt.", color: KPix.q)
                 if let note = openRinse(run) { hint(note, color: KPix.a) }
             } else if let step = run.current {
                 KBathPixelText(text: "Schritt \(run.doneOrder.count + 1) von \(run.steps.count)", scale: 2, color: KPix.a)
@@ -316,7 +355,13 @@ struct KBathPreview: View {
                     .lineLimit(5)
                     .minimumScaleFactor(0.55)
                     .padding(.horizontal, 20)
-                if let next = run.readyNext(now: now) {
+                if step.waitsForScan {
+                    hint(run.speed == 1 && sync != nil
+                         ? "Scanne den Sticker am Gerät. Der Schritt hakt sich ab, sobald der Timer läuft. Oder tippe auf „Erledigt“."
+                         : "Im Zeitraffer wird der Scan gleich simuliert.", color: KPix.a)
+                } else if run.isRunning(step.target, now: now) {
+                    hint("\(step.target.title) läuft noch. Du musst nicht warten.", color: KPix.q)
+                } else if let next = run.readyNext(now: now) {
                     hint("\(next.target.title) ist so weit und kommt als Nächstes.", color: KPix.a)
                 } else if let minutes = step.waitMinutes, minutes > 0 {
                     hint("Mit „Erledigt“ starten \(minutes) Minuten Einwirkzeit.", color: KPix.q)
@@ -360,7 +405,10 @@ struct KBathPreview: View {
     private func controls(_ run: KBathRun, now: Date) -> some View {
         VStack(spacing: 8) {
             if run.isFinished {
-                Button(action: onClose) { KBathPixelText(text: "Fertig", scale: 3) }
+                Button {
+                    if writes { sync?.complete() }
+                    onClose()
+                } label: { KBathPixelText(text: writes ? "Abschließen" : "Fertig", scale: 3) }
                     .buttonStyle(KBathButtonStyle(kind: .primary))
             } else if run.currentID != nil {
                 Button { change { $0.finishCurrent(now: $1) } } label: { KBathPixelText(text: "Erledigt", scale: 3) }
@@ -371,6 +419,10 @@ struct KBathPreview: View {
             } else {
                 Button { change { $0.releaseNext(now: $1) } } label: { KBathPixelText(text: "Trotzdem weiter", scale: 2) }
                     .buttonStyle(KBathButtonStyle(kind: .blue))
+            }
+            if let step = run.current, step.isOptional {
+                Button { change { $0.skipCurrent(now: $1) } } label: { KBathPixelText(text: "Heute nicht nötig", scale: 2, color: KPix.q) }
+                    .buttonStyle(KBathButtonStyle(kind: .quiet, height: 42))
             }
             HStack(spacing: 12) {
                 if run.isFinished {
@@ -415,10 +467,30 @@ struct KBathPreview: View {
 
     private func start(speed: Double) {
         let now = Date()
-        let fresh = KBathRun(steps: steps, speed: speed, now: now)
+        var fresh = KBathRun(steps: steps, speed: speed, now: now, room: room)
+        if speed == 1, let sync {
+            let state = sync.initial()
+            fresh = KBathRun(steps: steps, speed: speed, now: now, room: room,
+                             done: state.done, soakStarts: state.soak, released: state.released)
+        }
         stage = KBathStage(from: stage.position(now), to: destination(fresh), start: now, animated: animationsAllowed)
         run = fresh
         keepAwake(speed == 1)
+    }
+
+    // NFC-Schritt: wartet auf den Scan. Im Zeitraffer wird er nach ein paar Sekunden gespielt.
+    private func autoAdvance() {
+        guard let current = run, let step = current.current, step.waitsForScan else { return }
+        let now = Date()
+        if current.speed == 1 {
+            guard sync != nil, live(current).scanArrived(now: now) else { return }
+            change { $0.finishCurrent(now: $1) }
+        } else if now.timeIntervalSince(current.currentSince) > 4 {
+            change { run, date in
+                run.external[step.target] = KBathExternal(start: date, end: date.addingTimeInterval(150))
+                run.finishCurrent(now: date)
+            }
+        }
     }
 
     private func restStage() {
@@ -430,7 +502,16 @@ struct KBathPreview: View {
         // Schutz vor versehentlichem Doppeltippen.
         guard var updated = run, now.timeIntervalSince(stage.start) > 0.35 else { return }
         let before = updated.doneOrder.count
+        let doneBefore = Set(updated.doneOrder)
+        let releasedBefore = updated.released
         edit(&updated, now)
+        if writes, let sync {
+            let doneAfter = Set(updated.doneOrder)
+            for id in updated.doneOrder where !doneBefore.contains(id) { sync.markDone(id, updated.soakStart[id] != nil) }
+            for id in doneBefore.subtracting(doneAfter) { sync.unmark(id) }
+            for id in updated.released.subtracting(releasedBefore) { sync.release(id) }
+            for id in releasedBefore.subtracting(updated.released) { sync.unrelease(id) }
+        }
         stage = KBathStage(from: stage.position(now), to: destination(updated), start: now, animated: animationsAllowed)
         run = updated
         if hapticsAllowed && updated.doneOrder.count > before { buzz(finished: updated.isFinished) }
