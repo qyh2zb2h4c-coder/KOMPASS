@@ -3,7 +3,7 @@ import SwiftUI
 // B222: 8-Bit-Bausteine fuer Widgets, Sperrbildschirm und das NFC-Popup.
 // Reine Anzeige. Keine Daten, keine Aktionen.
 
-enum KPix {
+enum KPal {
     static let night = Color(red: 0.055, green: 0.082, blue: 0.145)
     static let night2 = Color(red: 0.090, green: 0.130, blue: 0.225)
     static let blue = Color(red: 0.31, green: 0.64, blue: 1.0)
@@ -29,8 +29,8 @@ enum KPixelKind: String {
 
     var palette: [Character: Color] {
         var colors: [Character: Color] = [
-            "o": KPix.ink, "b": KPix.light, "d": KPix.shade, "r": KPix.orange,
-            "y": KPix.yellow, "g": KPix.blue, "h": Color(red: 0.75, green: 0.89, blue: 1.0),
+            "o": KPal.ink, "b": KPal.light, "d": KPal.shade, "r": KPal.orange,
+            "y": KPal.yellow, "g": KPal.blue, "h": Color(red: 0.75, green: 0.89, blue: 1.0),
             "w": .white
         ]
         if self == .dryer {
@@ -166,13 +166,13 @@ struct KPixelFrame: Shape {
 struct KPixelBar: View {
     var progress: Double
     var segments = 12
-    var tint: Color = KPix.orange
+    var tint: Color = KPal.orange
     var body: some View {
         HStack(spacing: 2) {
             ForEach(0..<segments, id: \.self) { index in
                 Rectangle()
-                    .fill(Double(index) < progress * Double(segments) ? tint : KPix.night2)
-                    .overlay(Rectangle().stroke(KPix.ink.opacity(0.55), lineWidth: 1))
+                    .fill(Double(index) < progress * Double(segments) ? tint : KPal.night2)
+                    .overlay(Rectangle().stroke(KPal.ink.opacity(0.55), lineWidth: 1))
             }
         }
         .frame(height: 8)
@@ -191,9 +191,9 @@ struct KPixelButton: View {
         }
         .frame(maxWidth: .infinity)
         .padding(.vertical, 7)
-        .foregroundStyle(filled ? KPix.ink : Color.white)
-        .background(filled ? KPix.orange : KPix.night2, in: KPixelFrame(notch: 3))
-        .overlay(KPixelFrame(notch: 3).stroke(filled ? KPix.yellow : KPix.blue.opacity(0.6), lineWidth: 1.5))
+        .foregroundStyle(filled ? KPal.ink : Color.white)
+        .background(filled ? KPal.orange : KPal.night2, in: KPixelFrame(notch: 3))
+        .overlay(KPixelFrame(notch: 3).stroke(filled ? KPal.yellow : KPal.blue.opacity(0.6), lineWidth: 1.5))
     }
 }
 
@@ -249,7 +249,7 @@ struct KDeviceColumn: View {
                 .opacity(running || finished ? 1 : 0.5)
             Text(KPixelClock.short(device))
                 .font(.system(size: 8, weight: .heavy, design: .monospaced))
-                .foregroundStyle(KPix.muted)
+                .foregroundStyle(KPal.muted)
                 .lineLimit(1).minimumScaleFactor(0.7)
             if running, let timer {
                 Text(timerInterval: date...timer.endsAt, countsDown: true)
@@ -261,13 +261,13 @@ struct KDeviceColumn: View {
             } else if finished {
                 Text("FERTIG")
                     .font(.system(size: 12, weight: .heavy, design: .monospaced))
-                    .foregroundStyle(KPix.green)
+                    .foregroundStyle(KPal.green)
                     .lineLimit(1).minimumScaleFactor(0.6)
-                if showBar { KPixelBar(progress: 1, segments: 8, tint: KPix.green) }
+                if showBar { KPixelBar(progress: 1, segments: 8, tint: KPal.green) }
             } else {
                 Text("FREI")
                     .font(.system(size: 12, weight: .heavy, design: .monospaced))
-                    .foregroundStyle(KPix.muted)
+                    .foregroundStyle(KPal.muted)
                     .lineLimit(1).minimumScaleFactor(0.6)
                 if showBar { KPixelBar(progress: 0, segments: 8) }
             }
@@ -290,7 +290,7 @@ struct KWDevicesContent: View {
                 Spacer()
                 Text(runningCount(devices) == 0 ? "ALLES RUHIG" : "\(runningCount(devices)) LÄUFT")
                     .font(.system(size: 8, weight: .heavy, design: .monospaced))
-                    .foregroundStyle(runningCount(devices) == 0 ? KPix.muted : KPix.orange)
+                    .foregroundStyle(runningCount(devices) == 0 ? KPal.muted : KPal.orange)
             }
             HStack(alignment: .top, spacing: layout == .small ? 2 : 8) {
                 ForEach(devices, id: \.self) { device in
@@ -331,13 +331,13 @@ struct KWOverviewContent: View {
                 Spacer(minLength: 2)
                 if layout != .small {
                     Text(date.formatted(.dateTime.weekday(.abbreviated).day().month(.abbreviated)).uppercased())
-                        .font(.system(size: 9, weight: .heavy, design: .monospaced)).foregroundStyle(KPix.muted)
+                        .font(.system(size: 9, weight: .heavy, design: .monospaced)).foregroundStyle(KPal.muted)
                         .lineLimit(1)
                 }
             }
             VStack(alignment: .leading, spacing: 3) {
                 Text(task == nil ? "RUHIGER MOMENT" : "DEIN NÄCHSTER SCHRITT")
-                    .font(.system(size: 9, weight: .heavy, design: .monospaced)).foregroundStyle(KPix.orange)
+                    .font(.system(size: 9, weight: .heavy, design: .monospaced)).foregroundStyle(KPal.orange)
                 Text(task?.title ?? (snapshot == nil ? "KOMPASS öffnen" : "Gerade nichts fällig"))
                     .font(.system(size: layout == .large ? 21 : (layout == .small ? 15 : 18), weight: .heavy, design: .rounded))
                     .foregroundStyle(.white)
@@ -345,7 +345,7 @@ struct KWOverviewContent: View {
                     .minimumScaleFactor(0.8)
                 if layout != .small, let step = task?.nextStep, !step.isEmpty {
                     Text("Anfangen mit: " + step)
-                        .font(.system(size: 11, weight: .medium)).foregroundStyle(KPix.muted)
+                        .font(.system(size: 11, weight: .medium)).foregroundStyle(KPal.muted)
                         .lineLimit(layout == .large ? 2 : 1)
                 }
             }
@@ -364,7 +364,7 @@ struct KWOverviewContent: View {
                 }
             }
             if layout == .large {
-                Rectangle().fill(KPix.blue.opacity(0.35)).frame(height: 2)
+                Rectangle().fill(KPal.blue.opacity(0.35)).frame(height: 2)
                 HStack(alignment: .top, spacing: 6) {
                     ForEach(["Waschmaschine", "Trockner", "Spülmaschine"], id: \.self) { device in
                         KLink(destination: KWidgetLink.timer(device)) {
@@ -382,9 +382,9 @@ struct KWOverviewContent: View {
                     Text("TIPPEN ZUM START").font(.system(size: 9, weight: .heavy, design: .monospaced)).lineLimit(1)
                         .minimumScaleFactor(0.7)
                 }
-                .foregroundStyle(KPix.ink)
+                .foregroundStyle(KPal.ink)
                 .frame(maxWidth: .infinity).padding(.vertical, 6)
-                .background(KPix.orange, in: KPixelFrame(notch: 3))
+                .background(KPal.orange, in: KPixelFrame(notch: 3))
             }
             if layout != .small {
                 HStack(spacing: 8) {
@@ -403,14 +403,14 @@ struct KWOverviewContent: View {
     private func chip(icon: String, text: String, hot: Bool) -> some View {
         HStack(spacing: 5) {
             Image(systemName: icon).font(.system(size: 10, weight: .bold))
-                .foregroundStyle(hot ? KPix.orange : KPix.blue)
+                .foregroundStyle(hot ? KPal.orange : KPal.blue)
             Text(text).font(.system(size: 10, weight: .bold, design: .monospaced))
                 .foregroundStyle(.white).lineLimit(1)
             Spacer(minLength: 0)
         }
         .padding(.horizontal, 7).padding(.vertical, 5)
         .frame(maxWidth: .infinity)
-        .background(KPix.night2, in: KPixelFrame(notch: 3))
+        .background(KPal.night2, in: KPixelFrame(notch: 3))
     }
 }
 
@@ -418,10 +418,10 @@ struct KWOverviewContent: View {
 struct KWidgetBackdrop: View {
     var body: some View {
         ZStack {
-            LinearGradient(colors: [KPix.night2, KPix.night], startPoint: .top, endPoint: .bottom)
+            LinearGradient(colors: [KPal.night2, KPal.night], startPoint: .top, endPoint: .bottom)
             GeometryReader { proxy in
                 KPixelFrame(notch: 5)
-                    .stroke(KPix.blue.opacity(0.55), lineWidth: 2)
+                    .stroke(KPal.blue.opacity(0.55), lineWidth: 2)
                     .padding(4)
                     .frame(width: proxy.size.width, height: proxy.size.height)
             }

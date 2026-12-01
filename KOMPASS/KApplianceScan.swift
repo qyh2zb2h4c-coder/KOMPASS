@@ -43,7 +43,7 @@ struct KApplianceScanView: View {
         let _ = revision
         let record = KTimerStore.record("appliance." + scan.device)
         ZStack {
-            LinearGradient(colors: [KPix.night2, KPix.night], startPoint: .top, endPoint: .bottom)
+            LinearGradient(colors: [KPal.night2, KPal.night], startPoint: .top, endPoint: .bottom)
                 .ignoresSafeArea()
             VStack(spacing: 18) {
                 Spacer(minLength: 8)
@@ -56,7 +56,7 @@ struct KApplianceScanView: View {
             .padding(22)
         }
         .overlay(
-            KPixelFrame(notch: 8).stroke(KPix.blue.opacity(0.5), lineWidth: 3)
+            KPixelFrame(notch: 8).stroke(KPal.blue.opacity(0.5), lineWidth: 3)
                 .padding(10).ignoresSafeArea().allowsHitTesting(false)
         )
         .onReceive(NotificationCenter.default.publisher(for: KTimerStore.didChange)) { _ in revision += 1 }
@@ -80,28 +80,28 @@ struct KApplianceScanView: View {
                 .offset(x: running && !reduceMotion && frame % 2 == 1 ? 2 : 0)
             Text(KPixelClock.short(scan.device) + (running ? " LÄUFT" : (finished ? " FERTIG" : " FREI")))
                 .font(.system(size: 15, weight: .heavy, design: .monospaced))
-                .foregroundStyle(running ? KPix.orange : (finished ? KPix.green : KPix.muted))
+                .foregroundStyle(running ? KPal.orange : (finished ? KPal.green : KPal.muted))
             if let record, running || finished {
                 Text(KPixelClock.text(seconds))
                     .font(.system(size: 52, weight: .heavy, design: .monospaced))
                     .foregroundStyle(.white).monospacedDigit()
                     .accessibilityLabel(running ? "Verbleibende Zeit" : "Abgelaufen")
                 KPixelBar(progress: running ? 1 - Double(seconds) / Double(max(1, record.minutes * 60)) : 1,
-                          segments: 16, tint: finished ? KPix.green : KPix.orange)
+                          segments: 16, tint: finished ? KPal.green : KPal.orange)
                     .frame(maxWidth: 260)
                 Text(running
                      ? "Fertig um " + record.endsAt.formatted(date: .omitted, time: .shortened)
                      : "Du kannst jetzt weitermachen.")
-                    .font(.system(size: 14, weight: .semibold)).foregroundStyle(KPix.muted)
+                    .font(.system(size: 14, weight: .semibold)).foregroundStyle(KPal.muted)
             } else {
                 Text("Kein Timer aktiv")
                     .font(.system(size: 20, weight: .heavy, design: .rounded)).foregroundStyle(.white)
                 Text("Standard: \(KTimerStore.defaultMinutes(scan.device)) Minuten")
-                    .font(.system(size: 14, weight: .semibold)).foregroundStyle(KPix.muted)
+                    .font(.system(size: 14, weight: .semibold)).foregroundStyle(KPal.muted)
             }
             if !scan.notificationsAllowed {
                 Text("Mitteilungen sind für KOMPASS aus. Am Ende kommt kein Hinweis. Das lässt sich in den iOS-Einstellungen ändern.")
-                    .font(.system(size: 12)).foregroundStyle(KPix.yellow)
+                    .font(.system(size: 12)).foregroundStyle(KPal.yellow)
                     .multilineTextAlignment(.center).frame(maxWidth: 300)
             }
         }

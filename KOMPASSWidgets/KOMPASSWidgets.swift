@@ -177,23 +177,23 @@ private struct KFocusActivityWidget: Widget {
     var body: some WidgetConfiguration {
         ActivityConfiguration(for: KFocusActivityAttributes.self) { context in
             HStack(spacing: 12) {
-                Image(systemName: "stopwatch.fill").font(.title2).foregroundStyle(KPix.orange)
+                Image(systemName: "stopwatch.fill").font(.title2).foregroundStyle(KPal.orange)
                 VStack(alignment: .leading, spacing: 4) {
                     Text("KOMPASS · " + (context.state.running ? "Fokus läuft" : "Fokus pausiert"))
-                        .font(.caption.weight(.semibold)).foregroundStyle(KPix.orange)
+                        .font(.caption.weight(.semibold)).foregroundStyle(KPal.orange)
                     Text(context.state.taskTitle).font(.headline).lineLimit(1)
                     timer(context.state).font(.title3.monospacedDigit().weight(.semibold))
                 }
                 Spacer(minLength: 0)
             }
             .padding(13)
-            .activityBackgroundTint(KPix.night)
+            .activityBackgroundTint(KPal.night)
             .activitySystemActionForegroundColor(.white)
             .widgetURL(URL(string: "kompass://focus/" + context.attributes.taskID))
         } dynamicIsland: { context in
             DynamicIsland {
                 DynamicIslandExpandedRegion(.leading) {
-                    Image(systemName: "stopwatch.fill").foregroundStyle(KPix.orange)
+                    Image(systemName: "stopwatch.fill").foregroundStyle(KPal.orange)
                 }
                 DynamicIslandExpandedRegion(.center) {
                     Text(context.state.taskTitle).font(.subheadline.weight(.semibold)).lineLimit(1)
@@ -203,14 +203,14 @@ private struct KFocusActivityWidget: Widget {
                 }
                 DynamicIslandExpandedRegion(.bottom) {
                     Text(context.state.running ? "Du bist gerade dran." : "Dein Fokus ist pausiert.")
-                        .font(.caption).foregroundStyle(KPix.muted)
+                        .font(.caption).foregroundStyle(KPal.muted)
                 }
             } compactLeading: {
-                Image(systemName: "stopwatch.fill").foregroundStyle(KPix.orange)
+                Image(systemName: "stopwatch.fill").foregroundStyle(KPal.orange)
             } compactTrailing: {
                 timer(context.state).font(.caption2.monospacedDigit())
             } minimal: {
-                Image(systemName: "stopwatch.fill").foregroundStyle(KPix.orange)
+                Image(systemName: "stopwatch.fill").foregroundStyle(KPal.orange)
             }
             .widgetURL(URL(string: "kompass://focus/" + context.attributes.taskID))
         }
@@ -241,7 +241,7 @@ private struct KTimerActivityWidget: Widget {
                 VStack(alignment: .leading, spacing: 3) {
                     Text(KPixelClock.short(context.attributes.device) + (context.isStale ? " · FERTIG" : " LÄUFT"))
                         .font(.system(size: 10, weight: .heavy, design: .monospaced))
-                        .foregroundStyle(context.isStale ? KPix.green : KPix.orange)
+                        .foregroundStyle(context.isStale ? KPal.green : KPal.orange)
                     if context.isStale {
                         Text("Du kannst weitermachen")
                             .font(.system(size: 17, weight: .heavy, design: .rounded)).foregroundStyle(.white)
@@ -251,12 +251,12 @@ private struct KTimerActivityWidget: Widget {
                             .foregroundStyle(.white).monospacedDigit()
                     }
                     Text("Fertig um " + context.state.endsAt.formatted(date: .omitted, time: .shortened))
-                        .font(.system(size: 10, weight: .medium)).foregroundStyle(KPix.muted)
+                        .font(.system(size: 10, weight: .medium)).foregroundStyle(KPal.muted)
                 }
                 Spacer(minLength: 0)
             }
             .padding(13)
-            .activityBackgroundTint(KPix.night)
+            .activityBackgroundTint(KPal.night)
             .activitySystemActionForegroundColor(.white)
             .widgetURL(KWidgetLink.timer(context.attributes.device))
         } dynamicIsland: { context in
@@ -274,15 +274,15 @@ private struct KTimerActivityWidget: Widget {
                 }
                 DynamicIslandExpandedRegion(.bottom) {
                     Text("Fertig um " + context.state.endsAt.formatted(date: .omitted, time: .shortened))
-                        .font(.caption).foregroundStyle(KPix.muted)
+                        .font(.caption).foregroundStyle(KPal.muted)
                 }
             } compactLeading: {
-                Image(systemName: "washer").foregroundStyle(KPix.orange)
+                Image(systemName: "washer").foregroundStyle(KPal.orange)
             } compactTrailing: {
                 Text(timerInterval: Date()...context.state.endsAt, countsDown: true)
                     .font(.caption2.monospacedDigit()).frame(maxWidth: 48)
             } minimal: {
-                Image(systemName: "washer").foregroundStyle(KPix.orange)
+                Image(systemName: "washer").foregroundStyle(KPal.orange)
             }
             .widgetURL(KWidgetLink.timer(context.attributes.device))
         }
