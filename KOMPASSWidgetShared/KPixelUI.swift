@@ -262,11 +262,13 @@ struct KDeviceColumn: View {
                 Text("FERTIG")
                     .font(.system(size: 12, weight: .heavy, design: .monospaced))
                     .foregroundStyle(KPix.green)
+                    .lineLimit(1).minimumScaleFactor(0.6)
                 if showBar { KPixelBar(progress: 1, segments: 8, tint: KPix.green) }
             } else {
                 Text("FREI")
                     .font(.system(size: 12, weight: .heavy, design: .monospaced))
                     .foregroundStyle(KPix.muted)
+                    .lineLimit(1).minimumScaleFactor(0.6)
                 if showBar { KPixelBar(progress: 0, segments: 8) }
             }
         }
@@ -325,9 +327,13 @@ struct KWOverviewContent: View {
             HStack(spacing: 6) {
                 KPixelSprite(kind: .compass).frame(width: 17, height: 17)
                 Text("KOMPASS").font(.system(size: 12, weight: .heavy, design: .monospaced)).foregroundStyle(.white)
-                Spacer()
-                Text(date.formatted(.dateTime.weekday(.abbreviated).day().month(.abbreviated)).uppercased())
-                    .font(.system(size: 9, weight: .heavy, design: .monospaced)).foregroundStyle(KPix.muted)
+                    .lineLimit(1).minimumScaleFactor(0.7)
+                Spacer(minLength: 2)
+                if layout != .small {
+                    Text(date.formatted(.dateTime.weekday(.abbreviated).day().month(.abbreviated)).uppercased())
+                        .font(.system(size: 9, weight: .heavy, design: .monospaced)).foregroundStyle(KPix.muted)
+                        .lineLimit(1)
+                }
             }
             VStack(alignment: .leading, spacing: 3) {
                 Text(task == nil ? "RUHIGER MOMENT" : "DEIN NÄCHSTER SCHRITT")
@@ -353,7 +359,7 @@ struct KWOverviewContent: View {
                     KLink(destination: KWidgetLink.medication) {
                         chip(icon: pending ? "pills.fill" : "checkmark",
                              text: snapshot == nil ? "App öffnen" : (pending ? "Offen" : "Erledigt"), hot: pending)
-                            .frame(maxWidth: layout == .large ? .infinity : 96)
+                            .frame(maxWidth: 104)
                     }
                 }
             }
@@ -370,6 +376,16 @@ struct KWOverviewContent: View {
                 }
             }
             Spacer(minLength: 0)
+            if layout == .small {
+                HStack(spacing: 5) {
+                    Image(systemName: "play.fill").font(.system(size: 9, weight: .black))
+                    Text("TIPPEN ZUM START").font(.system(size: 9, weight: .heavy, design: .monospaced)).lineLimit(1)
+                        .minimumScaleFactor(0.7)
+                }
+                .foregroundStyle(KPix.ink)
+                .frame(maxWidth: .infinity).padding(.vertical, 6)
+                .background(KPix.orange, in: KPixelFrame(notch: 3))
+            }
             if layout != .small {
                 HStack(spacing: 8) {
                     KLink(destination: task.map { KWidgetLink.focus($0.id) } ?? KWidgetLink.now) {
