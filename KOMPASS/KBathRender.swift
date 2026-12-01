@@ -180,9 +180,23 @@ struct KBathSpot {
     var pointX: Int, pointY: Int
     var kneel = false
 
+    // Hoehe, in der gesprueht wird (unterhalb des Gesichts).
+    var sprayY: Int {
+        switch stand {
+        case 4: return 196
+        case 76: return 176
+        case 152: return pointY < 170 ? 160 : 183
+        case 244: return 186
+        case 326: return 179
+        case 442: return 178
+        case 484: return 176
+        default: return 203
+        }
+    }
+
     static func of(_ target: KBathTarget) -> KBathSpot {
         switch target {
-        case .trockner: return KBathSpot(stand: 4, wipeX: 45, wipeY: 191, swingX: 8, swingY: 4, pointX: 52, pointY: 196)
+        case .trockner: return KBathSpot(stand: 4, wipeX: 48, wipeY: 198, swingX: 7, swingY: 3, pointX: 58, pointY: 201, kneel: true)
         case .regal: return KBathSpot(stand: 76, wipeX: 120, wipeY: 167, swingX: 12, swingY: 3, pointX: 124, pointY: 170)
         case .spiegel: return KBathSpot(stand: 152, wipeX: 204, wipeY: 153, swingX: 13, swingY: 10, pointX: 208, pointY: 150)
         case .waschbecken: return KBathSpot(stand: 152, wipeX: 199, wipeY: 181, swingX: 9, swingY: 4, pointX: 206, pointY: 180)
@@ -302,12 +316,18 @@ enum KBathScene {
 
     private static func handPosition(_ action: KBathAction, spot: KBathSpot, k: Int) -> (Int, Int) {
         let t = Double(k)
+        let raw = rawHand(action, spot: spot, k: k, t: t)
+        // Die Hand bleibt vor der Figur, damit nichts das Gesicht verdeckt.
+        return (max(raw.0, spot.stand + 37), raw.1)
+    }
+
+    private static func rawHand(_ action: KBathAction, spot: KBathSpot, k: Int, t: Double) -> (Int, Int) {
         switch action {
         case .wischen:
             return (spot.wipeX + Int(Double(spot.swingX) * sin(t * 0.55)),
                     spot.wipeY + Int(Double(spot.swingY) * cos(t * 0.55)))
         case .spruehen:
-            return (spot.pointX - 28, spot.pointY + ((k / 4) % 2))
+            return (spot.stand + 39, spot.sprayY + ((k / 4) % 2))
         case .einfuellen:
             return (spot.pointX - 21, spot.pointY - 12)
         case .streuen:
@@ -318,7 +338,7 @@ enum KBathScene {
             let stroke = (cycle * 2).truncatingRemainder(dividingBy: 1)
             return (spot.wipeX - 12 + column, spot.wipeY - spot.swingY + Int(Double(2 * spot.swingY + 14) * stroke))
         case .buersten:
-            return (spot.pointX - 25 + [-3, -1, 1, 3, 1, -1][(k / 2) % 6], spot.pointY - 15)
+            return (spot.pointX - 19 + [-3, -1, 1, 3, 1, -1][(k / 2) % 6], spot.pointY - (spot.kneel ? 9 : 15))
         case .schrauben:
             return (spot.pointX - 16, spot.pointY - 8 + Int(4 * sin(t * 0.5)))
         }
