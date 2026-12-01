@@ -51,6 +51,10 @@ enum KTimerStore {
             UserDefaults.standard.set(data, forKey: key)
             announceChange()
         }
+        if id.hasPrefix("appliance.") {
+            let device = String(id.dropFirst("appliance.".count))
+            await MainActor.run { KApplianceMirror.began(device: device, endsAt: item.endsAt, minutes: duration) }
+        }
         center.removePendingNotificationRequests(withIdentifiers: ["kompass.b5.timer." + id])
         if granted {
             let content = UNMutableNotificationContent()
@@ -70,6 +74,10 @@ enum KTimerStore {
             announceChange()
         }
         UNUserNotificationCenter.current().removePendingNotificationRequests(withIdentifiers: ["kompass.b5.timer." + id])
+        if id.hasPrefix("appliance.") {
+            let device = String(id.dropFirst("appliance.".count))
+            Task { @MainActor in KApplianceMirror.ended(device: device) }
+        }
     }
 }
 
@@ -201,16 +209,15 @@ enum KApplianceChoice: String, AppEnum {
 struct KStartApplianceTimerIntent: AppIntent {
     static var title: LocalizedStringResource = "Haushaltstimer starten"
     static var description = IntentDescription("Startet den gespeicherten KOMPASS-Timer für ein Haushaltsgerät.")
-    static var openAppWhenRun: Bool = false
+    // B222: Beim Scannen oeffnet sich KOMPASS und zeigt das Popup mit dem laufenden Timer.
+    static var openAppWhenRun: Bool = true
     @Parameter(title: "Gerät") var appliance: KApplianceChoice
-    func perform() async throws -> some IntentResult & ProvidesDialog {
+    func perform() async throws -> some IntentResult {
         let device = appliance.title
         let minutes = KTimerStore.defaultMinutes(device)
         let granted = await KTimerStore.start(id: "appliance." + device, title: device, minutes: minutes)
-        if granted {
-            return .result(dialog: "Haushaltstimer gestartet.")
-        }
-        return .result(dialog: "Timer gespeichert. Bitte Benachrichtigungen für KOMPASS erlauben.")
+        KApplianceScan.remember(device: device, notificationsAllowed: granted)
+        return .result()
     }
 }
 
