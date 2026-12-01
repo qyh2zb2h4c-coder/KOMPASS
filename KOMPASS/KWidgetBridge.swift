@@ -50,6 +50,46 @@ import ActivityKit
     }
 }
 
+// B222: Geraete-Timer als Anzeige-Kopie fuer Widgets und Sperrbildschirm.
+// Die echten Timer und ihre Mitteilungen bleiben unveraendert in KTimerStore.
+@MainActor enum KApplianceMirror {
+    static func publish() {
+        let now = Date()
+        let timers = KTimerStore.records()
+            .filter { $0.id.hasPrefix("appliance.") && $0.endsAt > now.addingTimeInterval(-2 * 3600) }
+            .map { KWidgetTimer(id: $0.id, title: $0.title, endsAt: $0.endsAt, minutes: $0.minutes) }
+        if KWidgetSharedStore.saveTimers(timers) {
+            WidgetCenter.shared.reloadTimelines(ofKind: KWidgetConstants.devicesKind)
+            WidgetCenter.shared.reloadTimelines(ofKind: KWidgetConstants.overviewKind)
+            WidgetCenter.shared.reloadTimelines(ofKind: KWidgetConstants.lockKind)
+        }
+    }
+
+    static func began(device: String, endsAt: Date, minutes: Int) {
+        publish()
+        guard ActivityAuthorizationInfo().areActivitiesEnabled else { return }
+        let state = KTimerActivityAttributes.ContentState(endsAt: endsAt, minutes: minutes)
+        let content = ActivityContent(state: state, staleDate: endsAt)
+        if let current = Activity<KTimerActivityAttributes>.activities.first(where: { $0.attributes.device == device }) {
+            Task { await current.update(content) }
+        } else {
+            do {
+                _ = try Activity<KTimerActivityAttributes>.request(
+                    attributes: KTimerActivityAttributes(device: device), content: content, pushType: nil)
+            } catch {
+                // Das iPhone kann Live-Aktivitaeten ablehnen. Timer und Mitteilung laufen trotzdem.
+            }
+        }
+    }
+
+    static func ended(device: String) {
+        publish()
+        for activity in Activity<KTimerActivityAttributes>.activities where activity.attributes.device == device {
+            Task { await activity.end(nil, dismissalPolicy: .immediate) }
+        }
+    }
+}
+
 // Eine Live-Aktivitaet pro fokussiertem Vorgang. Keine automatischen Medikamente,
 // keine Aufgaben-Abschluesse aus der Extension heraus.
 @MainActor enum KFocusLiveActivity {

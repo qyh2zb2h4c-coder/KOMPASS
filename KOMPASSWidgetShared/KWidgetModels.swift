@@ -1,13 +1,36 @@
 import Foundation
+#if canImport(ActivityKit)
 import ActivityKit
+#endif
 
 // W-01: Ausschliesslich Anzeige-Daten fuer Widgets. Bestehende AppState-/Kalender-
 // und Backup-Modelle werden NICHT in die Extension gegeben oder veraendert.
 enum KWidgetConstants {
-    static let suite = "group.de.kompass.privat.app"
+    static let defaultSuite = "group.de.kompass.privat.app"
+    // SideStore schreibt die tatsaechlich registrierte App-Gruppe als "ALTAppGroups" in die
+    // Info.plist (oft mit angehaengter Team-ID). App und Widget lesen dieselbe Gruppe,
+    // sonst bleibt das Widget leer. Ohne Eintrag gilt die feste Kennung.
+    static let suite: String = {
+        let groups = Bundle.main.object(forInfoDictionaryKey: "ALTAppGroups") as? [String] ?? []
+        return groups.first(where: { $0.hasPrefix(defaultSuite) }) ?? groups.first ?? defaultSuite
+    }()
     static let snapshotKey = "kompass.widget.summary.v1"
+    static let timersKey = "kompass.widget.timers.v1"
     static let overviewKind = "KOMPASSOverview"
     static let lockKind = "KOMPASSLock"
+    static let devicesKind = "KOMPASSDevices"
+}
+
+// Geraete-Timer als reine Anzeige-Kopie fuer Widget und Sperrbildschirm.
+struct KWidgetTimer: Codable, Equatable, Identifiable {
+    let id: String
+    let title: String
+    let endsAt: Date
+    let minutes: Int
+    func progress(at date: Date) -> Double {
+        let total = Double(max(1, minutes * 60))
+        return max(0, min(1, 1 - endsAt.timeIntervalSince(date) / total))
+    }
 }
 
 struct KWidgetTask: Codable, Equatable, Identifiable {
@@ -85,6 +108,31 @@ enum KWidgetSharedStore {
     }
 }
 
+extension KWidgetSharedStore {
+    static func loadTimers() -> [KWidgetTimer] {
+        guard let defaults = UserDefaults(suiteName: KWidgetConstants.suite),
+              let data = defaults.data(forKey: KWidgetConstants.timersKey),
+              let value = try? JSONDecoder().decode([KWidgetTimer].self, from: data) else { return [] }
+        return value
+    }
+    @discardableResult static func saveTimers(_ timers: [KWidgetTimer]) -> Bool {
+        guard let defaults = UserDefaults(suiteName: KWidgetConstants.suite),
+              let data = try? JSONEncoder().encode(timers) else { return false }
+        if defaults.data(forKey: KWidgetConstants.timersKey) == data { return false }
+        defaults.set(data, forKey: KWidgetConstants.timersKey)
+        return true
+    }
+}
+
+#if canImport(ActivityKit)
+struct KTimerActivityAttributes: ActivityAttributes {
+    struct ContentState: Codable, Hashable {
+        var endsAt: Date
+        var minutes: Int
+    }
+    var device: String
+}
+
 struct KFocusActivityAttributes: ActivityAttributes {
     struct ContentState: Codable, Hashable {
         var taskTitle: String
@@ -95,11 +143,17 @@ struct KFocusActivityAttributes: ActivityAttributes {
     }
     var taskID: String
 }
+#endif
 
 enum KWidgetLink {
     static let now = URL(string: "kompass://now")!
     static let thought = URL(string: "kompass://thought")!
     static let calendar = URL(string: "kompass://calendar")!
     static let medication = URL(string: "kompass://medication")!
+    static func timer(_ device: String) -> URL {
+        var parts = URLComponents()
+        parts.scheme = "kompass"; parts.host = "timer"; parts.path = "/" + device
+        return parts.url ?? URL(string: "kompass://timer")!
+    }
     static func focus(_ id: UUID) -> URL { URL(string: "kompass://focus/\(id.uuidString)")! }
 }

@@ -290,6 +290,7 @@ struct K2ExperienceRoot: View {
     @State private var quickOpen = false
     @State private var activeSheet: K2QuickSheet?
     @State private var widgetMedicationOpen = false
+    @State private var scanPopup: KApplianceScan?
     @State private var reward: KRewardMoment?
     @State private var splashShown = true
     @State private var portalFocus: KFocusRequest?
@@ -370,7 +371,22 @@ struct K2ExperienceRoot: View {
         }
         .onOpenURL { url in handleWidgetURL(url) }
         .onChange(of: scenePhase) { _, phase in
-            if phase == .active { publishWidgetSummary() }
+            if phase == .active {
+                publishWidgetSummary()
+                KApplianceMirror.publish()
+                if let scan = KApplianceScan.takePending() { splashShown = false; scanPopup = scan }
+            }
+        }
+        .task {
+            // Der NFC-Kurzbefehl kann seinen Vermerk einen Moment nach dem Oeffnen der App ablegen.
+            for _ in 0..<8 {
+                if let scan = KApplianceScan.takePending() { splashShown = false; scanPopup = scan; break }
+                try? await Task.sleep(for: .milliseconds(500))
+            }
+            KApplianceMirror.publish()
+        }
+        .fullScreenCover(item: $scanPopup) { scan in
+            KApplianceScanView(scan: scan) { scanPopup = nil }
         }
         .onChange(of: widgetManualFocus) { _, _ in publishWidgetSummary() }
         .onChange(of: widgetFocusIDs) { _, _ in publishWidgetSummary() }
@@ -436,6 +452,11 @@ struct K2ExperienceRoot: View {
         case "medication":
             tab = .now
             widgetMedicationOpen = true
+        case "timer":
+            tab = .now
+            if let device = url.pathComponents.dropFirst().first, KTimerStore.appliances.contains(device) {
+                scanPopup = KApplianceScan(device: device)
+            }
         case "focus":
             tab = .now
             let rawID = url.pathComponents.dropFirst().first
