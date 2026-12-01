@@ -1,0 +1,48 @@
+ok      Schritt 1: wc/einfuellen
+ok      Schritt 2: wc/spruehen
+ok      Schritt 3: wc/streuen
+ok      Schritt 4: duscharmatur/spruehen
+ok      Schritt 5: scheibe/spruehen
+ok      Schritt 6: waschbecken/spruehen
+ok      Schritt 7: spiegel/wischen
+ok      Schritt 8: regal/wischen
+ok      Schritt 9: heizung/wischen
+ok      Schritt 10: abfluss/schrauben
+ok      Schritt 11: abfluss/einfuellen
+ok      Schritt 12: trockner/buersten
+ok      Schritt 13: trockner/wischen
+ok      beginnt mit dem WC-Pulver
+ok      Schritte 1 und 2 warten
+ok      Einwirkzeit startet mit Erledigt
+ok      Zeitraffer 30-fach
+ok      Zurück stellt alles wieder her
+ok      Später wechselt den Schritt
+ok      fertig eingewirkt kommt als Nächstes
+ok      Pause, solange das WC wirkt
+ok      zeigt Restzeit
+ok      Trotzdem weiter gibt Schritt 1 frei
+ok      alle 13 Schritte erledigbar
+ok      nach 10 Minuten geht es weiter
+ok      Weiter wählt Schritt 1
+ok      gespeichert 00-start
+ok      gespeichert 01-schritt
+ok      gespeichert 02-schritt
+ok      gespeichert 03-schritt
+ok      gespeichert 04-schritt
+ok      gespeichert 05-schritt
+ok      gespeichert 06-schritt
+ok      gespeichert 07-schritt
+ok      gespeichert 08-schritt
+ok      gespeichert 09-schritt
+ok      gespeichert 10-schritt
+ok      gespeichert 11-schritt
+ok      gespeichert 12-schritt
+ok      gespeichert 13-schritt
+ok      Durchlauf vollständig
+ok      gespeichert 30-fertig
+ok      gespeichert 31-pause
+ok      gespeichert 32-weiter
+ok      gespeichert 33-klein
+ok      gespeichert 34-unterwegs
+ok      Zeichenzeit 0.26 ms je Bild
+ALLES OK
