@@ -78,7 +78,7 @@ ready.pick(now: t0.addingTimeInterval(601))
 check(ready.currentID == steps[0].id, "Weiter wählt Schritt 1")
 
 MainActor.assumeIsolated {
-    func screen(_ name: String, _ run: KBathRun?, _ stage: KBathStage?, _ now: Date, _ height: CGFloat = 778) {
+    @MainActor func screen(_ name: String, _ run: KBathRun?, _ stage: KBathStage?, _ now: Date, _ height: CGFloat = 778) {
         let view = KBathPreview(title: "Badezimmer", steps: steps, isSample: false, run: run, stage: stage,
                                 fixedNow: now, onClose: {})
             .frame(width: 402, height: height)

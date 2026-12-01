@@ -5,7 +5,7 @@ on:
     branches: ['pruefung/**']
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
   bilder:
@@ -28,3 +28,11 @@ jobs:
           name: pruefbilder
           path: out
           retention-days: 3
+      - name: Ergebnis auf dem Pruefzweig ablegen
+        if: always()
+        run: |
+          git config user.name pruefung
+          git config user.email pruefung@users.noreply.github.com
+          git add -f out
+          git commit -qm "Pruefergebnis"
+          git push -q origin HEAD:${GITHUB_REF_NAME}
