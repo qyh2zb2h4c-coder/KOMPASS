@@ -2,26 +2,13 @@ import SwiftUI
 import ImageIO
 import UniformTypeIdentifiers
 
-// Stand-ins fuer Teile der App, die nur auf dem iPhone laufen.
-struct KTimerRecord: Codable, Identifiable { var id: String; var title: String; var endsAt: Date; var minutes: Int }
-enum KTimerStore {
-    static let didChange = Notification.Name("kompass.b5.timers.changed")
-    static let appliances = ["Waschmaschine", "Spülmaschine", "Trockner"]
-    nonisolated(unsafe) static var fake: [String: KTimerRecord] = [:]
-    static func record(_ id: String) -> KTimerRecord? { fake[id] }
-    static func defaultMinutes(_ device: String) -> Int { device == "Waschmaschine" ? 60 : (device == "Trockner" ? 100 : 65) }
-    static func start(id: String, title: String, minutes: Int) async -> Bool { true }
-    static func stop(id: String) {}
-}
-struct KHouseholdTimerView: View { var body: some View { Text("") } }
-
 let out = URL(fileURLWithPath: CommandLine.arguments[1])
 var failures = 0
 func check(_ ok: Bool, _ name: String) { print((ok ? "ok      " : "FEHLER  ") + name); if !ok { failures += 1 } }
 
-@MainActor func save<V: View>(_ view: V, size: CGSize, name: String) {
+@MainActor func save<V: View>(_ view: V, size: CGSize, name: String, scale: CGFloat = 2) {
     let renderer = ImageRenderer(content: view.frame(width: size.width, height: size.height))
-    renderer.scale = 3
+    renderer.scale = scale
     guard let image = renderer.cgImage else { check(false, "gerendert " + name); return }
     let url = out.appendingPathComponent(name + ".png")
     guard let target = CGImageDestinationCreateWithURL(url as CFURL, UTType.png.identifier as CFString, 1, nil) else { return }
@@ -29,56 +16,134 @@ func check(_ ok: Bool, _ name: String) { print((ok ? "ok      " : "FEHLER  ") + 
     check(CGImageDestinationFinalize(target), "gespeichert " + name)
 }
 
-@MainActor func widgetCard<V: View>(_ content: V, size: CGSize) -> some View {
-    ZStack { KWidgetBackdrop(); content }
-        .frame(width: size.width, height: size.height)
-        .clipShape(RoundedRectangle(cornerRadius: 24))
-        .padding(14)
-        .background(Color(red: 0.18, green: 0.2, blue: 0.26))
-}
-
-@MainActor func run() {
-    let now = Date()
-    let task = KWidgetTask(id: UUID(), title: "Badezimmer putzen", nextStep: "Blauen WC Reiniger unter den Rand", dueDate: nil, created: now)
-    let appt = KWidgetAppointment(id: UUID(), title: "Zahnarzt", date: now.addingTimeInterval(3 * 3600), birthday: false)
-    let snap = KWidgetSnapshot(generatedAt: now, tasks: [task], preferredTaskID: nil, appointments: [appt],
-                               lastTakenDay: "1970-01-01", medicationReminderEnabled: true,
-                               medicationStockAvailable: true, lockShowsTitles: false)
-    let timers = [
-        KWidgetTimer(id: "appliance.Waschmaschine", title: "Waschmaschine", endsAt: now.addingTimeInterval(41 * 60), minutes: 60),
-        KWidgetTimer(id: "appliance.Trockner", title: "Trockner", endsAt: now.addingTimeInterval(-10 * 60), minutes: 100)
-    ]
-    check(timers[0].progress(at: now) > 0.3 && timers[0].progress(at: now) < 0.4, "Fortschritt Waschmaschine ca. 32 Prozent")
-    check(KWidgetLink.timer("Spülmaschine").absoluteString.hasPrefix("kompass://timer/"), "Link Geraet")
-    check(URLComponents(url: KWidgetLink.timer("Spülmaschine"), resolvingAgainstBaseURL: false)?.path.removingPercentEncoding == "/Spülmaschine", "Link Umlaut")
-
-    let small = CGSize(width: 158, height: 158), medium = CGSize(width: 338, height: 158), large = CGSize(width: 338, height: 354)
-    save(widgetCard(KWOverviewContent(snapshot: snap, timers: timers, date: now, layout: .small), size: small), size: CGSize(width: 186, height: 186), name: "jetzt-klein")
-    save(widgetCard(KWOverviewContent(snapshot: snap, timers: timers, date: now, layout: .medium), size: medium), size: CGSize(width: 366, height: 186), name: "jetzt-mittel")
-    save(widgetCard(KWOverviewContent(snapshot: snap, timers: timers, date: now, layout: .large), size: large), size: CGSize(width: 366, height: 382), name: "jetzt-gross")
-    save(widgetCard(KWOverviewContent(snapshot: nil, timers: [], date: now, layout: .medium), size: medium), size: CGSize(width: 366, height: 186), name: "jetzt-leer")
-    save(widgetCard(KWDevicesContent(timers: timers, date: now, layout: .small), size: small), size: CGSize(width: 186, height: 186), name: "geraete-klein")
-    save(widgetCard(KWDevicesContent(timers: timers, date: now, layout: .medium), size: medium), size: CGSize(width: 366, height: 186), name: "geraete-mittel")
-
-    KTimerStore.fake["appliance.Waschmaschine"] = KTimerRecord(id: "appliance.Waschmaschine", title: "Waschmaschine", endsAt: now.addingTimeInterval(59 * 60 + 40), minutes: 60)
-    save(KApplianceScanView(scan: KApplianceScan(device: "Waschmaschine"), onClose: {}), size: CGSize(width: 390, height: 780), name: "popup-waschen")
-    KTimerStore.fake["appliance.Trockner"] = KTimerRecord(id: "appliance.Trockner", title: "Trockner", endsAt: now.addingTimeInterval(95 * 60), minutes: 100)
-    save(KApplianceScanView(scan: KApplianceScan(device: "Trockner", notificationsAllowed: false), onClose: {}), size: CGSize(width: 390, height: 780), name: "popup-trockner-ohne-mitteilung")
-    save(KApplianceScanView(scan: KApplianceScan(device: "Spülmaschine"), onClose: {}), size: CGSize(width: 390, height: 780), name: "popup-spuelen-frei")
-    // Alle Pixelbilder gross, zwei Bilder je Geraet
-    let sheet = HStack(spacing: 12) {
-        ForEach([KPixelKind.washer, .dryer, .dishwasher, .compass], id: \.rawValue) { kind in
-            VStack { ForEach(0..<2, id: \.self) { f in KPixelSprite(kind: kind, frame: f).frame(width: 96, height: 96) } }
-        }
-    }.padding(16).background(KPix.night)
-    save(sheet, size: CGSize(width: 480, height: 240), name: "pixelbilder")
-    for kind in [KPixelKind.washer, .dryer, .dishwasher, .compass] {
-        for f in 0..<2 {
-            let rows = kind.rows(frame: f)
-            check(rows.count == 16 && rows.allSatisfy { $0.count == 16 }, "Raster 16x16 \(kind.rawValue) \(f)")
+struct Cell: View {
+    let image: CGImage?
+    let label: String
+    var body: some View {
+        VStack(spacing: 2) {
+            if let image { Image(decorative: image, scale: 1).interpolation(.none).resizable().frame(width: 390, height: 346) }
+            Text(label).font(.system(size: 12, weight: .bold)).foregroundStyle(.white)
         }
     }
 }
-MainActor.assumeIsolated { run() }
+
+@MainActor func sheet(_ items: [(CGImage?, String)], name: String) {
+    let columns = 2
+    let rows = (items.count + 1) / 2
+    let view = VStack(spacing: 6) {
+        ForEach(0..<rows, id: \.self) { r in
+            HStack(spacing: 6) {
+                ForEach(0..<columns, id: \.self) { c in
+                    let i = r * columns + c
+                    if i < items.count { Cell(image: items[i].0, label: items[i].1) } else { Color.clear.frame(width: 390, height: 364) }
+                }
+            }
+        }
+    }
+    .padding(6).background(Color(red: 0.04, green: 0.06, blue: 0.18))
+    save(view, size: CGSize(width: 792, height: CGFloat(rows) * 370 + 12), name: name, scale: 1)
+}
+
+@MainActor func scene(_ run: KBathRun, now: Date, walking: Bool = false, idle: Bool = false) -> CGImage? {
+    let to = run.current.map { KBathSpot.of($0.target).stand } ?? KBathSpot.center
+    let stage = KBathStage(from: to, to: to, start: now.addingTimeInterval(-3), animated: true)
+    return KBathScene.render(run: run, stage: stage, now: now, resting: false, idle: idle)
+}
+
+@MainActor func runAll() {
+    let now = Date()
+
+    // Raumerkennung
+    check(KBathClassifier.room(title: "Wäsche", texts: ["Waschmittel ins Fach", "Trockner entfusseln"]) == .haushalt, "Raum: Wäsche = Haushalt")
+    check(KBathClassifier.room(title: "Badezimmer putzen", texts: ["Spiegel putzen"]) == .bad, "Raum: Badezimmer = Bad")
+    check(KBathClassifier.room(title: "Putzen", texts: ["Toilette: blauer Reiniger", "Spiegel"]) == .bad, "Raum: WC/Spiegel = Bad")
+    check(KBathClassifier.room(title: "Steuererklärung", texts: ["Belege sortieren"]) == .haushalt, "Raum: sonst Haushalt/Aufgabe")
+
+    let steps = KBathClassifier.classify(KBathSample.laundry, room: .haushalt)
+    let targets = steps.map { $0.target }
+    print(steps.map { "\($0.target.rawValue)/\($0.action.rawValue)\($0.isOptional ? "/optional" : "")\($0.waitsForScan ? "/scan" : "")" })
+    check(targets == [.waschmaschine, .waschmaschine, .waschmaschine, .waschmaschine, .waeschetrockner, .waeschetrockner, .muelleimer, .gelberSack], "Wäsche: Stationen")
+    check(steps[3].waitsForScan && !steps[0].waitsForScan, "Scan-Schritt erkannt")
+    check(steps[6].isOptional && steps[7].isOptional && !steps[4].isOptional, "optionale Schritte erkannt")
+    check(steps[0].action == .einfuellen && steps[2].action == .einstellen && steps[4].action == .buersten, "Aktionen Wäsche")
+    check(steps[5].action == .einfuellen, "Wasser ausgießen = einfüllen")
+    check(steps[6].action == .wechseln, "Müllsack entnehmen = wechseln")
+
+    // Scan: Timer vor dem Schritt zaehlt nicht, Timer danach schon
+    var r = KBathRun(steps: steps, speed: 1, now: now, room: .haushalt)
+    r.finishCurrent(now: now); r.finishCurrent(now: now); r.finishCurrent(now: now)
+    check(r.current?.waitsForScan == true, "vierter Schritt ist der Scan")
+    r.external[.waschmaschine] = KBathExternal(start: now.addingTimeInterval(-600), end: now.addingTimeInterval(3000))
+    check(!r.scanArrived(now: now), "alter Timer löst den Scan nicht aus")
+    r.external[.waschmaschine] = KBathExternal(start: now.addingTimeInterval(5), end: now.addingTimeInterval(3600))
+    check(r.scanArrived(now: now.addingTimeInterval(6)), "neuer Timer löst den Scan aus")
+    check(r.isRunning(.waschmaschine, now: now.addingTimeInterval(6)), "Waschmaschine läuft")
+    // Optionaler Schritt ueberspringen
+    var s = KBathRun(steps: steps, speed: 1, now: now, room: .haushalt, done: Set(steps[0..<6].map(\.id)))
+    check(s.current?.id == steps[6].id, "Start nach bereits erledigten Schritten")
+    s.skipCurrent(now: now)
+    check(s.isDone(steps[6].id) && s.soakStart[steps[6].id] == nil && s.current?.id == steps[7].id, "Heute nicht nötig zählt als erledigt")
+    s.undo()
+    check(!s.isDone(steps[6].id), "Zurück nach Überspringen")
+
+    // Szenen: Contact-Sheet pro Schritt
+    var run = KBathRun(steps: steps, speed: 1, now: now, room: .haushalt)
+    var frames: [(CGImage?, String)] = []
+    for index in 0..<steps.count {
+        var shown = run
+        if index >= 4 { shown.external[.waschmaschine] = KBathExternal(start: now.addingTimeInterval(-60), end: now.addingTimeInterval(3540)) }
+        frames.append((scene(shown, now: now), "\(index + 1) \(steps[index].target.rawValue)/\(steps[index].action.rawValue)"))
+        run.finishCurrent(now: now)
+    }
+    frames.append((scene(run, now: now), "Fertig"))
+    var dry = run; dry.external[.waeschetrockner] = KBathExternal(start: now.addingTimeInterval(-60), end: now.addingTimeInterval(6000))
+    dry.external[.spuelmaschine] = KBathExternal(start: now.addingTimeInterval(-60), end: now.addingTimeInterval(3000))
+    frames.append((scene(KBathRun(steps: steps, speed: 1, now: now, room: .haushalt, done: Set(steps.map(\.id))), now: now, idle: true), "Geräte laufen (idle)"))
+    sheet(frames, name: "haushalt-schritte")
+
+    // Geraete laufen: alle drei zugleich
+    var all = KBathRun(steps: steps, speed: 1, now: now, room: .haushalt)
+    for t in [KBathTarget.waschmaschine, .waeschetrockner, .spuelmaschine] {
+        all.external[t] = KBathExternal(start: now.addingTimeInterval(-300), end: now.addingTimeInterval(3000))
+    }
+    var blank = KBathScene.render(run: all, stage: KBathStage(from: 262, to: 262, start: now.addingTimeInterval(-3), animated: true), now: now, resting: false, idle: true)
+    sheet([(blank, "alle drei laufen")], name: "haushalt-laufen")
+
+    // Einzelaufgabe
+    let single = KBathClassifier.classify([KBathStep(text: "Steuerunterlagen sortieren")], room: .haushalt)
+    var one = KBathRun(steps: single, speed: 1, now: now, room: .haushalt)
+    var oneFrames: [(CGImage?, String)] = [(scene(one, now: now), "Einzelaufgabe: arbeitet")]
+    one.finishCurrent(now: now)
+    oneFrames.append((scene(one, now: now), "Einzelaufgabe: geschafft"))
+    sheet(oneFrames, name: "einzelaufgabe")
+    check(single[0].target == .aufgabe, "Einzelaufgabe: Station Aufgabe")
+
+    // Bad weiter intakt
+    let bath = KBathClassifier.classify(KBathSample.steps, room: .bad)
+    var bathRun = KBathRun(steps: bath, speed: 1, now: now, room: .bad)
+    bathRun.finishCurrent(now: now)
+    sheet([(scene(bathRun, now: now), "Bad (unverändert)")], name: "bad-kontrolle")
+
+    // Vorschau-Bildschirme
+    let noop = KSceneSync(initial: { ([], [:], []) }, timers: { [:] }, markDone: { _, _ in }, unmark: { _ in },
+                          release: { _ in }, unrelease: { _ in }, complete: {})
+    var scan = KBathRun(steps: steps, speed: 1, now: now, room: .haushalt)
+    scan.finishCurrent(now: now); scan.finishCurrent(now: now); scan.finishCurrent(now: now)
+    let stage = KBathStage(from: 10, to: 10, start: now.addingTimeInterval(-3), animated: true)
+    save(KBathPreview(title: "Wäsche", steps: steps, isSample: false, room: .haushalt, sync: noop, run: scan, stage: stage, fixedNow: now) {},
+         size: CGSize(width: 390, height: 844), name: "vorschau-scan")
+    var opt = KBathRun(steps: steps, speed: 1, now: now, room: .haushalt, done: Set(steps[0..<6].map(\.id)))
+    opt.external[.waschmaschine] = KBathExternal(start: now.addingTimeInterval(-900), end: now.addingTimeInterval(2700))
+    save(KBathPreview(title: "Wäsche", steps: steps, isSample: false, room: .haushalt, sync: noop, run: opt,
+                      stage: KBathStage(from: 320, to: 320, start: now.addingTimeInterval(-3), animated: true), fixedNow: now) {},
+         size: CGSize(width: 390, height: 844), name: "vorschau-optional")
+    save(KBathPreview(title: "Wäsche", steps: steps, isSample: false, room: .haushalt, sync: noop, fixedNow: now) {},
+         size: CGSize(width: 390, height: 844), name: "vorschau-start")
+    var fin = KBathRun(steps: single, speed: 1, now: now, room: .haushalt); fin.finishCurrent(now: now)
+    save(KBathPreview(title: "Steuern", steps: single, isSample: false, room: .haushalt, sync: noop, run: fin,
+                      stage: KBathStage(from: 514, to: 514, start: now.addingTimeInterval(-3), animated: true), fixedNow: now) {},
+         size: CGSize(width: 390, height: 844), name: "vorschau-einzel-fertig")
+}
+
+MainActor.assumeIsolated { runAll() }
 print(failures == 0 ? "ALLES OK" : "FEHLER: \(failures)")
-exit(failures == 0 ? 0 : 1)
