@@ -1,5 +1,5 @@
 import Foundation
-#if canImport(ActivityKit)
+#if os(iOS)
 import ActivityKit
 #endif
 
@@ -124,7 +124,7 @@ extension KWidgetSharedStore {
     }
 }
 
-#if canImport(ActivityKit)
+#if os(iOS)
 struct KTimerActivityAttributes: ActivityAttributes {
     struct ContentState: Codable, Hashable {
         var endsAt: Date
