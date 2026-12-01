@@ -1134,7 +1134,7 @@ private struct K2HomeScreen: View {
     @State private var editFavorites = false
     @State private var confirmMedication = false
     @State private var showActiveTimers = false
-    @State private var showNeonPreview = false
+    @State private var showBathPreview = false
     @State private var timerChangeRevision = 0
     let style: K2Style
 
@@ -1210,7 +1210,7 @@ private struct K2HomeScreen: View {
                     .font(.subheadline).foregroundStyle(style.secondaryInk)
                     .padding(.top, -14)
 
-                neonPreviewButton
+                bathPreviewButton
 
                 K2Card(style: style, padding: 21) {
                     VStack(alignment: .leading, spacing: 13) {
@@ -1286,10 +1286,8 @@ private struct K2HomeScreen: View {
         }
         .sheet(isPresented: $editFavorites) { K2FavoritesEditor(style: style) }
         .sheet(isPresented: $showActiveTimers) { K2TimerOverview(style: style) }
-        .fullScreenCover(isPresented: $showNeonPreview) {
-            KNeonPreview(taskTitle: nextTask?.title, firstStep: nextStep,
-                         appointmentTitle: laterToday?.title,
-                         appointmentDate: laterToday?.displayedStart)
+        .fullScreenCover(isPresented: $showBathPreview) {
+            KBathHost(tasks: state.tasks)
         }
         // Ein Start/Stop aus Timeransicht, Fokus oder NFC kann die Karte sofort
         // neu aufbauen; beim Zurückkehren aus der App wird der Speicher neu gelesen.
@@ -1305,20 +1303,12 @@ private struct K2HomeScreen: View {
         }
     }
 
-    // B220: Einstieg in die Neon-Vorschau. Liest nur vorhandene Daten.
-    private var laterToday: KAppointment? {
-        calendar.entries.filter {
-            !$0.isAnnualBirthday && $0.displayedStart > Date()
-                && Calendar.current.isDateInToday($0.displayedStart)
-        }
-        .min { $0.displayedStart < $1.displayedStart }
-    }
-
-    private var neonPreviewButton: some View {
-        Button { showNeonPreview = true } label: {
+    // B221: Einstieg in die Bad-Vorschau. Liest nur vorhandene Daten.
+    private var bathPreviewButton: some View {
+        Button { showBathPreview = true } label: {
             HStack(spacing: 11) {
-                Image(systemName: "car.rear.fill").foregroundStyle(style.accent)
-                Text("Neon-Fahrt ansehen").foregroundStyle(style.ink)
+                Image(systemName: "shower.fill").foregroundStyle(style.accent)
+                Text("Bad putzen in 8 Bit").foregroundStyle(style.ink)
                 Spacer()
                 Text("Vorschau")
                     .font(.caption.weight(.semibold)).foregroundStyle(style.secondaryInk)
@@ -1332,7 +1322,7 @@ private struct K2HomeScreen: View {
             .overlay(RoundedRectangle(cornerRadius: 16).strokeBorder(style.accent.opacity(0.55)))
         }
         .buttonStyle(KR1PressStyle())
-        .accessibilityHint("Öffnet die Vorschau des neuen Designs")
+        .accessibilityHint("Öffnet die Vorschau mit deinen Bad-Schritten")
     }
 
     private var activeTimersSection: some View {
