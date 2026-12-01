@@ -1,0 +1,22 @@
+ok      Fortschritt Waschmaschine ca. 32 Prozent
+ok      Link Geraet
+ok      Link Umlaut
+ok      gespeichert jetzt-klein
+ok      gespeichert jetzt-mittel
+ok      gespeichert jetzt-gross
+ok      gespeichert jetzt-leer
+ok      gespeichert geraete-klein
+ok      gespeichert geraete-mittel
+ok      gespeichert popup-waschen
+ok      gespeichert popup-trockner-ohne-mitteilung
+ok      gespeichert popup-spuelen-frei
+ok      gespeichert pixelbilder
+ok      Raster 16x16 washer 0
+ok      Raster 16x16 washer 1
+ok      Raster 16x16 dryer 0
+ok      Raster 16x16 dryer 1
+ok      Raster 16x16 dishwasher 0
+ok      Raster 16x16 dishwasher 1
+ok      Raster 16x16 compass 0
+ok      Raster 16x16 compass 1
+ALLES OK
