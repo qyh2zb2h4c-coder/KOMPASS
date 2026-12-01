@@ -1,0 +1,31 @@
+KOMPASSWidgetShared/KWidgetModels.swift:128:34: error: 'ActivityAttributes' is unavailable in macOS
+126 | 
+127 | #if canImport(ActivityKit)
+128 | struct KTimerActivityAttributes: ActivityAttributes {
+    |                                  `- error: 'ActivityAttributes' is unavailable in macOS
+129 |     struct ContentState: Codable, Hashable {
+130 |         var endsAt: Date
+
+ActivityKit.ActivityAttributes:6:17: note: 'ActivityAttributes' has been explicitly marked unavailable here
+4 | @available(tvOS, unavailable)
+5 | @available(watchOS, unavailable)
+6 | public protocol ActivityAttributes : Decodable, Encodable {
+  |                 `- note: 'ActivityAttributes' has been explicitly marked unavailable here
+7 |     associatedtype ContentState : Decodable, Encodable, Hashable
+8 | }
+
+KOMPASSWidgetShared/KWidgetModels.swift:136:34: error: 'ActivityAttributes' is unavailable in macOS
+134 | }
+135 | 
+136 | struct KFocusActivityAttributes: ActivityAttributes {
+    |                                  `- error: 'ActivityAttributes' is unavailable in macOS
+137 |     struct ContentState: Codable, Hashable {
+138 |         var taskTitle: String
+
+ActivityKit.ActivityAttributes:6:17: note: 'ActivityAttributes' has been explicitly marked unavailable here
+4 | @available(tvOS, unavailable)
+5 | @available(watchOS, unavailable)
+6 | public protocol ActivityAttributes : Decodable, Encodable {
+  |                 `- note: 'ActivityAttributes' has been explicitly marked unavailable here
+7 |     associatedtype ContentState : Decodable, Encodable, Hashable
+8 | }
