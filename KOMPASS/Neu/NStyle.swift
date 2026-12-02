@@ -1,0 +1,314 @@
+import SwiftUI
+import UIKit
+
+// KOMPASS 2.0 – eine einzige Designsprache. Tag und Nacht wechseln mit der echten
+// Tageszeit (Tag und Papaya / Mitternacht und Orange). Alle Schalter liegen unter "Ich".
+
+enum NPrefs {
+    static let motion = "kompass.n.motion.v1"            // lebendig | sanft | aus
+    static let sounds = "kompass.n.sounds.v1"            // Bool, Standard an
+    static let appearance = "kompass.n.appearance.v1"    // tageszeit | hell | dunkel | system
+    static let parallax = "kompass.n.parallax.v1"        // Bool, Standard an
+    static let morningLights = "kompass.n.morningLights.v1"
+    static let morningLightsDay = "kompass.n.morningLightsDay.v1"
+    static let hyperfocus = "kompass.n.hyperfocus.v1"
+    static let transitions = "kompass.n.transitionHints.v1"
+    static let notifyCap = "kompass.n.notifyCap.v1"      // Int, Standard 6
+    static let quietFrom = "kompass.n.quietFrom.v1"      // Stunde, Standard 22
+    static let quietTo = "kompass.n.quietTo.v1"          // Stunde, Standard 7
+    static let medHours = "kompass.n.medHours.v1"        // Int, 0 = keine Wirkkurve
+    static let medTakenAt = "kompass.n.medTakenAt.v1"    // Double, Zeitpunkt der Einnahme
+    static let zentraleIntro = "kompass.n.zentraleIntro.v1"
+    static let rewards = "kompass.rewards.enabled.v1"    // bestehender Schalter
+    static let haptics = "kompass.rewards.haptics.v1"    // bestehender Schalter
+
+    static func bool(_ key: String, default value: Bool) -> Bool {
+        UserDefaults.standard.object(forKey: key) as? Bool ?? value
+    }
+}
+
+func nColor(_ hex: UInt32, _ alpha: Double = 1) -> Color {
+    Color(.sRGB, red: Double((hex >> 16) & 0xFF) / 255, green: Double((hex >> 8) & 0xFF) / 255,
+          blue: Double(hex & 0xFF) / 255, opacity: alpha)
+}
+
+struct NPalette {
+    let dark: Bool
+    let bg: Color, glow1: Color, glow2: Color
+    let card: Color, cardBorder: Color
+    let ink: Color, sub: Color, faint: Color
+    let accent: Color, accent2: Color, accentInk: Color
+    let heroTop: Color, heroBottom: Color, heroInk: Color, heroSub: Color
+    let chip: Color, chipInk: Color, selected: Color, selectedInk: Color
+    let tabBar: Color, line: Color, good: Color, warm: Color
+
+    static let night = NPalette(
+        dark: true, bg: nColor(0x070D24), glow1: nColor(0x3563F0, 0.45), glow2: nColor(0xFF7A28, 0.20),
+        card: Color.white.opacity(0.055), cardBorder: Color.white.opacity(0.09),
+        ink: nColor(0xEEF2FF), sub: nColor(0xA9B6E6), faint: nColor(0x7F8DC0),
+        accent: nColor(0xFFA048), accent2: nColor(0xFF6A1F), accentInk: nColor(0x1E0C00),
+        heroTop: nColor(0x3D6BFF), heroBottom: nColor(0x1A2E86), heroInk: .white, heroSub: nColor(0xD6E0FF),
+        chip: Color.white.opacity(0.08), chipInk: nColor(0xC9D4FA), selected: nColor(0xEEF2FF), selectedInk: nColor(0x0B1440),
+        tabBar: nColor(0x0C1434, 0.94), line: Color.white.opacity(0.08), good: nColor(0x7FE0D0), warm: nColor(0xFFB067))
+
+    static let day = NPalette(
+        dark: false, bg: nColor(0xF2F5FF), glow1: nColor(0xB9CBFF, 0.75), glow2: nColor(0xFFB27A, 0.35),
+        card: Color.white, cardBorder: nColor(0x0B1440, 0.08),
+        ink: nColor(0x0B1440), sub: nColor(0x4A5A8E), faint: nColor(0x7A86B0),
+        accent: nColor(0xFF8A2B), accent2: nColor(0xFF5E14), accentInk: .white,
+        heroTop: nColor(0x2747FF), heroBottom: nColor(0x1530B8), heroInk: .white, heroSub: nColor(0xDCE5FF),
+        chip: nColor(0xE2E8FA), chipInk: nColor(0x24336B), selected: nColor(0x0B1440), selectedInk: .white,
+        tabBar: Color.white.opacity(0.96), line: nColor(0x0B1440, 0.08), good: nColor(0x0F8C73), warm: nColor(0xC2540A))
+
+    /// Tag zwischen 7 und 19 Uhr, sonst Nacht. Mit Einstellung ueberschreibbar.
+    static func resolve(mode: String, system: ColorScheme, now: Date = Date()) -> NPalette {
+        switch mode {
+        case "hell": return .day
+        case "dunkel": return .night
+        case "system": return system == .dark ? .night : .day
+        default:
+            let hour = Calendar.current.component(.hour, from: now)
+            return (7..<19).contains(hour) ? .day : .night
+        }
+    }
+}
+
+/// Wie viel sich bewegen darf. "Aus" und "Bewegung reduzieren" stoppen alles Dauerhafte.
+struct NMotion {
+    let level: String
+    let reduce: Bool
+    var any: Bool { level != "aus" && !reduce }
+    var full: Bool { level == "lebendig" && !reduce && !ProcessInfo.processInfo.isLowPowerModeEnabled }
+    var spring: Animation? { any ? .spring(response: 0.42, dampingFraction: 0.82) : nil }
+}
+
+private struct NPaletteKey: EnvironmentKey { static let defaultValue = NPalette.night }
+private struct NMotionKey: EnvironmentKey { static let defaultValue = NMotion(level: "lebendig", reduce: false) }
+
+extension EnvironmentValues {
+    var nPalette: NPalette {
+        get { self[NPaletteKey.self] }
+        set { self[NPaletteKey.self] = newValue }
+    }
+    var nMotion: NMotion {
+        get { self[NMotionKey.self] }
+        set { self[NMotionKey.self] = newValue }
+    }
+}
+
+// MARK: - Bausteine
+
+struct NBackground: View {
+    @Environment(\.nPalette) private var p
+    var body: some View {
+        ZStack {
+            p.bg
+            RadialGradient(colors: [p.glow1, p.glow1.opacity(0)], center: UnitPoint(x: 0.12, y: -0.05),
+                           startRadius: 0, endRadius: 420)
+            RadialGradient(colors: [p.glow2, p.glow2.opacity(0)], center: UnitPoint(x: 1.1, y: 1.05),
+                           startRadius: 0, endRadius: 380)
+        }
+        .ignoresSafeArea()
+    }
+}
+
+struct NCardModifier: ViewModifier {
+    @Environment(\.nPalette) private var p
+    var radius: CGFloat = 22
+    var padding: CGFloat = 16
+    func body(content: Content) -> some View {
+        content
+            .padding(padding)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(p.card, in: RoundedRectangle(cornerRadius: radius, style: .continuous))
+            .overlay(RoundedRectangle(cornerRadius: radius, style: .continuous).strokeBorder(p.cardBorder))
+    }
+}
+
+extension View {
+    func nCard(radius: CGFloat = 22, padding: CGFloat = 16) -> some View {
+        modifier(NCardModifier(radius: radius, padding: padding))
+    }
+}
+
+struct NPrimaryButtonStyle: ButtonStyle {
+    @Environment(\.nPalette) private var p
+    var height: CGFloat = 54
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .font(.system(size: 17, weight: .bold, design: .rounded))
+            .foregroundStyle(p.accentInk)
+            .frame(maxWidth: .infinity)
+            .frame(height: height)
+            .background(LinearGradient(colors: [p.accent, p.accent2], startPoint: .topLeading, endPoint: .bottomTrailing),
+                        in: RoundedRectangle(cornerRadius: 17, style: .continuous))
+            .scaleEffect(configuration.isPressed ? 0.97 : 1)
+            .animation(.easeOut(duration: 0.12), value: configuration.isPressed)
+    }
+}
+
+/// Sanftes Gluehen um den wichtigsten Knopf, nur bei voller Bewegung.
+struct NGlow: ViewModifier {
+    @Environment(\.nPalette) private var p
+    @Environment(\.nMotion) private var motion
+    @State private var on = false
+    func body(content: Content) -> some View {
+        content
+            .shadow(color: p.accent2.opacity(on ? 0.6 : 0), radius: on ? 14 : 2)
+            .onAppear {
+                guard motion.full else { return }
+                withAnimation(.easeInOut(duration: 1.1).repeatForever(autoreverses: true)) { on = true }
+            }
+    }
+}
+
+extension View {
+    func nGlow() -> some View { modifier(NGlow()) }
+}
+
+struct NQuietButtonStyle: ButtonStyle {
+    @Environment(\.nPalette) private var p
+    var height: CGFloat = 48
+    var onHero = false
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .font(.system(size: 15, weight: .semibold, design: .rounded))
+            .foregroundStyle(onHero ? Color.white : p.ink)
+            .frame(maxWidth: .infinity)
+            .frame(height: height)
+            .background(onHero ? Color.white.opacity(0.17) : p.chip, in: RoundedRectangle(cornerRadius: 15, style: .continuous))
+            .scaleEffect(configuration.isPressed ? 0.97 : 1)
+            .animation(.easeOut(duration: 0.12), value: configuration.isPressed)
+    }
+}
+
+struct NChip: View {
+    @Environment(\.nPalette) private var p
+    let text: String
+    var selected = false
+    var body: some View {
+        Text(text)
+            .font(.system(size: 13, weight: .semibold, design: .rounded))
+            .padding(.horizontal, 13).padding(.vertical, 8)
+            .foregroundStyle(selected ? p.selectedInk : p.chipInk)
+            .background(selected ? p.selected : p.chip, in: RoundedRectangle(cornerRadius: 13, style: .continuous))
+    }
+}
+
+struct NSectionLabel: View {
+    @Environment(\.nPalette) private var p
+    let text: String
+    var body: some View {
+        Text(text)
+            .font(.system(size: 13, weight: .semibold, design: .rounded))
+            .foregroundStyle(p.sub)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.top, 6)
+    }
+}
+
+/// Kopfzeile mit Titel, Datum und den Knoepfen Suchen und Ich.
+struct NHeader: View {
+    @Environment(\.nPalette) private var p
+    let title: String
+    let subtitle: String
+    var onSearch: (() -> Void)?
+    var onMe: (() -> Void)?
+    var body: some View {
+        HStack(alignment: .top) {
+            VStack(alignment: .leading, spacing: 4) {
+                Text(subtitle).font(.system(size: 13, weight: .medium, design: .rounded)).foregroundStyle(p.sub)
+                Text(title).font(.system(size: 33, weight: .bold, design: .rounded)).tracking(-0.8)
+                    .foregroundStyle(p.ink).lineLimit(2).minimumScaleFactor(0.7)
+            }
+            Spacer(minLength: 8)
+            HStack(spacing: 8) {
+                if let onSearch { iconButton("magnifyingglass", "Suchen", onSearch) }
+                if let onMe { iconButton("person.crop.circle", "Ich: Einstellungen", onMe) }
+            }
+        }
+    }
+    private func iconButton(_ symbol: String, _ label: String, _ action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Image(systemName: symbol).font(.system(size: 17, weight: .semibold))
+                .foregroundStyle(p.ink)
+                .frame(width: 44, height: 44)
+                .background(p.card, in: RoundedRectangle(cornerRadius: 15, style: .continuous))
+                .overlay(RoundedRectangle(cornerRadius: 15, style: .continuous).strokeBorder(p.cardBorder))
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(label)
+    }
+}
+
+/// Fortschrittsbalken mit laufendem Glanzstreifen, wenn Bewegung erlaubt ist.
+struct NShimmerBar: View {
+    @Environment(\.nPalette) private var p
+    @Environment(\.nMotion) private var motion
+    let progress: Double
+    var tint: Color? = nil
+    var body: some View {
+        GeometryReader { geo in
+            let width = geo.size.width * CGFloat(min(1, max(0, progress)))
+            ZStack(alignment: .leading) {
+                Capsule().fill(p.line.opacity(p.dark ? 1.4 : 1.2))
+                Capsule().fill(tint ?? p.accent).frame(width: width)
+                if motion.full && width > 12 {
+                    TimelineView(.animation(minimumInterval: 1 / 30)) { context in
+                        let t = context.date.timeIntervalSinceReferenceDate.truncatingRemainder(dividingBy: 2.4) / 2.4
+                        LinearGradient(colors: [.white.opacity(0), .white.opacity(0.65), .white.opacity(0)],
+                                       startPoint: .leading, endPoint: .trailing)
+                            .frame(width: 36)
+                            .offset(x: -36 + (width + 36) * t)
+                    }
+                    .frame(width: width, alignment: .leading)
+                    .clipShape(Capsule())
+                }
+            }
+        }
+        .frame(height: 7)
+        .accessibilityHidden(true)
+    }
+}
+
+enum NHaptic {
+    static func tap() {
+        guard NPrefs.bool(NPrefs.haptics, default: true) else { return }
+        UIImpactFeedbackGenerator(style: .light).impactOccurred()
+    }
+    static func success() {
+        guard NPrefs.bool(NPrefs.haptics, default: true) else { return }
+        UINotificationFeedbackGenerator().notificationOccurred(.success)
+    }
+    static func heavy() {
+        guard NPrefs.bool(NPrefs.haptics, default: true) else { return }
+        UIImpactFeedbackGenerator(style: .heavy).impactOccurred()
+    }
+}
+
+enum NFormat {
+    static func greeting(_ date: Date = Date()) -> String {
+        let hour = Calendar.current.component(.hour, from: date)
+        switch hour {
+        case 5..<11: return "Guten Morgen."
+        case 11..<17: return "Hallo."
+        case 17..<23: return "Guten Abend."
+        default: return "Noch wach?"
+        }
+    }
+    static func dayLine(_ date: Date = Date()) -> String {
+        date.formatted(.dateTime.weekday(.wide).day().month(.wide).locale(Locale(identifier: "de_DE")))
+    }
+    static func minutes(_ seconds: TimeInterval) -> String {
+        let m = max(0, Int((seconds / 60).rounded(.up)))
+        if m >= 60 { return "\(m / 60) Std. \(m % 60) Min." }
+        return "\(m) Min."
+    }
+    static func time(_ date: Date) -> String { date.formatted(date: .omitted, time: .shortened) }
+    static func relativeDay(_ date: Date) -> String {
+        let cal = Calendar.current
+        if cal.isDateInToday(date) { return "Heute" }
+        if cal.isDateInTomorrow(date) { return "Morgen" }
+        return date.formatted(.dateTime.weekday(.abbreviated).day().month(.abbreviated).locale(Locale(identifier: "de_DE")))
+    }
+}

@@ -235,27 +235,32 @@ private struct KFocusActivityWidget: Widget {
 private struct KTimerActivityWidget: Widget {
     var body: some WidgetConfiguration {
         ActivityConfiguration(for: KTimerActivityAttributes.self) { context in
-            HStack(spacing: 12) {
-                KPixelSprite(kind: KPixelKind(device: context.attributes.device), frame: 0)
-                    .frame(width: 44, height: 44)
-                VStack(alignment: .leading, spacing: 3) {
-                    Text(KPixelClock.short(context.attributes.device) + (context.isStale ? " · FERTIG" : " LÄUFT"))
-                        .font(.system(size: 10, weight: .heavy, design: .monospaced))
-                        .foregroundStyle(context.isStale ? KPal.green : KPal.orange)
+            // 2.0: Der Wagen faehrt Richtung Ziel; die Strecke fuellt sich von selbst.
+            VStack(alignment: .leading, spacing: 10) {
+                HStack {
+                    Text(context.attributes.device + (context.isStale ? " ist fertig" : " läuft"))
+                        .font(.system(size: 15, weight: .bold, design: .rounded)).foregroundStyle(.white)
+                    Spacer()
                     if context.isStale {
-                        Text("Du kannst weitermachen")
-                            .font(.system(size: 17, weight: .heavy, design: .rounded)).foregroundStyle(.white)
+                        Text("Ziel").font(.system(size: 20, weight: .heavy, design: .rounded)).foregroundStyle(KPal.green)
                     } else {
                         Text(timerInterval: Date()...context.state.endsAt, countsDown: true)
-                            .font(.system(size: 26, weight: .heavy, design: .monospaced))
-                            .foregroundStyle(.white).monospacedDigit()
+                            .font(.system(size: 22, weight: .heavy, design: .rounded)).monospacedDigit()
+                            .foregroundStyle(KPal.orange).multilineTextAlignment(.trailing).frame(maxWidth: 110)
                     }
-                    Text("Fertig um " + context.state.endsAt.formatted(date: .omitted, time: .shortened))
-                        .font(.system(size: 10, weight: .medium)).foregroundStyle(KPal.muted)
                 }
-                Spacer(minLength: 0)
+                HStack(spacing: 8) {
+                    KCarSprite().frame(width: 34)
+                    ProgressView(timerInterval: context.state.endsAt.addingTimeInterval(-TimeInterval(max(1, context.state.minutes) * 60))...context.state.endsAt,
+                                 countsDown: false) { EmptyView() } currentValueLabel: { EmptyView() }
+                        .progressViewStyle(.linear)
+                        .tint(KPal.orange)
+                    Image(systemName: "flag.checkered").foregroundStyle(.white)
+                }
+                Text("Ziel um " + context.state.endsAt.formatted(date: .omitted, time: .shortened))
+                    .font(.system(size: 11, weight: .medium)).foregroundStyle(KPal.muted)
             }
-            .padding(13)
+            .padding(14)
             .activityBackgroundTint(KPal.night)
             .activitySystemActionForegroundColor(.white)
             .widgetURL(KWidgetLink.timer(context.attributes.device))
@@ -277,15 +282,53 @@ private struct KTimerActivityWidget: Widget {
                         .font(.caption).foregroundStyle(KPal.muted)
                 }
             } compactLeading: {
-                Image(systemName: "washer").foregroundStyle(KPal.orange)
+                KCarSprite().frame(width: 30)
             } compactTrailing: {
                 Text(timerInterval: Date()...context.state.endsAt, countsDown: true)
                     .font(.caption2.monospacedDigit()).frame(maxWidth: 48)
             } minimal: {
-                Image(systemName: "washer").foregroundStyle(KPal.orange)
+                KCarSprite().frame(width: 22)
             }
             .widgetURL(KWidgetLink.timer(context.attributes.device))
         }
+    }
+}
+
+// MARK: 2.0 Rennstrecke (auch im StandBy-Modus)
+
+private struct KTrackView: View {
+    @Environment(\.widgetFamily) private var family
+    let entry: KWidgetEntry
+    var body: some View {
+        let done = entry.snapshot?.lapsDone ?? 0
+        let total = max(entry.snapshot?.lapsTotal ?? 0, done)
+        VStack(alignment: .leading, spacing: 4) {
+            HStack {
+                Text("SPIELBERG").font(.system(size: 10, weight: .heavy, design: .rounded)).foregroundStyle(KPal.orange)
+                Spacer()
+                Text(total == 0 ? "frei" : "\(done)/\(total)")
+                    .font(.system(size: family == .systemSmall ? 16 : 20, weight: .heavy, design: .rounded))
+                    .foregroundStyle(.white).monospacedDigit()
+            }
+            KTrackDrawing(done: done, total: total, lineScale: family == .systemSmall ? 0.75 : 1)
+            if family != .systemSmall {
+                Text(total == 0 ? "Heute liegt nichts an." : (done >= total ? "Alle Runden geschafft." : "Noch \(total - done) Runden heute"))
+                    .font(.system(size: 12, weight: .semibold, design: .rounded)).foregroundStyle(KPal.muted)
+            }
+        }
+        .widgetURL(KWidgetLink.now)
+    }
+}
+
+struct KTrackWidget: Widget {
+    var body: some WidgetConfiguration {
+        StaticConfiguration(kind: KWidgetConstants.trackKind, provider: KWidgetProvider()) { entry in
+            KTrackView(entry: entry)
+                .containerBackground(for: .widget) { KPal.night }
+        }
+        .configurationDisplayName("Rennstrecke")
+        .description("Deine Runden von heute. Schön im StandBy-Modus.")
+        .supportedFamilies([.systemSmall, .systemMedium])
     }
 }
 
@@ -296,5 +339,6 @@ private struct KTimerActivityWidget: Widget {
         KLockWidget()
         KFocusActivityWidget()
         KTimerActivityWidget()
+        KTrackWidget()
     }
 }

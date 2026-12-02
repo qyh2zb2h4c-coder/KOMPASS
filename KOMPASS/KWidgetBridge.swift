@@ -42,10 +42,13 @@ import ActivityKit
             lastTakenDay: settings.lastTakenDay,
             medicationReminderEnabled: settings.reminderEnabled,
             medicationStockAvailable: settings.stock > 0,
-            lockShowsTitles: UserDefaults.standard.bool(forKey: "kompass.widget.lockTitles.v1"))
+            lockShowsTitles: UserDefaults.standard.bool(forKey: "kompass.widget.lockTitles.v1"),
+            lapsDone: tasks.filter { $0.lastCompletedDate.map { Calendar.current.isDate($0, inSameDayAs: now) } ?? false }.count,
+            lapsTotal: tasks.filter { $0.lastCompletedDate.map { Calendar.current.isDate($0, inSameDayAs: now) } ?? false }.count + available.count)
         if KWidgetSharedStore.save(snapshot) {
             WidgetCenter.shared.reloadTimelines(ofKind: KWidgetConstants.overviewKind)
             WidgetCenter.shared.reloadTimelines(ofKind: KWidgetConstants.lockKind)
+            WidgetCenter.shared.reloadTimelines(ofKind: KWidgetConstants.trackKind)
         }
     }
 }

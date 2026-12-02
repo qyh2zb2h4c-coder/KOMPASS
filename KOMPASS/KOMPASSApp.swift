@@ -108,7 +108,8 @@ struct KOMPASSKeyboardTapDismiss: UIViewRepresentable {
 }
 
 struct RootView: View {
-    var body: some View { K2ExperienceRoot() }
+    // 2.0: neue App-Wurzel. Die alte Oberflaeche (K2ExperienceRoot) bleibt im Code als Rueckfall.
+    var body: some View { NRoot() }
 }
 
 struct Panel<Content: View>: View {
