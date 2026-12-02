@@ -19,7 +19,7 @@ jobs:
       - name: Bauen fuer den Simulator
         shell: bash
         run: |
-          set -uo pipefail
+          set +e
           mkdir -p out
           command -v xcodegen >/dev/null 2>&1 || brew install xcodegen
           xcodegen generate

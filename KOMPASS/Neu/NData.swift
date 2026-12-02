@@ -110,6 +110,11 @@ enum NStats {
 enum NNotify {
     private static let countKey = "kompass.n.notifyCount.v1"
 
+    private static func dayKey(_ date: Date) -> String {
+        let parts = Calendar.current.dateComponents([.year, .month, .day], from: date)
+        return String(format: "%04d-%02d-%02d", parts.year ?? 0, parts.month ?? 0, parts.day ?? 0)
+    }
+
     static var cap: Int {
         let value = UserDefaults.standard.integer(forKey: NPrefs.notifyCap)
         return value > 0 ? value : 6
@@ -127,7 +132,7 @@ enum NNotify {
         guard date > Date(), !isQuiet(date) else { return false }
         let center = UNUserNotificationCenter.current()
         let pending = await center.pendingNotificationRequests().map(\.identifier)
-        let day = AppState.dayString(date)
+        let day = dayKey(date)
         var counts = UserDefaults.standard.dictionary(forKey: countKey) as? [String: Int] ?? [:]
         let already = pending.contains(id)
         if !already && (counts[day] ?? 0) >= cap { return false }
@@ -143,7 +148,7 @@ enum NNotify {
         do { try await center.add(request) } catch { return false }
         if !already {
             counts[day] = (counts[day] ?? 0) + 1
-            counts = counts.filter { $0.key >= AppState.dayString(Date().addingTimeInterval(-86_400)) }
+            counts = counts.filter { $0.key >= dayKey(Date().addingTimeInterval(-86_400)) }
             UserDefaults.standard.set(counts, forKey: countKey)
         }
         return true
