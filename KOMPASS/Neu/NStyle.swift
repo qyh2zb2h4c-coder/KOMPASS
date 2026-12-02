@@ -10,6 +10,7 @@ enum NPrefs {
     static let appearance = "kompass.n.appearance.v1"    // tageszeit | hell | dunkel | system
     static let parallax = "kompass.n.parallax.v1"        // Bool, Standard an
     static let morningLights = "kompass.n.morningLights.v1"
+    static let splash = "kompass.n.splash.v1"            // Bool, Standard an
     static let morningLightsDay = "kompass.n.morningLightsDay.v1"
     static let hyperfocus = "kompass.n.hyperfocus.v1"
     static let transitions = "kompass.n.transitionHints.v1"

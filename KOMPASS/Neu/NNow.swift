@@ -26,34 +26,44 @@ struct NNowScreen: View {
     let showSearch: () -> Void
     let showMe: () -> Void
     let capture: () -> Void
+    let openTask: (UUID) -> Void
     var shotDate: Date? = nil
     @State private var showTimers = false
     @State private var confirmMed = false
     @State private var estimateTask: TaskItem?
     @State private var appointment: KAppointment?
     @State private var timerRevision = 0
+    @State private var boosts: [Date] = []
+    @State private var burst: Date?
 
     private var activeEnergy: String { energyDay == AppState.dayString(Date()) ? energy : "" }
+    private var energyLabel: String {
+        switch activeEnergy { case "low": return "Sanft"; case "high": return "Schwung"; case "normal": return "Normal"; default: return "wählen" }
+    }
+
+    private var laps: (done: Int, total: Int) {
+        let done = NToday.lapsDone(state.tasks)
+        return (done, done + NToday.available(state.tasks).count)
+    }
 
     var body: some View {
         ScrollView {
-            VStack(spacing: 14) {
-                NHeader(title: NFormat.greeting(shotDate ?? Date()), subtitle: NFormat.dayLine(), onSearch: showSearch, onMe: showMe)
-                energyRow
-                trackBlock
-                transitionCard
-                hero
-                timers
-                HStack(alignment: .top, spacing: 12) {
-                    medicationCard
-                    appointmentCard
+            VStack(spacing: 0) {
+                ZStack(alignment: .top) {
+                    NStage(done: laps.done, total: laps.total, boosts: boosts, fixedDate: shotDate, height: 360)
+                    stageHeader
                 }
+                VStack(spacing: 14) {
+                    hero.padding(.top, -40).nEntrance(0)
+                    transitionCard.nEntrance(1)
+                    infoRow.nEntrance(2)
+                }
+                .padding(.horizontal, 16)
             }
-            .padding(.horizontal, 16)
-            .padding(.top, 8)
             .padding(.bottom, 130)
         }
         .scrollIndicators(.hidden)
+        .ignoresSafeArea(edges: .top)
         .sheet(isPresented: $showTimers) { KHouseholdTimerView() }
         .sheet(item: $estimateTask) { task in NEstimateSheet(task: task) }
         .sheet(item: $appointment) { item in NavigationStack { AppointmentDetailView(id: item.id) } }
@@ -68,45 +78,62 @@ struct NNowScreen: View {
         }
     }
 
-    // MARK: Energie
+    // MARK: Kopf auf der Buehne
 
-    private var energyRow: some View {
-        HStack(spacing: 8) {
-            Text("Energie").font(.system(size: 13, weight: .medium, design: .rounded)).foregroundStyle(p.sub)
-            ForEach([("low", "Sanft"), ("normal", "Normal"), ("high", "Schwung")], id: \.0) { value, label in
-                Button {
-                    energy = activeEnergy == value ? "" : value
-                    energyDay = AppState.dayString(Date())
-                    NHaptic.tap()
-                } label: { NChip(text: label, selected: activeEnergy == value) }
-                .buttonStyle(.plain)
-                .accessibilityAddTraits(activeEnergy == value ? .isSelected : [])
+    private var stageHeader: some View {
+        HStack(alignment: .top) {
+            VStack(alignment: .leading, spacing: 4) {
+                Text(NFormat.dayLine()).font(.system(size: 13, weight: .medium, design: .rounded)).foregroundStyle(nColor(0xDCE5FF))
+                Text(NFormat.greeting(shotDate ?? Date())).font(.system(size: 34, weight: .heavy, design: .rounded)).tracking(-1)
+                    .foregroundStyle(.white).shadow(color: .black.opacity(0.35), radius: 6, y: 2)
+                Menu {
+                    ForEach([("low", "Sanft"), ("normal", "Normal"), ("high", "Schwung")], id: \.0) { value, label in
+                        Button(label) { energy = value; energyDay = AppState.dayString(Date()); NHaptic.tap() }
+                    }
+                } label: {
+                    HStack(spacing: 4) {
+                        Image(systemName: "bolt.fill").font(.system(size: 11, weight: .bold))
+                        Text("Energie: \(energyLabel)")
+                        Image(systemName: "chevron.down").font(.system(size: 9, weight: .bold))
+                    }
+                    .font(.system(size: 12, weight: .bold, design: .rounded))
+                    .foregroundStyle(.white)
+                    .padding(.horizontal, 10).padding(.vertical, 6)
+                    .background(Color.white.opacity(0.16), in: Capsule())
+                }
+                .padding(.top, 4)
             }
-            Spacer(minLength: 0)
+            Spacer()
+            VStack(alignment: .trailing, spacing: 10) {
+                HStack(spacing: 8) {
+                    roundButton("magnifyingglass", "Suchen", showSearch)
+                    roundButton("person.crop.circle", "Ich: Einstellungen", showMe)
+                }
+                VStack(alignment: .trailing, spacing: 0) {
+                    Text("Runde").font(.system(size: 11, weight: .bold, design: .rounded)).foregroundStyle(nColor(0xDCE5FF))
+                    HStack(alignment: .firstTextBaseline, spacing: 1) {
+                        Text("\(min(laps.done + (laps.done < laps.total ? 1 : 0), max(laps.total, laps.done)))")
+                            .font(.system(size: 34, weight: .heavy, design: .rounded))
+                            .contentTransition(.numericText())
+                        Text("/\(max(laps.total, laps.done))").font(.system(size: 18, weight: .bold, design: .rounded)).opacity(0.7)
+                    }
+                    .foregroundStyle(.white).monospacedDigit()
+                }
+                .shadow(color: .black.opacity(0.35), radius: 6, y: 2)
+            }
         }
+        .padding(.horizontal, 18)
+        .padding(.top, 58)
     }
 
-    // MARK: Strecke
-
-    private var laps: (done: Int, total: Int) {
-        let done = NToday.lapsDone(state.tasks)
-        return (done, done + NToday.available(state.tasks).count)
-    }
-
-    private var trackBlock: some View {
-        VStack(spacing: 8) {
-            NTrackScene(done: laps.done, total: laps.total, fixedDate: shotDate)
-            HStack {
-                Text(laps.total == 0 ? "Heute liegt nichts an. Freie Fahrt." :
-                        (laps.done >= laps.total ? "Alle Runden geschafft. Ehrenrunde!" : "Jede Aufgabe ist eine Runde"))
-                    .foregroundStyle(p.warm).fontWeight(.bold)
-                Spacer()
-                Text(laps.done == 0 ? "Kein Gegner, nur du." : "\(laps.done) heute geschafft")
-                    .foregroundStyle(p.sub)
-            }
-            .font(.system(size: 13, design: .rounded))
-            .padding(.horizontal, 4)
+    private func roundButton(_ symbol: String, _ label: String, _ action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Image(systemName: symbol).font(.system(size: 16, weight: .semibold)).foregroundStyle(.white)
+                .frame(width: 40, height: 40)
+                .background(Color.white.opacity(0.16), in: Circle())
         }
+        .buttonStyle(.plain)
+        .accessibilityLabel(label)
     }
 
     // MARK: Uebergang vor Terminen
@@ -142,10 +169,12 @@ struct NNowScreen: View {
 
     @ViewBuilder private var hero: some View {
         if let task = NToday.next(state.tasks, energy: activeEnergy) {
-            NHeroCard(task: task, lap: laps.done + 1,
+            NHeroCard(task: task, lap: laps.done + 1, burst: burst,
+                      complete: { completeStep(task) },
                       start: { NStats.markStarted(task.id); open(.scene(task.id)) },
                       twoMinutes: { NStats.markStarted(task.id); open(.twoMinutes(task.id)) },
                       focus: { NStats.markStarted(task.id); open(.focus(task.id)) },
+                      details: { openTask(task.id) },
                       estimate: { estimateTask = task })
         } else {
             VStack(alignment: .leading, spacing: 10) {
@@ -157,91 +186,53 @@ struct NNowScreen: View {
         }
     }
 
-    // MARK: Laufende Timer
+    private func completeStep(_ task: TaskItem) {
+        NStats.markStarted(task.id)
+        let finished = NStepActions.completeNext(state, taskID: task.id)
+        if !finished {
+            boosts = Array((boosts + [Date()]).suffix(24))
+            burst = Date()
+            NSound.shared.play(.tick)
+            NHaptic.success()
+        }
+    }
 
-    @ViewBuilder private var timers: some View {
+    // MARK: Drei kleine Infos
+
+    private var infoRow: some View {
         let _ = timerRevision
         let running = KTimerStore.records().filter { $0.endsAt > Date() }.sorted { $0.endsAt < $1.endsAt }
-        if !running.isEmpty {
-            VStack(spacing: 8) {
-                NSectionLabel(text: "Läuft gerade")
-                Button { showTimers = true } label: {
-                    TimelineView(.periodic(from: .now, by: 20)) { context in
-                        VStack(spacing: 12) {
-                            ForEach(running.prefix(3)) { record in
-                                let total = Double(max(1, record.minutes) * 60)
-                                let left = record.endsAt.timeIntervalSince(context.date)
-                                VStack(spacing: 8) {
-                                    HStack {
-                                        Text(record.id.hasPrefix("step.") ? record.title.replacingOccurrences(of: "Einwirkzeit: ", with: "Einwirken: ") : record.title)
-                                            .font(.system(size: 15, weight: .semibold, design: .rounded)).foregroundStyle(p.ink).lineLimit(1)
-                                        Spacer()
-                                        Text(left > 0 ? "noch " + NFormat.minutes(left) : "fertig")
-                                            .font(.system(size: 15, weight: .bold, design: .rounded)).foregroundStyle(p.warm)
-                                    }
-                                    NShimmerBar(progress: 1 - max(0, left) / total)
-                                }
-                            }
-                        }
-                    }
-                    .nCard()
-                }
-                .buttonStyle(.plain)
-                .accessibilityHint("Öffnet die Haushaltstimer")
+        let next = nextAppointment
+        return HStack(spacing: 8) {
+            infoChip(title: running.first.map { NFormat.minutes($0.endsAt.timeIntervalSinceNow) } ?? "Kein Timer",
+                     subtitle: running.first.map { $0.title.replacingOccurrences(of: "Einwirkzeit: ", with: "") } ?? "Haushalt",
+                     accent: running.isEmpty ? nil : p.warm) { showTimers = true }
+            infoChip(title: next.map { $0.isAnnualBirthday ? NFormat.relativeDay($0.displayedStart) : NFormat.time($0.displayedStart) } ?? "Frei",
+                     subtitle: next?.title ?? "Kein Termin", accent: nil) { if let next { appointment = next } }
+            infoChip(title: state.takenToday ? (NMedication.progress().map { $0 < 1 ? "Wirkt" : "Vorbei" } ?? "Genommen") : "Offen",
+                     subtitle: "Medikation", accent: state.takenToday ? p.good : nil) {
+                if !state.takenToday && state.settings.stock > 0 { confirmMed = true }
             }
         }
     }
 
-    // MARK: Medikation und Termin
-
-    private var medicationCard: some View {
-        VStack(alignment: .leading, spacing: 4) {
-            Text("Medikation").font(.system(size: 12, weight: .medium, design: .rounded)).foregroundStyle(p.sub)
-            if state.takenToday {
-                Text("Eingenommen").font(.system(size: 15, weight: .bold, design: .rounded)).foregroundStyle(p.ink)
-                if let progress = NMedication.progress() {
-                    NMedCurve(progress: progress).frame(height: 26).padding(.top, 4)
-                    Text(progress >= 1 ? "Wirkdauer vorbei" : "Wirkt seit \(NFormat.minutes(Date().timeIntervalSince(NMedication.takenAt() ?? Date())))")
-                        .font(.system(size: 11, design: .rounded)).foregroundStyle(p.sub)
-                }
-            } else {
-                Text(state.settings.dailyDoseLabel).font(.system(size: 15, weight: .bold, design: .rounded)).foregroundStyle(p.ink)
-                Button("Einnahme bestätigen") { confirmMed = true }
-                    .font(.system(size: 13, weight: .bold, design: .rounded))
-                    .padding(.horizontal, 10).padding(.vertical, 7)
-                    .background(p.chip, in: Capsule()).foregroundStyle(p.ink)
-                    .padding(.top, 4)
-                    .disabled(state.settings.stock <= 0)
+    private func infoChip(title: String, subtitle: String, accent: Color?, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(title).font(.system(size: 16, weight: .heavy, design: .rounded)).foregroundStyle(accent ?? p.ink)
+                    .lineLimit(1).minimumScaleFactor(0.7).contentTransition(.numericText())
+                Text(subtitle).font(.system(size: 12, design: .rounded)).foregroundStyle(p.sub).lineLimit(1)
             }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .nCard(radius: 18, padding: 12)
         }
-        .frame(maxHeight: .infinity, alignment: .topLeading)
-        .nCard()
+        .buttonStyle(.plain)
     }
 
     private var nextAppointment: KAppointment? {
         let start = Calendar.current.startOfDay(for: Date())
         return calendar.entries.filter { $0.isAnnualBirthday ? $0.displayedStart >= start : $0.displayedStart >= Date() }
             .min { $0.displayedStart < $1.displayedStart }
-    }
-
-    private var appointmentCard: some View {
-        Button {
-            if let item = nextAppointment { appointment = item }
-        } label: {
-            VStack(alignment: .leading, spacing: 4) {
-                Text("Nächster Termin").font(.system(size: 12, weight: .medium, design: .rounded)).foregroundStyle(p.sub)
-                if let item = nextAppointment {
-                    Text(item.title).font(.system(size: 15, weight: .bold, design: .rounded)).foregroundStyle(p.ink).lineLimit(2)
-                    Text(NFormat.relativeDay(item.displayedStart) + (item.isAnnualBirthday ? "" : ", " + NFormat.time(item.displayedStart)))
-                        .font(.system(size: 13, design: .rounded)).foregroundStyle(p.sub)
-                } else {
-                    Text("Keiner geplant").font(.system(size: 15, weight: .bold, design: .rounded)).foregroundStyle(p.ink)
-                }
-            }
-            .frame(maxHeight: .infinity, alignment: .topLeading)
-            .nCard()
-        }
-        .buttonStyle(.plain)
     }
 }
 
@@ -252,34 +243,49 @@ struct NHeroCard: View {
     @Environment(\.nMotion) private var motion
     let task: TaskItem
     let lap: Int
+    var burst: Date? = nil
+    let complete: () -> Void
     let start: () -> Void
     let twoMinutes: () -> Void
     let focus: () -> Void
+    let details: () -> Void
     let estimate: () -> Void
 
     private var stepsDone: Int { task.steps.filter(\.done).count }
+    private var canComplete: Bool {
+        task.steps.isEmpty || task.steps.contains { !$0.done && !KStepWaitAvailability.isWaiting($0, among: task.steps, at: Date()) }
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             HStack {
-                Text("Runde \(lap): dein nächster Schritt")
-                    .font(.system(size: 13, weight: .semibold, design: .rounded)).foregroundStyle(p.heroSub)
+                Text(task.steps.isEmpty ? "Runde \(lap): \(task.title)" : "\(task.title) · Schritt \(min(stepsDone + 1, task.steps.count)) von \(task.steps.count)")
+                    .font(.system(size: 13, weight: .semibold, design: .rounded)).foregroundStyle(p.heroSub).lineLimit(1)
                 Spacer()
+                Button(action: details) {
+                    Text("Aufgabe").font(.system(size: 13, weight: .bold, design: .rounded))
+                        .foregroundStyle(.white).padding(.horizontal, 10).padding(.vertical, 6)
+                        .background(Color.white.opacity(0.17), in: Capsule())
+                }
+                .buttonStyle(.plain)
                 Menu {
                     Button { focus() } label: { Label("Im Fokus öffnen", systemImage: "scope") }
-                    Button { start() } label: { Label("Als 8-Bit-Szene", systemImage: "gamecontroller") }
                     Button { estimate() } label: { Label("Dauer schätzen", systemImage: "hourglass") }
                 } label: {
                     Image(systemName: "ellipsis").font(.system(size: 16, weight: .bold))
-                        .foregroundStyle(.white).frame(width: 36, height: 30)
+                        .foregroundStyle(.white).frame(width: 32, height: 30)
                 }
                 .accessibilityLabel("Weitere Möglichkeiten")
             }
             Text(NToday.nextStepText(task))
-                .font(.system(size: 26, weight: .bold, design: .rounded)).tracking(-0.5)
+                .font(.system(size: 27, weight: .heavy, design: .rounded)).tracking(-0.6)
                 .foregroundStyle(p.heroInk).lineLimit(3).minimumScaleFactor(0.7)
-                .padding(.top, 2)
-            Text(subtitle).font(.system(size: 13, design: .rounded)).foregroundStyle(p.heroSub).padding(.top, 4)
+                .padding(.top, 8)
+                .contentTransition(.opacity)
+                .animation(motion.spring, value: NToday.nextStepText(task))
+            if let line = timeLine {
+                Text(line).font(.system(size: 13, design: .rounded)).foregroundStyle(p.heroSub).padding(.top, 4)
+            }
             if !task.steps.isEmpty {
                 HStack(spacing: 4) {
                     ForEach(Array(task.steps.prefix(16).enumerated()), id: \.offset) { _, step in
@@ -287,31 +293,33 @@ struct NHeroCard: View {
                     }
                 }
                 .padding(.top, 12)
+                .animation(motion.spring, value: stepsDone)
             }
-            HStack(spacing: 10) {
-                Button("Loslegen", action: start)
-                    .buttonStyle(NPrimaryButtonStyle(height: 52))
-                    .nGlow()
-                    .frame(maxWidth: .infinity)
-                    .layoutPriority(1)
-                Button("Nur 2 Min.", action: twoMinutes)
-                    .buttonStyle(NQuietButtonStyle(height: 52, onHero: true))
-                    .frame(width: 118)
+            Button(task.steps.isEmpty ? "Erledigt" : "Schritt erledigt", action: complete)
+                .buttonStyle(NPrimaryButtonStyle(height: 58))
+                .nGlow()
+                .disabled(!canComplete)
+                .opacity(canComplete ? 1 : 0.55)
+                .overlay { NBurst(trigger: burst) }
+                .padding(.top, 16)
+            HStack(spacing: 8) {
+                Button("Nur 2 Min.", action: twoMinutes).buttonStyle(NQuietButtonStyle(height: 44, onHero: true))
+                Button("In 8 Bit", action: start).buttonStyle(NQuietButtonStyle(height: 44, onHero: true))
             }
-            .padding(.top, 16)
+            .padding(.top, 10)
         }
         .padding(20)
         .background { NHeroBackground() }
         .clipShape(RoundedRectangle(cornerRadius: 28, style: .continuous))
         .overlay(RoundedRectangle(cornerRadius: 28, style: .continuous).strokeBorder(Color.white.opacity(0.16)))
+        .shadow(color: .black.opacity(0.3), radius: 18, y: 8)
     }
 
-    private var subtitle: String {
-        var parts: [String] = [task.title]
-        if !task.steps.isEmpty { parts.append("Schritt \(min(stepsDone + 1, task.steps.count)) von \(task.steps.count)") }
-        if let last = NStats.lastDuration(task.id) { parts.append("letztes Mal \(last) Min.") }
-        else if let guess = NStats.estimate(task.id) { parts.append("geschätzt \(guess) Min.") }
-        return parts.joined(separator: " · ")
+    private var timeLine: String? {
+        if !canComplete { return "Einwirkzeit läuft. Du musst nicht warten, schau in die Aufgabe." }
+        if let last = NStats.lastDuration(task.id) { return "Letztes Mal \(last) Min." }
+        if let guess = NStats.estimate(task.id) { return "Geschätzt \(guess) Min." }
+        return nil
     }
 }
 

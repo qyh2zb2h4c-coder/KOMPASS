@@ -8,7 +8,7 @@ struct NIchScreen: View {
     @AppStorage(NPrefs.sounds) private var sounds = true
     @AppStorage(NPrefs.parallax) private var parallax = true
     @AppStorage(NPrefs.appearance) private var appearance = "tageszeit"
-    @AppStorage(NPrefs.morningLights) private var morningLights = true
+    @AppStorage(NPrefs.splash) private var splash = true
     @AppStorage(NPrefs.zentraleIntro) private var zentraleIntro = true
     @AppStorage(NPrefs.hyperfocus) private var hyperfocus = true
     @AppStorage(NPrefs.transitions) private var transitions = true
@@ -46,7 +46,7 @@ struct NIchScreen: View {
                     Toggle(isOn: $parallax) { row("Neigen", "Strecke bewegt sich mit dem iPhone", "gyroscope") }
                     Toggle(isOn: $haptics) { row("Vibration", "Kurzes Feedback beim Abhaken", "iphone.radiowaves.left.and.right") }
                     Toggle(isOn: $rewards) { row("Zieleinfahrt", "Nach jeder erledigten Aufgabe", "flag.checkered") }
-                    Toggle(isOn: $morningLights) { row("Startampel am Morgen", "Einmal am Tag beim ersten Öffnen", "light.beacon.max") }
+                    Toggle(isOn: $splash) { row("Splash beim Start", "Lichter aus, Wagen fährt durchs Logo", "light.beacon.max") }
                     Toggle(isOn: $zentraleIntro) { row("Übergang zur Zentrale", "Lichter aus, Freizeit an", "flag.2.crossed") }
                 } header: { Text("Bewegung und Töne") } footer: {
                     Text("„Bewegung reduzieren“ in den iPhone-Einstellungen stoppt alle Animationen automatisch.")

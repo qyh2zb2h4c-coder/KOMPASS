@@ -249,6 +249,9 @@ private struct KTimerActivityWidget: Widget {
                             .foregroundStyle(KPal.orange).multilineTextAlignment(.trailing).frame(maxWidth: 110)
                     }
                 }
+                if let phase = context.state.phase {
+                    KRunStrip(phase: phase, height: 30)
+                } else {
                 HStack(spacing: 8) {
                     KCarSprite().frame(width: 34)
                     ProgressView(timerInterval: context.state.endsAt.addingTimeInterval(-TimeInterval(max(1, context.state.minutes) * 60))...context.state.endsAt,
@@ -256,6 +259,7 @@ private struct KTimerActivityWidget: Widget {
                         .progressViewStyle(.linear)
                         .tint(KPal.orange)
                     Image(systemName: "flag.checkered").foregroundStyle(.white)
+                }
                 }
                 Text("Ziel um " + context.state.endsAt.formatted(date: .omitted, time: .shortened))
                     .font(.system(size: 11, weight: .medium)).foregroundStyle(KPal.muted)
@@ -278,8 +282,13 @@ private struct KTimerActivityWidget: Widget {
                         .font(.caption.monospacedDigit()).frame(maxWidth: 70)
                 }
                 DynamicIslandExpandedRegion(.bottom) {
-                    Text("Fertig um " + context.state.endsAt.formatted(date: .omitted, time: .shortened))
-                        .font(.caption).foregroundStyle(KPal.muted)
+                    if let phase = context.state.phase {
+                        KRunStrip(phase: phase, height: 30)
+                            .animation(.easeInOut(duration: 0.45), value: phase)
+                    } else {
+                        Text("Fertig um " + context.state.endsAt.formatted(date: .omitted, time: .shortened))
+                            .font(.caption).foregroundStyle(KPal.muted)
+                    }
                 }
             } compactLeading: {
                 KCarSprite().frame(width: 30)

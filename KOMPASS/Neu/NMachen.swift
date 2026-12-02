@@ -8,6 +8,7 @@ struct NMachenScreen: View {
     @Environment(\.nPalette) private var p
     let open: (NSession) -> Void
     let showMe: () -> Void
+    let openTask: (UUID) -> Void
 
     private var open_: [TaskItem] { NToday.available(state.tasks) }
     private var later: [TaskItem] {
@@ -28,7 +29,7 @@ struct NMachenScreen: View {
                 } else {
                     NSectionLabel(text: "Jetzt dran, \(open_.count)")
                     VStack(spacing: 10) {
-                        ForEach(open_) { task in row(task) }
+                        ForEach(Array(open_.enumerated()), id: \.element.id) { index, task in row(task).nEntrance(index) }
                     }
                 }
                 if !later.isEmpty {
@@ -67,7 +68,13 @@ struct NMachenScreen: View {
         let done = task.steps.filter(\.done).count
         return VStack(alignment: .leading, spacing: 10) {
             HStack(alignment: .firstTextBaseline) {
-                Text(task.title).font(.system(size: 17, weight: .bold, design: .rounded)).foregroundStyle(p.ink).lineLimit(2)
+                Button { openTask(task.id) } label: {
+                    HStack(spacing: 6) {
+                        Text(task.title).font(.system(size: 17, weight: .bold, design: .rounded)).foregroundStyle(p.ink).lineLimit(2)
+                        Image(systemName: "chevron.right").font(.system(size: 11, weight: .bold)).foregroundStyle(p.faint)
+                    }
+                }
+                .buttonStyle(.plain)
                 Spacer()
                 if task.repeatEveryDays != nil {
                     Text("Routine").font(.system(size: 11, weight: .semibold, design: .rounded))

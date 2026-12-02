@@ -133,6 +133,8 @@ struct KTimerActivityAttributes: ActivityAttributes {
     struct ContentState: Codable, Hashable {
         var endsAt: Date
         var minutes: Int
+        /// 2.1: Startfolge nach dem Sticker-Scan (0...3 Fahrer rennt, 4 Wagen faehrt los). nil = normaler Timer.
+        var phase: Int? = nil
     }
     var device: String
 }

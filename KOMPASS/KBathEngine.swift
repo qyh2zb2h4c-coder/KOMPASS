@@ -65,15 +65,19 @@ struct KBathStep: Identifiable, Equatable {
     var waitsFor: UUID? = nil
     var target: KBathTarget = .regal
     var action: KBathAction = .wischen
+    /// 2.1: in der Aufgabenseite gesetzt ("Sticker-Scan", "Darf ausfallen").
+    var scanFlag = false
+    var optionalFlag = false
 
     /// "Stickerscan: Waschmaschine starten" wartet, bis der NFC-Timer des Geraets laeuft.
     var waitsForScan: Bool {
         let lower = text.lowercased()
-        return ["scan", "nfc", "sticker"].contains { lower.contains($0) } && target.appliance != nil
+        return (scanFlag || ["scan", "nfc", "sticker"].contains { lower.contains($0) }) && target.appliance != nil
     }
 
     /// "ggfs", "falls nötig" und "prüfen" duerfen ohne schlechtes Gewissen uebersprungen werden.
     var isOptional: Bool {
+        if optionalFlag { return true }
         let lower = text.lowercased()
         return ["ggf", "falls", "wenn nötig", "wenn noetig", "gegebenenfalls", "prüf", "optional"].contains { lower.contains($0) }
     }

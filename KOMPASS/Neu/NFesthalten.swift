@@ -10,7 +10,7 @@ struct NFesthaltenSheet: View {
     @StateObject private var speech = K1SpeechCapture()
     var startWithVoice = false
     var preset: NCaptureGuess.Kind? = nil
-    let saved: (String) -> Void
+    let saved: (String, UUID?) -> Void
     @State private var text = ""
     @State private var chosen: NCaptureGuess.Kind?
     @FocusState private var focused: Bool
@@ -70,6 +70,12 @@ struct NFesthaltenSheet: View {
                 Button("Abbrechen") { speech.stop(); dismiss() }.buttonStyle(NQuietButtonStyle(height: 54)).frame(width: 130)
                 Button("Speichern") { save() }.buttonStyle(NPrimaryButtonStyle()).disabled(empty).opacity(empty ? 0.5 : 1)
             }
+            if kind == .aufgabe && !empty {
+                Button { save(withSteps: true) } label: {
+                    Label("Mit Schritten anlegen", systemImage: "list.number")
+                }
+                .buttonStyle(NQuietButtonStyle(height: 48))
+            }
             Text("Ohne Auswahl landet es als Gedanke im Eingang.")
                 .font(.system(size: 12, design: .rounded)).foregroundStyle(p.faint)
                 .frame(maxWidth: .infinity)
@@ -127,12 +133,12 @@ struct NFesthaltenSheet: View {
         else { Task { await speech.start() } }
     }
 
-    private func save() {
+    private func save(withSteps: Bool = false) {
         speech.stop()
-        let message = NCaptureParser.save(guess, kind: kind, raw: text, state: state)
+        let (message, taskID) = NCaptureParser.save(guess, kind: kind, raw: text, state: state)
         NSound.shared.play(.save)
         NHaptic.success()
-        saved(message)
+        saved(message, withSteps ? taskID : nil)
         dismiss()
     }
 }

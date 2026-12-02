@@ -305,7 +305,7 @@ enum NCaptureParser {
 
     /// Speichert in den bestehenden Speichern. Gibt eine kurze Bestaetigung zurueck.
     @MainActor
-    static func save(_ guess: NCaptureGuess, kind: NCaptureGuess.Kind, raw: String, state: AppState) -> String {
+    static func save(_ guess: NCaptureGuess, kind: NCaptureGuess.Kind, raw: String, state: AppState) -> (String, UUID?) {
         let text = raw.trimmingCharacters(in: .whitespacesAndNewlines)
         switch kind {
         case .termin:
@@ -313,23 +313,23 @@ enum NCaptureParser {
             var item = KAppointment(title: guess.kind == .termin ? guess.title : text, start: start)
             item.reminderMinutesBefore = 60
             CalendarStore.shared.save(item)
-            return "Als Termin gespeichert: " + NFormat.relativeDay(start) + ", " + NFormat.time(start)
+            return ("Als Termin gespeichert: " + NFormat.relativeDay(start) + ", " + NFormat.time(start), nil)
         case .aufgabe:
             var task = TaskItem(title: guess.kind == .aufgabe ? guess.title : text)
             if let date = guess.date, date > Date() { task.nextDueDate = date }
             state.tasks.append(task)
-            return guess.date.map { "Aufgabe für " + NFormat.relativeDay($0) } ?? "Als Aufgabe gespeichert"
+            return (guess.date.map { "Aufgabe für " + NFormat.relativeDay($0) } ?? "Als Aufgabe gespeichert", task.id)
         case .gedanke:
             ThoughtsStore.shared.add(text)
-            return "Im Eingang gelandet"
+            return ("Im Eingang gelandet", nil)
         case .arzt:
             ThoughtsStore.shared.add(text, forAppointment: true)
-            return "Auf dem Arztzettel"
+            return ("Auf dem Arztzettel", nil)
         case .timer:
             let device = guess.device ?? KTimerStore.appliances.first(where: { text.lowercased().contains($0.lowercased()) }) ?? "Waschmaschine"
             let minutes = KTimerStore.defaultMinutes(device)
             Task { _ = await KTimerStore.start(id: "appliance." + device, title: device, minutes: minutes) }
-            return "\(device): \(minutes) Min. laufen"
+            return ("\(device): \(minutes) Min. laufen", nil)
         }
     }
 }
