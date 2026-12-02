@@ -39,7 +39,7 @@ struct NKopfScreen: View {
                     VStack(spacing: 0) {
                         ForEach(inbox.prefix(5)) { inboxRow($0) }
                         if inbox.count > 5 {
-                            NavigationLink { ThoughtsView() } label: {
+                            NavigationLink { ThoughtsView().nSkin() } label: {
                                 Text("Alle \(inbox.count) ansehen").font(.system(size: 14, weight: .semibold, design: .rounded))
                                     .foregroundStyle(p.heroTop).padding(.top, 10)
                             }
@@ -48,10 +48,10 @@ struct NKopfScreen: View {
                     .nCard(padding: 14)
                 }
                 LazyVGrid(columns: [GridItem(.flexible(), spacing: 10), GridItem(.flexible(), spacing: 10)], spacing: 10) {
-                    NavigationLink { WellbeingView() } label: { tile("Journal", "Wie war dein Tag?", "book.closed") }
-                    NavigationLink { NArztzettel() } label: { tile("Arztzettel", doctorCount == 0 ? "Nichts offen" : "\(doctorCount) offene Punkte", "list.clipboard") }
-                    NavigationLink { LocalCompanionView() } label: { tile("Begleiter", "Laut denken", "bubble.left.and.bubble.right") }
-                    NavigationLink { ThoughtsView() } label: { tile("Alle Gedanken", "Nach Thema", "tray.full") }
+                    NavigationLink { NJournalView().nSkin() } label: { tile("Journal", "Wie war dein Tag?", "book.closed") }
+                    NavigationLink { NArztzettel().nSkin() } label: { tile("Arztzettel", doctorCount == 0 ? "Nichts offen" : "\(doctorCount) offene Punkte", "list.clipboard") }
+                    NavigationLink { LocalCompanionView().nSkin() } label: { tile("Begleiter", "Laut denken", "bubble.left.and.bubble.right") }
+                    NavigationLink { ThoughtsView().nSkin() } label: { tile("Alle Gedanken", "Nach Thema", "tray.full") }
                 }
                 .buttonStyle(.plain)
                 Button { specialties = true } label: {
@@ -85,7 +85,7 @@ struct NKopfScreen: View {
         }
         .scrollIndicators(.hidden)
         .fullScreenCover(isPresented: $calm) { NCalmView() }
-        .sheet(isPresented: $specialties) { MedicalSpecialtiesView() }
+        .sheet(isPresented: $specialties) { MedicalSpecialtiesView().nSkin() }
     }
 
     private func tile(_ title: String, _ subtitle: String, _ symbol: String) -> some View {

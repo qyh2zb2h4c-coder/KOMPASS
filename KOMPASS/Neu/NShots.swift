@@ -1,0 +1,39 @@
+import SwiftUI
+
+// Nur fuer Bildschirmfotos im Simulator: zeigt einzelne Seiten direkt an.
+struct NLegacyShot: Identifiable {
+    let id: String
+}
+
+struct NLegacyShotView: View {
+    @EnvironmentObject private var state: AppState
+    let name: String
+
+    private var task: TaskItem? { state.tasks.first(where: { $0.steps.count > 2 }) ?? state.tasks.first }
+
+    var body: some View {
+        switch name {
+        case "medikation": NavigationStack { NMedikationView() }.nSkin()
+        case "kalender": NavigationStack { CalendarView() }.nSkin()
+        case "termin":
+            if let id = CalendarStore.shared.entries.first?.id { NavigationStack { AppointmentDetailView(id: id) }.nSkin() }
+        case "termin-neu": AppointmentEditSheet(existing: nil).nSkin()
+        case "neu": AddTaskSheet().nSkin()
+        case "bearbeiten": if let task { EditTaskSheet(taskID: task.id).nSkin() }
+        case "erinnerung": if let task { TaskReminderSheet(taskID: task.id).nSkin() }
+        case "coach": if let task { NavigationStack { TaskCoachView(taskID: task.id) }.nSkin() }
+        case "timer": NHaushaltView().nSkin()
+        case "journal": NavigationStack { NJournalView() }.nSkin()
+        case "gedanken": NavigationStack { ThoughtsView() }.nSkin()
+        case "begleiter": NavigationStack { LocalCompanionView() }.nSkin()
+        case "arzt": NavigationStack { NArztzettel() }.nSkin()
+        case "fachrichtungen": MedicalSpecialtiesView().nSkin()
+        case "suche": KGlobalSearchView().nSkin()
+        case "sicherung": NavigationStack { BackupView() }.nSkin()
+        case "einstellungen": NavigationStack { NDatenView() }.nSkin()
+        case "nfc": NavigationStack { NNfcInfo() }.nSkin()
+        case "fokus": if let task { KImmersiveFocusView(taskID: task.id) {} }
+        default: Text(name)
+        }
+    }
+}

@@ -1,7 +1,7 @@
 import SwiftUI
 
 // 2.0: "Jetzt" zeigt eine Sache: den naechsten Schritt. Darum herum nur, was gerade
-// laeuft oder gleich kommt. Die Rennstrecke zaehlt die heutigen Runden (Aufgaben).
+// laeuft oder gleich kommt. Oben laeuft das Jump'n'Run: ein Level pro Aufgabe, zuletzt der Endboss.
 
 enum NSession: Identifiable, Equatable {
     case scene(UUID), focus(UUID), twoMinutes(UUID), samples
@@ -46,11 +46,18 @@ struct NNowScreen: View {
         return (done, done + NToday.available(state.tasks).count)
     }
 
+    /// Lebenspunkte des Endbosses: offene Schritte der letzten Aufgabe des Tages.
+    private var bossHealth: (hp: Int, max: Int) {
+        guard let task = NToday.next(state.tasks, energy: activeEnergy) else { return (1, 1) }
+        let steps = task.steps.count
+        return steps == 0 ? (1, 1) : (max(1, task.steps.filter { !$0.done }.count), steps)
+    }
+
     var body: some View {
         ScrollView {
             VStack(spacing: 0) {
                 ZStack(alignment: .top) {
-                    NStage(done: laps.done, total: laps.total, boosts: boosts, fixedDate: shotDate, height: 360)
+                    NGameStage(done: laps.done, total: laps.total, boosts: boosts, bossHP: bossHealth.hp, bossMax: bossHealth.max, fixedDate: shotDate, height: 360)
                     stageHeader
                 }
                 VStack(spacing: 14) {
@@ -64,7 +71,7 @@ struct NNowScreen: View {
         }
         .scrollIndicators(.hidden)
         .ignoresSafeArea(edges: .top)
-        .sheet(isPresented: $showTimers) { KHouseholdTimerView() }
+        .sheet(isPresented: $showTimers) { NHaushaltView().nSkin() }
         .sheet(item: $estimateTask) { task in NEstimateSheet(task: task) }
         .sheet(item: $appointment) { item in NavigationStack { AppointmentDetailView(id: item.id) } }
         .onReceive(NotificationCenter.default.publisher(for: KTimerStore.didChange)) { _ in timerRevision += 1 }
@@ -110,7 +117,7 @@ struct NNowScreen: View {
                     roundButton("person.crop.circle", "Ich: Einstellungen", showMe)
                 }
                 VStack(alignment: .trailing, spacing: 0) {
-                    Text("Runde").font(.system(size: 11, weight: .bold, design: .rounded)).foregroundStyle(nColor(0xDCE5FF))
+                    Text(KJumpTheme.mode(level: laps.done, total: laps.total) == .boss ? "Endboss" : "Level").font(.system(size: 11, weight: .bold, design: .rounded)).foregroundStyle(nColor(0xDCE5FF))
                     HStack(alignment: .firstTextBaseline, spacing: 1) {
                         Text("\(min(laps.done + (laps.done < laps.total ? 1 : 0), max(laps.total, laps.done)))")
                             .font(.system(size: 34, weight: .heavy, design: .rounded))
@@ -171,6 +178,7 @@ struct NNowScreen: View {
         if let task = NToday.next(state.tasks, energy: activeEnergy) {
             NHeroCard(task: task, lap: laps.done + 1, burst: burst,
                       complete: { completeStep(task) },
+                      skip: { skipStep(task) },
                       start: { NStats.markStarted(task.id); open(.scene(task.id)) },
                       twoMinutes: { NStats.markStarted(task.id); open(.twoMinutes(task.id)) },
                       focus: { NStats.markStarted(task.id); open(.focus(task.id)) },
@@ -183,6 +191,14 @@ struct NNowScreen: View {
                 Button("Festhalten", action: capture).buttonStyle(NPrimaryButtonStyle(height: 50))
             }
             .nCard(radius: 26, padding: 20)
+        }
+    }
+
+    private func skipStep(_ task: TaskItem) {
+        NStats.markStarted(task.id)
+        if !NStepActions.skipNext(state, taskID: task.id) {
+            NSound.shared.play(.tick)
+            NHaptic.tap()
         }
     }
 
@@ -245,6 +261,7 @@ struct NHeroCard: View {
     let lap: Int
     var burst: Date? = nil
     let complete: () -> Void
+    var skip: () -> Void = {}
     let start: () -> Void
     let twoMinutes: () -> Void
     let focus: () -> Void
@@ -259,7 +276,7 @@ struct NHeroCard: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             HStack {
-                Text(task.steps.isEmpty ? "Runde \(lap): einzelne Aufgabe" : "\(task.title) · Schritt \(min(stepsDone + 1, task.steps.count)) von \(task.steps.count)")
+                Text(task.steps.isEmpty ? "Level \(lap): einzelne Aufgabe" : "\(task.title) · Schritt \(min(stepsDone + 1, task.steps.count)) von \(task.steps.count)")
                     .font(.system(size: 13, weight: .semibold, design: .rounded)).foregroundStyle(p.heroSub).lineLimit(1)
                 Spacer()
                 Button(action: details) {
@@ -302,6 +319,13 @@ struct NHeroCard: View {
                 .opacity(canComplete ? 1 : 0.55)
                 .overlay { NBurst(trigger: burst) }
                 .padding(.top, 16)
+            if let step = NStepActions.current(task), NStepActions.isOptional(step) {
+                Button(action: skip) {
+                    Label(skipLabel(step), systemImage: "forward.end")
+                }
+                .buttonStyle(NQuietButtonStyle(height: 44, onHero: true))
+                .padding(.top, 10)
+            }
             HStack(spacing: 8) {
                 Button("Nur 2 Min.", action: twoMinutes).buttonStyle(NQuietButtonStyle(height: 44, onHero: true))
                 Button("In 8 Bit", action: start).buttonStyle(NQuietButtonStyle(height: 44, onHero: true))
@@ -313,6 +337,12 @@ struct NHeroCard: View {
         .clipShape(RoundedRectangle(cornerRadius: 28, style: .continuous))
         .overlay(RoundedRectangle(cornerRadius: 28, style: .continuous).strokeBorder(Color.white.opacity(0.16)))
         .shadow(color: .black.opacity(0.3), radius: 18, y: 8)
+    }
+
+    private func skipLabel(_ step: CoachStep) -> String {
+        let skipped = NStepActions.skipSet(task, from: step)
+        let rest = task.steps.filter { !$0.done && !skipped.contains($0.id) }
+        return rest.isEmpty ? "Heute nicht nötig, Aufgabe fertig" : "Heute nicht nötig"
     }
 
     private var timeLine: String? {

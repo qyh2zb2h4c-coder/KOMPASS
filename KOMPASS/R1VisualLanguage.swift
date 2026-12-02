@@ -333,7 +333,13 @@ struct KR1GradientBorder: View {
 
 struct KR1HeroFrame<Content: View>: View {
     @ViewBuilder var content: Content
+    // 2.2: Unter der neuen Huelle entfaellt die alte Deko-Kopfkarte.
+    @Environment(\.nSkinned) private var skinned
+    init(@ViewBuilder content: () -> Content) { self.content = content() }
     var body: some View {
+        if !skinned { frame }
+    }
+    private var frame: some View {
         content
             .padding(23)
             .frame(maxWidth: .infinity, alignment: .leading)

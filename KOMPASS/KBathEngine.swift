@@ -302,10 +302,19 @@ struct KBathRun {
     }
 
     /// "Heute nicht nötig": zaehlt als erledigt, startet aber keine Einwirkzeit.
+    /// 2.2: Alles, was (auch ueber Umwege) auf diesen Schritt wartet, entfaellt heute mit.
     mutating func skipCurrent(now: Date) {
         guard let item = current else { return }
         remember()
-        doneOrder.append(item.id)
+        var skipped: [UUID] = [item.id]
+        var frontier: [UUID] = [item.id]
+        while let source = frontier.popLast() {
+            for other in steps where other.waitsFor == source && !isDone(other.id) && !skipped.contains(other.id) {
+                skipped.append(other.id)
+                frontier.append(other.id)
+            }
+        }
+        doneOrder.append(contentsOf: skipped)
         pick(now: now)
     }
 

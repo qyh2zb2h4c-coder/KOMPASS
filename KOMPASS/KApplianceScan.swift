@@ -65,7 +65,7 @@ struct KApplianceScanView: View {
             UINotificationFeedbackGenerator().notificationOccurred(.success)
             #endif
         }
-        .sheet(isPresented: $showEdit, onDismiss: { revision += 1 }) { KHouseholdTimerView() }
+        .sheet(isPresented: $showEdit, onDismiss: { revision += 1 }) { NHaushaltView().nSkin() }
         .preferredColorScheme(.dark)
     }
 

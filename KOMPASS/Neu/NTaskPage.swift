@@ -50,6 +50,9 @@ struct NTaskPage: View {
             .scrollContentBackground(.hidden)
             .background(NBackground())
             .navigationBarTitleDisplayMode(.inline)
+            .toolbarBackground(p.bg.opacity(0.94), for: .navigationBar)
+            .toolbarBackground(.visible, for: .navigationBar)
+            .fontDesign(.rounded)
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) { Button("Fertig") { dismiss() } }
                 ToolbarItem(placement: .topBarLeading) {
@@ -60,9 +63,9 @@ struct NTaskPage: View {
                     .accessibilityLabel("Mehr")
                 }
             }
-            .sheet(isPresented: $reminders) { TaskReminderSheet(taskID: taskID) }
-            .sheet(isPresented: $advanced) { EditTaskSheet(taskID: taskID) }
-            .sheet(isPresented: $estimate) { if let task { NEstimateSheet(task: task) } }
+            .sheet(isPresented: $reminders) { TaskReminderSheet(taskID: taskID).nSkin() }
+            .sheet(isPresented: $advanced) { EditTaskSheet(taskID: taskID).nSkin() }
+            .sheet(isPresented: $estimate) { if let task { NEstimateSheet(task: task).nSkin() } }
             .confirmationDialog("Aufgabe löschen?", isPresented: $confirmDelete, titleVisibility: .visible) {
                 Button("Löschen", role: .destructive) {
                     state.tasks.removeAll { $0.id == taskID }

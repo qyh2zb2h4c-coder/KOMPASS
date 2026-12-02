@@ -421,7 +421,14 @@ struct KBathPreview: View {
                     .buttonStyle(KBathButtonStyle(kind: .blue))
             }
             if let step = run.current, step.isOptional {
-                Button { change { $0.skipCurrent(now: $1) } } label: { KBathPixelText(text: "Heute nicht nötig", scale: 2, color: KPix.q) }
+                Button {
+                    change { $0.skipCurrent(now: $1) }
+                    // 2.2: Ist damit alles erledigt, schliesst die Aufgabe direkt ab (Zieleinfahrt).
+                    if self.run?.isFinished == true && writes {
+                        sync?.complete()
+                        onClose()
+                    }
+                } label: { KBathPixelText(text: "Heute nicht nötig", scale: 2, color: KPix.q) }
                     .buttonStyle(KBathButtonStyle(kind: .quiet, height: 42))
             }
             HStack(spacing: 12) {

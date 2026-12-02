@@ -54,6 +54,7 @@ struct NRoot: View {
     @State private var scanPopup: KApplianceScan?
     @State private var medicationOpen = false
     @State private var clock = Date()
+    @State private var legacyShot: NLegacyShot?
 
     private var shot: String? {
         #if targetEnvironment(simulator)
@@ -131,7 +132,7 @@ struct NRoot: View {
                 .environment(\.nPalette, palette)
                 .environment(\.nMotion, motion)
         }
-        .sheet(isPresented: $showMe) { NIchScreen() }
+        .sheet(isPresented: $showMe) { NIchScreen().environment(\.nPalette, palette) }
         .sheet(item: $taskPage) { ref in
             NTaskPage(taskID: ref.id) { next in
                 Task { try? await Task.sleep(for: .milliseconds(500)); session = next }
@@ -139,8 +140,9 @@ struct NRoot: View {
             .environment(\.nPalette, palette)
             .environment(\.nMotion, motion)
         }
-        .sheet(isPresented: $showSearch) { KGlobalSearchView() }
-        .sheet(isPresented: $medicationOpen) { NavigationStack { MedicationView() } }
+        .sheet(isPresented: $showSearch) { KGlobalSearchView().nSkin().environment(\.nPalette, palette) }
+        .sheet(isPresented: $medicationOpen) { NavigationStack { NMedikationView() }.nSkin().environment(\.nPalette, palette) }
+        .fullScreenCover(item: $legacyShot) { item in NLegacyShotView(name: item.id).environment(\.nPalette, palette) }
         .fullScreenCover(item: $session) { item in
             NSessionView(session: item).environment(\.nMotion, motion)
         }
@@ -168,6 +170,7 @@ struct NRoot: View {
         .onChange(of: widgetFocusIDs) { _, _ in publishWidgets() }
         .onAppear {
             KWidgetRuntimeState.current = state
+            NAppearance.apply()
             publishWidgets()
             applyShot()
         }
@@ -268,7 +271,10 @@ struct NRoot: View {
         let done = NToday.lapsDone(state.tasks)
         let result = NFinish(title: task.title, lap: done, total: done + NToday.available(state.tasks).count,
                              minutes: minutes, estimate: NStats.estimate(task.id))
-        if session != nil { pendingFinish = result } else { withAnimation { finish = result } }
+        if session != nil { pendingFinish = result; return }
+        // Auf "Jetzt" erst das Zieltor bzw. den Boss auf der Buehne zeigen, dann den Jubel.
+        let delay: Double = tab == .jetzt && motion.any ? (result.lap >= result.total ? 2.4 : 1.7) : 0
+        DispatchQueue.main.asyncAfter(deadline: .now() + delay) { withAnimation { finish = result } }
     }
 
     private func show(_ message: String) {
@@ -326,9 +332,18 @@ struct NRoot: View {
         case "ich": showMe = true
         case "aufgabe": if let task = state.tasks.first(where: { $0.steps.count > 2 }) { taskPage = NTaskRef(id: task.id) }
         case "ziel": finish = NFinish(title: "Wäsche", lap: 4, total: 8, minutes: 14, estimate: 10)
+        case "ziel-boss": finish = NFinish(title: "Steuerunterlagen sortieren", lap: 6, total: 6, minutes: 32, estimate: 30)
+        case "boss", "feierabend":
+            let keep = shot == "boss" ? 1 : 0
+            var open = 0
+            for i in state.tasks.indices where !state.tasks[i].done && (state.tasks[i].nextDueDate.map { $0 <= Date() } ?? true) {
+                if open < keep && state.tasks[i].title.hasPrefix("Bad") { open += 1; continue }
+                state.tasks[i].done = true; state.tasks[i].lastCompletedDate = Date()
+            }
         case "zwei": if let task = NToday.available(state.tasks).first { session = .twoMinutes(task.id) }
         case "szene": if let task = NToday.available(state.tasks).first { session = .scene(task.id) }
-        default: break
+        default:
+            if shot.hasPrefix("alt-") { legacyShot = NLegacyShot(id: String(shot.dropFirst(4))) }
         }
         #endif
     }

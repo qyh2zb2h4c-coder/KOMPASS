@@ -37,6 +37,8 @@ struct NPlanScreen: View {
                     segments.padding(.horizontal, 16)
                     CalendarView()
                         .scrollContentBackground(.hidden)
+                        .fontDesign(.rounded)
+                        .tint(p.accent2)
                         .padding(.bottom, 96)
                 }
             } else {
@@ -66,8 +68,8 @@ struct NPlanScreen: View {
             case .estimate: NEstimateSheet(task: item.task)
             }
         }
-        .sheet(isPresented: $addTask) { AddTaskSheet() }
-        .sheet(isPresented: $addAppointment) { AppointmentEditSheet(existing: nil) }
+        .sheet(isPresented: $addTask) { AddTaskSheet().nSkin() }
+        .sheet(isPresented: $addAppointment) { AppointmentEditSheet(existing: nil).nSkin() }
         .sheet(item: $appointment) { item in NavigationStack { AppointmentDetailView(id: item.id) } }
     }
 

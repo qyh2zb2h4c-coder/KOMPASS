@@ -24,28 +24,25 @@ struct NIchScreen: View {
         NavigationStack {
             List {
                 Section("Gesundheit") {
-                    NavigationLink { MedicationView() } label: { row("Medikation", "Einnahme, Vorrat, Uhrzeiten", "pills") }
-                    Stepper(value: $medHours, in: 0...16) {
-                        row("Wirkkurve", medHours == 0 ? "Aus" : "Wirkdauer \(medHours) Std.", "waveform.path.ecg")
-                    }
-                    NavigationLink { WellbeingView() } label: { row("Wohlbefinden", "Journal und Gefühle", "heart.text.square") }
+                    NavigationLink { NMedikationView().nSkin() } label: { row("Medikation", "Einnahme, Vorrat, Uhrzeiten", "pills") }
+                    NavigationLink { NJournalView().nSkin() } label: { row("Wohlbefinden", "Journal und Gefühle", "heart.text.square") }
                 }
                 Section {
                     Button { showTimers = true } label: { row("Haushaltstimer", "Laufzeiten der Geräte", "washer") }
                         .foregroundStyle(.primary)
-                    NavigationLink { NNfcInfo() } label: { row("NFC-Sticker", "Timer mit einem Tippen starten", "wave.3.right") }
+                    NavigationLink { NNfcInfo().nSkin() } label: { row("NFC-Sticker", "Timer mit einem Tippen starten", "wave.3.right") }
                 } header: { Text("Zuhause") }
                 Section {
                     Picker(selection: $motion) {
                         Text("Lebendig").tag("lebendig")
                         Text("Sanft").tag("sanft")
                         Text("Aus").tag("aus")
-                    } label: { row("Bewegung", "Strecke, Schimmer, Glühen", "sparkles") }
+                    } label: { row("Bewegung", "Spielwelt, Schimmer, Glühen", "sparkles") }
                     Toggle(isOn: $sounds) { row("8-Bit-Töne", "Respektiert den Stummschalter", "speaker.wave.2") }
                         .onChange(of: sounds) { _, on in if on { NSound.shared.play(.tick) } }
-                    Toggle(isOn: $parallax) { row("Neigen", "Strecke bewegt sich mit dem iPhone", "gyroscope") }
+                    Toggle(isOn: $parallax) { row("Neigen", "Spielwelt bewegt sich mit dem iPhone", "gyroscope") }
                     Toggle(isOn: $haptics) { row("Vibration", "Kurzes Feedback beim Abhaken", "iphone.radiowaves.left.and.right") }
-                    Toggle(isOn: $rewards) { row("Zieleinfahrt", "Nach jeder erledigten Aufgabe", "flag.checkered") }
+                    Toggle(isOn: $rewards) { row("Level geschafft", "Kurzer Jubel nach jeder erledigten Aufgabe", "flag.checkered") }
                     Toggle(isOn: $splash) { row("Splash beim Start", "Lichter aus, Wagen fährt durchs Logo", "light.beacon.max") }
                     Toggle(isOn: $zentraleIntro) { row("Übergang zur Zentrale", "Lichter aus, Freizeit an", "flag.2.crossed") }
                 } header: { Text("Bewegung und Töne") } footer: {
@@ -69,8 +66,8 @@ struct NIchScreen: View {
                     Text("Deine eigenen Erinnerungen (Medikation, Aufgaben, Termine) laufen wie eingestellt weiter.")
                 }
                 Section("Daten") {
-                    NavigationLink { BackupView() } label: { row("Sicherung", "A2 exportieren und einlesen", "externaldrive") }
-                    NavigationLink { PreferencesView() } label: { row("Weitere Einstellungen", "Erinnerungen, Widgets, Datenschutz", "gearshape") }
+                    NavigationLink { BackupView().nSkin() } label: { row("Sicherung", "A2 exportieren und einlesen", "externaldrive") }
+                    NavigationLink { NDatenView().nSkin() } label: { row("Datenschutz und Export", "Alles bleibt auf dem iPhone", "lock.shield") }
                 }
                 Section {
                     Text("KOMPASS \(Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "") (\(Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? ""))")
@@ -78,8 +75,9 @@ struct NIchScreen: View {
                 }
             }
             .navigationTitle("Ich")
+            .nSkin()
             .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Fertig") { dismiss() } } }
-            .sheet(isPresented: $showTimers) { KHouseholdTimerView() }
+            .sheet(isPresented: $showTimers) { NHaushaltView().nSkin() }
         }
     }
 
@@ -108,10 +106,41 @@ struct NNfcInfo: View {
                 Label("Gerät auswählen und „Sofort ausführen“ einschalten", systemImage: "4.circle")
             }
             Section {
-                Text("Nach dem Scan öffnet KOMPASS ein kurzes Fenster mit der Laufzeit. Ein Schritt mit „Stickerscan“ im Text hakt sich in der 8-Bit-Szene dann selbst ab.")
+                Text("Nach dem Scan startet der Timer direkt, ohne dass die App aufgeht. In der Dynamic Island rennt der Fahrer zu seinem Wagen, dann läuft die Zeit. Ein Schritt mit „Stickerscan“ im Text hakt sich in der 8-Bit-Szene selbst ab.")
                     .font(.footnote).foregroundStyle(.secondary)
             }
         }
         .navigationTitle("NFC-Sticker")
+    }
+}
+
+/// 2.2: ersetzt die alten "Weiteren Einstellungen" (dort lagen noch die Designwelten von 1.x).
+struct NDatenView: View {
+    @EnvironmentObject private var state: AppState
+    var body: some View {
+        List {
+            Section {
+                Label("Alles liegt nur auf diesem iPhone. Kein Konto, keine Cloud, kein Tracking.", systemImage: "lock.shield")
+                Label("Sicherungen machst du selbst unter „Sicherung“.", systemImage: "externaldrive")
+            }
+            Section {
+                ShareLink(item: journalText) { Label("Journal als Text teilen", systemImage: "square.and.arrow.up") }
+                    .disabled(state.journal.isEmpty)
+            } header: { Text("Export") } footer: {
+                Text("Die Textdatei enthält persönliche Angaben. Bewahre sie geschützt auf.")
+            }
+            Section {
+                Text("KOMPASS ist ein Alltagsbegleiter, keine Diagnose- oder Therapie-App.")
+                    .font(.footnote).foregroundStyle(.secondary)
+            }
+        }
+        .navigationTitle("Datenschutz und Export")
+    }
+
+    private var journalText: String {
+        state.journal.map { entry in
+            let mood = entry.mood.map { "Stimmung \($0)/5" } ?? "Ohne Stimmung"
+            return "\(entry.date.formatted(date: .numeric, time: .shortened)), \(mood)\n\(entry.title)\n\(entry.body)"
+        }.joined(separator: "\n\n---\n\n")
     }
 }

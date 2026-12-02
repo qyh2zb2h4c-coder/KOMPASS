@@ -26,6 +26,15 @@ enum NDemoData {
         later.nextDueDate = cal.date(byAdding: .day, value: 2, to: cal.startOfDay(for: Date()))
         state.tasks = [wash, bath, tax, done1, done2, done3, later]
         NStats.setEstimate(tax.id, minutes: 30)
+        if state.journal.isEmpty {
+            var a = JournalEntry(mood: 4, title: "Guter Vormittag", body: "Wäsche ohne Aufschieben geschafft. Der Splash am Morgen hilft irgendwie.")
+            a.date = Date().addingTimeInterval(-3 * 3600)
+            var b = JournalEntry(mood: 2, title: "", body: "Viel zu viel im Kopf, Termin beim Arzt vergessen einzutragen.")
+            b.date = Date().addingTimeInterval(-26 * 3600); b.markedForDoctor = true
+            var c = JournalEntry(mood: 3, title: "Ok", body: "")
+            c.date = Date().addingTimeInterval(-3 * 86400)
+            state.journal = [a, b, c]
+        }
         ThoughtsStore.shared.add("Schuhe zum Schuster bringen")
         ThoughtsStore.shared.add("Idee: Fahrrad wieder fit machen")
         ThoughtsStore.shared.add("Schlafprobleme seit zwei Wochen", forAppointment: true)

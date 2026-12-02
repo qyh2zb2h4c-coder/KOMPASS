@@ -214,10 +214,18 @@ struct KOpening: View {
 // neue Farb- und Hintergrundwelt integriert. Ihre Fachlogik bleibt unangetastet.
 private struct KDetailCanvasModifier: ViewModifier {
     @EnvironmentObject private var state: AppState
-    func body(content: Content) -> some View {
+    @Environment(\.nSkinned) private var skinned
+    @ViewBuilder func body(content: Content) -> some View {
+        if skinned {
+            content.scrollContentBackground(.hidden)
+        } else {
+            old(content)
+        }
+    }
+    private func old(_ content: Content) -> some View {
         let base = KDesignPalette.adaptive(state.settings.theme, .background)
         let accent = KDesignPalette.adaptive(state.settings.theme, .primary)
-        content
+        return content
             .scrollContentBackground(.hidden)
             .background(base.ignoresSafeArea())
             .tint(accent)

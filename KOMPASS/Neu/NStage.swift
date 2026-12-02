@@ -5,6 +5,43 @@ import SwiftUI
 // Jeder erledigte Schritt gibt dem Wagen einen Schub mit Funken.
 
 @MainActor enum NStepActions {
+    static func isOptional(_ step: CoachStep) -> Bool {
+        KBathStep(id: step.id, text: step.text, optionalFlag: NStepFlags.optional(step.id)).isOptional
+    }
+
+    static func current(_ task: TaskItem, now: Date = Date()) -> CoachStep? {
+        task.steps.first { !$0.done && !KStepWaitAvailability.isWaiting($0, among: task.steps, at: now) }
+    }
+
+    static func skipSet(_ task: TaskItem, from step: CoachStep) -> Set<UUID> {
+        var skipped: Set<UUID> = [step.id]
+        var frontier = [step.id]
+        while let source = frontier.popLast() {
+            for other in task.steps where other.waitsForStepID == source && !other.done && !skipped.contains(other.id) {
+                skipped.insert(other.id)
+                frontier.append(other.id)
+            }
+        }
+        return skipped
+    }
+
+    /// "Heute nicht noetig": Schritt und alles, was darauf wartet, gilt als erledigt.
+    /// Ist danach alles erledigt, wird die Aufgabe abgeschlossen (mit Zieleinfahrt).
+    @discardableResult
+    static func skipNext(_ state: AppState, taskID: UUID, now: Date = Date()) -> Bool {
+        guard let ti = state.tasks.firstIndex(where: { $0.id == taskID }),
+              let step = current(state.tasks[ti], now: now) else { return false }
+        var task = state.tasks[ti]
+        let skipped = skipSet(task, from: step)
+        for i in task.steps.indices where skipped.contains(task.steps[i].id) { task.steps[i].done = true }
+        state.tasks[ti] = task
+        if task.steps.allSatisfy(\.done) {
+            state.completeTask(id: taskID)
+            return true
+        }
+        return false
+    }
+
     /// Hakt den naechsten freien Schritt ab und startet seine Einwirkzeit wie im Fokus.
     /// Gibt true zurueck, wenn die ganze Aufgabe dadurch fertig ist.
     @discardableResult

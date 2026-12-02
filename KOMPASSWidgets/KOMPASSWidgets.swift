@@ -311,19 +311,22 @@ private struct KTrackView: View {
     var body: some View {
         let done = entry.snapshot?.lapsDone ?? 0
         let total = max(entry.snapshot?.lapsTotal ?? 0, done)
-        VStack(alignment: .leading, spacing: 4) {
-            HStack {
-                Text("SPIELBERG").font(.system(size: 10, weight: .heavy, design: .rounded)).foregroundStyle(KPal.orange)
-                Spacer()
-                Text(total == 0 ? "frei" : "\(done)/\(total)")
-                    .font(.system(size: family == .systemSmall ? 16 : 20, weight: .heavy, design: .rounded))
-                    .foregroundStyle(.white).monospacedDigit()
+        let small = family == .systemSmall
+        let mode = KJumpTheme.mode(level: done, total: total)
+        let title = mode == .rest ? "Feierabend" : (mode == .boss ? "Endboss" : "Level \(done + 1)/\(total)")
+        let sub = mode == .rest ? (total == 0 ? "Nichts offen" : "Alles erledigt") : (entry.snapshot?.nextTask(at: entry.date)?.title ?? KJumpTheme.theme(level: done, total: total).name)
+        ZStack(alignment: .bottomLeading) {
+            if let image = KJumpDraw.still(level: done, total: total, hour: KJumpLight.hour(entry.date), w: small ? 72 : 150, h: small ? 72 : 70, groundInset: small ? 22 : 18) {
+                Image(decorative: image, scale: 1).resizable().interpolation(.none).scaledToFill()
             }
-            KTrackDrawing(done: done, total: total, lineScale: family == .systemSmall ? 0.75 : 1)
-            if family != .systemSmall {
-                Text(total == 0 ? "Heute liegt nichts an." : (done >= total ? "Alle Runden geschafft." : "Noch \(total - done) Runden heute"))
-                    .font(.system(size: 12, weight: .semibold, design: .rounded)).foregroundStyle(KPal.muted)
+            LinearGradient(colors: [.clear, .black.opacity(0.55)], startPoint: .center, endPoint: .bottom)
+            VStack(alignment: .leading, spacing: 1) {
+                Text(title).font(.system(size: small ? 15 : 18, weight: .heavy, design: .rounded)).monospacedDigit()
+                Text(sub).font(.system(size: 12, weight: .semibold, design: .rounded)).opacity(0.85).lineLimit(1)
             }
+            .foregroundStyle(.white)
+            .shadow(color: .black.opacity(0.5), radius: 2, y: 1)
+            .padding(12)
         }
         .widgetURL(KWidgetLink.now)
     }
@@ -335,8 +338,9 @@ struct KTrackWidget: Widget {
             KTrackView(entry: entry)
                 .containerBackground(for: .widget) { KPal.night }
         }
-        .configurationDisplayName("Rennstrecke")
-        .description("Deine Runden von heute. Schön im StandBy-Modus.")
+        .contentMarginsDisabled()
+        .configurationDisplayName("Jump'n'Run")
+        .description("Dein Level von heute. Schön im StandBy-Modus.")
         .supportedFamilies([.systemSmall, .systemMedium])
     }
 }

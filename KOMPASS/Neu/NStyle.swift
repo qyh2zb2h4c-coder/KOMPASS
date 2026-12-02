@@ -313,3 +313,48 @@ enum NFormat {
         return date.formatted(.dateTime.weekday(.abbreviated).day().month(.abbreviated).locale(Locale(identifier: "de_DE")))
     }
 }
+
+// MARK: - 2.2 Huelle fuer die bewaehrten Formulare (Medikation, Kalender, Journal ...)
+
+/// Gibt den bestehenden Bildschirmen das neue Aussehen: Hintergrund, runde Schrift,
+/// Orange als Akzent, Karten passend zur Tageszeit. Inhalt und Daten bleiben gleich.
+private struct NSkinnedKey: EnvironmentKey { static let defaultValue = false }
+extension EnvironmentValues {
+    /// true unter `.nSkin()`: alte Seiten lassen ihren eigenen Hintergrund weg.
+    var nSkinned: Bool { get { self[NSkinnedKey.self] } set { self[NSkinnedKey.self] = newValue } }
+}
+
+struct NSkin: ViewModifier {
+    @Environment(\.nPalette) private var p
+    func body(content: Content) -> some View {
+        content
+            .environment(\.nSkinned, true)
+            .scrollContentBackground(.hidden)
+            .background(NBackground())
+            .fontDesign(.rounded)
+            .tint(p.accent2)
+            .toolbarBackground(p.bg.opacity(0.92), for: .navigationBar)
+            .toolbarBackground(.visible, for: .navigationBar)
+            .preferredColorScheme(p.dark ? .dark : .light)
+    }
+}
+
+extension View {
+    func nSkin() -> some View { modifier(NSkin()) }
+}
+
+enum NAppearance {
+    /// Runde, kraeftige Titel in allen Navigationsleisten.
+    static func apply() {
+        func rounded(_ size: CGFloat, _ weight: UIFont.Weight) -> UIFont {
+            let base = UIFont.systemFont(ofSize: size, weight: weight)
+            guard let descriptor = base.fontDescriptor.withDesign(.rounded) else { return base }
+            return UIFont(descriptor: descriptor, size: size)
+        }
+        let bar = UINavigationBar.appearance()
+        bar.largeTitleTextAttributes = [.font: rounded(32, .heavy)]
+        bar.titleTextAttributes = [.font: rounded(17, .bold)]
+        UISegmentedControl.appearance().selectedSegmentTintColor = UIColor(red: 1, green: 0.42, blue: 0.12, alpha: 1)
+        UISegmentedControl.appearance().setTitleTextAttributes([.foregroundColor: UIColor.white], for: .selected)
+    }
+}

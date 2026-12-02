@@ -1,7 +1,7 @@
 import SwiftUI
 
-// 2.0: Zieleinfahrt nach jeder erledigten Aufgabe. Flagge, Wagen ueber die Ziellinie,
-// Konfetti, Jingle und Haptik. Ohne Serie, ohne Punkte. Abschaltbar unter "Ich".
+// 2.2: "Level geschafft" nach jeder erledigten Aufgabe, "Boss besiegt" nach der letzten.
+// Pixelszene, Jingle und Haptik. Ohne Serie, ohne Punkte. Abschaltbar unter "Ich".
 
 struct NFinish: Identifiable, Equatable {
     let id = UUID()
@@ -19,47 +19,45 @@ struct NFinishOverlay: View {
     @State private var appeared = false
     @State private var start = Date()
 
+    private var boss: Bool { finish.total > 0 && finish.lap >= finish.total }
+
     var body: some View {
         ZStack {
-            RadialGradient(colors: [nColor(0x2A46D8), nColor(0x121B55), nColor(0x070D24)], center: UnitPoint(x: 0.5, y: 0.3),
+            RadialGradient(colors: [boss ? nColor(0x4A2290) : nColor(0x2A46D8), nColor(0x121B55), nColor(0x070D24)], center: UnitPoint(x: 0.5, y: 0.3),
                            startRadius: 0, endRadius: 560)
                 .ignoresSafeArea()
-            if motion.any {
-                TimelineView(.animation(minimumInterval: 1 / 30)) { context in
-                    let t = context.date.timeIntervalSince(start)
-                    ZStack {
-                        confetti(t)
-                        VStack(spacing: 0) {
-                            flag(t).frame(width: 170, height: 120).padding(.top, 90)
-                            road(t).frame(height: 54).padding(.top, 30)
-                            Spacer()
-                        }
+            VStack(spacing: 0) {
+                TimelineView(.animation(minimumInterval: 1 / 30, paused: !motion.any)) { context in
+                    let t = motion.any ? context.date.timeIntervalSince(start) : 3
+                    if let image = scene(t) {
+                        Image(decorative: image, scale: 1).resizable().interpolation(.none)
+                            .aspectRatio(64.0 / 44.0, contentMode: .fit)
+                            .frame(maxWidth: 300)
                     }
                 }
+                .padding(.top, 70)
                 .accessibilityHidden(true)
-            } else {
-                VStack {
-                    flag(0).frame(width: 170, height: 120).padding(.top, 90)
-                    Spacer()
-                }
-                .accessibilityHidden(true)
+                Spacer()
             }
             VStack(spacing: 12) {
                 Spacer()
-                Text("Runde geschafft!")
-                    .font(.system(size: 46, weight: .heavy, design: .rounded)).tracking(-1.2)
+                Text(boss ? "BOSS\nBESIEGT" : "LEVEL \(finish.lap)\nGESCHAFFT")
+                    .font(.system(size: 40, weight: .black, design: .monospaced))
+                    .multilineTextAlignment(.center).lineSpacing(-4)
+                    .shadow(color: nColor(0xFF8A2B), radius: 0, x: 3, y: 3)
                     .scaleEffect(appeared ? 1 : 0.6).opacity(appeared ? 1 : 0)
-                Text(finish.title).font(.system(size: 18, weight: .semibold, design: .rounded)).foregroundStyle(nColor(0xD6E0FF))
+                Text(boss ? "Alles für heute erledigt. Feierabend." : finish.title)
+                    .font(.system(size: 18, weight: .semibold, design: .rounded)).foregroundStyle(nColor(0xD6E0FF))
                     .multilineTextAlignment(.center).padding(.horizontal, 28)
                 HStack(spacing: 8) {
-                    pill("Runde \(finish.lap) von \(max(finish.total, finish.lap)) heute", strong: true)
+                    pill(boss ? finish.title : "Level \(finish.lap) von \(max(finish.total, finish.lap))", strong: true)
                     if let minutes = finish.minutes {
-                        pill(finish.estimate.map { "\(minutes) Min., geschätzt \($0)" } ?? "\(minutes) Min. gebraucht")
+                        pill(finish.estimate.map { "\(minutes) Min., geplant \($0)" } ?? "\(minutes) Min. gebraucht")
                     }
                 }
                 .padding(.top, 6)
                 Spacer().frame(height: 40)
-                Button("Nächste Runde", action: close)
+                Button(boss ? "Zum Lagerfeuer" : "Weiter zu Level \(finish.lap + 1)", action: close)
                     .buttonStyle(NPrimaryButtonStyle(height: 58))
                     .padding(.horizontal, 24)
                     .padding(.bottom, 30)
@@ -82,61 +80,50 @@ struct NFinishOverlay: View {
     }
 
     private func pill(_ text: String, strong: Bool = false) -> some View {
-        Text(text).font(.system(size: 14, weight: .bold, design: .rounded))
+        Text(text).font(.system(size: 14, weight: .bold, design: .rounded)).lineLimit(1)
             .padding(.horizontal, 12).padding(.vertical, 8)
             .foregroundStyle(strong ? nColor(0xFFD25E) : .white)
             .background(strong ? nColor(0xFFD25E, 0.18) : Color.white.opacity(0.1), in: Capsule())
     }
 
-    private func flag(_ t: Double) -> some View {
-        Canvas { context, size in
-            let cols = 9, rows = 6
-            let w = (size.width - 8) / CGFloat(cols), h = size.height / CGFloat(rows)
-            context.fill(Path(CGRect(x: 0, y: 0, width: 5, height: size.height * 1.6)), with: .color(nColor(0xC8DEFF)))
-            for x in 0..<cols {
-                for y in 0..<rows {
-                    let wave = CGFloat(sin(t * 6 + Double(x) * 0.7)) * 5 * CGFloat(x) / CGFloat(cols)
-                    let rect = CGRect(x: 6 + CGFloat(x) * w, y: CGFloat(y) * h + wave, width: w + 0.5, height: h + 0.5)
-                    context.fill(Path(rect), with: .color((x + y) % 2 == 0 ? .white : nColor(0x05061A)))
+    /// Kleine Pixelszene: Maennchen laeuft ins Zieltor, oder der Boss zerfaellt.
+    private func scene(_ t: Double) -> CGImage? {
+        let w = 64, h = 44, gy = 36
+        var buf = KPixelBuffer(w: w, h: h)
+        let theme = boss ? KJumpTheme.boss : KJumpTheme.levels[max(0, finish.lap - 1) % KJumpTheme.levels.count]
+        let tick = Int(t * 60)
+        KJumpDraw.world(&buf, theme: theme, scroll: t * 20, t: tick, hour: 22, gy: gy)
+        if boss {
+            if t < 1.2 {
+                let blink = t > 0.4 && Int(t * 10) % 2 == 0
+                if !blink { KJumpSprites.draw(KJumpSprites.bossAngry, &buf, 38, Double(gy - 21) + max(0, t - 0.4) * 10, flash: t < 0.3) }
+            }
+            for i in 0..<12 where t < 2.4 {
+                let a = Double(i) / 12 * .pi * 2, r = min(1, t / 1.4) * 22
+                buf.dot(49 + Int(cos(a) * r), gy - 10 + Int(sin(a) * r * 0.7), ([0x8E5BFF, 0xFFD25E, 0xFFFFFF] as [UInt32])[i % 3])
+            }
+            let hop = abs(sin(t * 4)) * 8
+            KJumpSprites.draw(t > 1.2 ? KJumpSprites.cheer : KJumpSprites.idle, &buf, 12, Double(gy - 12) - (t > 1.2 ? hop : 0))
+            if t > 1.3 {
+                for i in 0..<3 { KJumpSprites.draw(KJumpSprites.gem, &buf, Double(26 + i * 7), 8 + sin(t * 3 + Double(i)) * 2) }
+            }
+        } else {
+            KJumpDraw.portal(&buf, x: 44, gy: gy, t: tick)
+            let k = min(1, t / 1.3)
+            let x = 2 + k * 42
+            let scale = t < 1.3 ? 1 : max(0, 1 - (t - 1.3) / 0.4)
+            if scale > 0 {
+                KJumpSprites.draw(KJumpSprites.run[Int(t * 12) % 6], &buf, x, Double(gy - 12), scale: scale)
+                var i = 0
+                while i < 24 { buf.fill(56, gy - 24 + i, 2, 2, (i / 2) % 2 == 1 ? 0xFFFFFF : 0x05061A); i += 2 }
+            }
+            if t > 1.6 {
+                for i in 0..<10 {
+                    let a = Double(i) / 10 * .pi * 2, r = min(1, (t - 1.6) / 0.6) * 18
+                    if t < 2.6 { buf.dot(51 + Int(cos(a) * r), gy - 12 + Int(sin(a) * r), ([0x47E0FF, 0xFFD25E, 0xFFFFFF] as [UInt32])[i % 3]) }
                 }
             }
         }
-    }
-
-    private func road(_ t: Double) -> some View {
-        GeometryReader { geo in
-            let progress = min(1, t / 1.6)
-            let eased = 1 - pow(1 - progress, 3)
-            ZStack(alignment: .leading) {
-                Rectangle().fill(nColor(0x2B2B36))
-                VStack { Rectangle().fill(.white).frame(height: 3); Spacer(); Rectangle().fill(.white).frame(height: 3) }
-                Canvas { context, size in
-                    let x = size.width * 0.5
-                    for i in 0..<9 {
-                        context.fill(Path(CGRect(x: x, y: CGFloat(i) * size.height / 9, width: 12, height: size.height / 9)),
-                                     with: .color(i % 2 == 0 ? .white : nColor(0x05061A)))
-                    }
-                }
-                KCarSprite().frame(width: 80)
-                    .offset(x: -90 + (geo.size.width + 180) * eased)
-            }
-        }
-    }
-
-    private func confetti(_ t: Double) -> some View {
-        Canvas { context, size in
-            let colors: [Color] = [nColor(0xFFD25E), nColor(0xFF8A2B), nColor(0x7FE0D0), .white, nColor(0x3D6BFF), nColor(0xE2508A)]
-            for i in 0..<46 {
-                let seed = Double(i) * 12.9898
-                let x = (sin(seed) * 0.5 + 0.5) * size.width
-                let speed = 160 + (sin(seed * 3.1) * 0.5 + 0.5) * 220
-                let y = -30 + (t * speed + Double(i * 37)).truncatingRemainder(dividingBy: Double(size.height + 60))
-                var piece = context
-                piece.translateBy(x: x + sin(t * 2 + seed) * 14, y: y)
-                piece.rotate(by: .radians(t * 3 + seed))
-                piece.fill(Path(CGRect(x: -4, y: -2, width: 8, height: 4)), with: .color(colors[i % colors.count]))
-            }
-        }
-        .opacity(t < 4.5 ? 1 : max(0, 1 - (t - 4.5)))
+        return buf.image()
     }
 }
