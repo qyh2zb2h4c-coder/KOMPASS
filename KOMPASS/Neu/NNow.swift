@@ -35,7 +35,7 @@ struct NNowScreen: View {
     @State private var pickRevision = 0
     @State private var toast: String?
     @State private var sweep: Date?
-    @AppStorage(NLoot.gemsKey) private var gems = 0
+    @AppStorage(NStufe.xpKey) private var xp = 0
     @State private var confirmMed = false
     @State private var estimateTask: TaskItem?
     @State private var appointment: KAppointment?
@@ -148,17 +148,32 @@ struct NNowScreen: View {
                         Text("/\(max(laps.total, laps.done))").font(.system(size: 18, weight: .bold, design: .rounded)).opacity(0.7)
                     }
                     .foregroundStyle(.white).monospacedDigit()
-                    Text("◆ \(gems)").font(.system(size: 13, weight: .black, design: .monospaced)).foregroundStyle(nColor(0xFFD25E))
-                        .contentTransition(.numericText())
+                    stufeBadge
                 }
                 .shadow(color: .black.opacity(0.35), radius: 6, y: 2)
                 }
                 .buttonStyle(.plain)
-                .accessibilityLabel("Schatzkammer, \(gems) Diamanten")
+                .accessibilityLabel("Stufe \(NStufe.level(xp).stufe). Öffnet deine Stufe und Freischaltungen.")
             }
         }
         .padding(.horizontal, 18)
         .padding(.top, 58)
+    }
+
+    /// 2.3.1: Stufe mit kleinem Erfahrungsbalken unter dem Tageslevel.
+    private var stufeBadge: some View {
+        let lv = NStufe.level(xp)
+        return VStack(alignment: .trailing, spacing: 3) {
+            Text("Stufe \(lv.stufe)").font(.system(size: 12, weight: .black, design: .monospaced)).foregroundStyle(nColor(0xFFD25E))
+                .contentTransition(.numericText())
+            ZStack(alignment: .leading) {
+                Capsule().fill(Color.white.opacity(0.22))
+                Capsule().fill(nColor(0xFFD25E)).frame(width: max(3, 46 * Double(lv.into) / Double(lv.need)))
+            }
+            .frame(width: 46, height: 4)
+        }
+        .padding(.top, 2)
+        .animation(.spring(response: 0.6, dampingFraction: 0.8), value: xp)
     }
 
     private func roundButton(_ symbol: String, _ label: String, _ action: @escaping () -> Void) -> some View {

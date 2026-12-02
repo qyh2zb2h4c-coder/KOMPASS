@@ -153,6 +153,9 @@ struct KBathPreview: View {
     private let fixedNow: Date?
 
     @State private var run: KBathRun?
+    /// 2.3.1: Die Aufgabe wurde in dieser Szene bereits abgeschlossen. Nie ein zweites Mal
+    /// abschliessen (bei einmaligen Aufgaben wuerde das den Abschluss wieder aufheben).
+    @State private var completedHere = false
     @State private var stage: KBathStage
 
     init(title: String, steps: [KBathStep], isSample: Bool, room: KBathRoomKind = .bad, sync: KSceneSync? = nil,
@@ -207,7 +210,7 @@ struct KBathPreview: View {
             try? await Task.sleep(for: .seconds(1.0))
             guard let r = run else { continue }
             if r.isFinished {
-                if writes { sync?.complete() }
+                completeOnce()
                 onClose()
                 return
             } else if r.currentID != nil {
@@ -375,7 +378,11 @@ struct KBathPreview: View {
             Spacer(minLength: 0)
             if run.isFinished {
                 KBathPixelText(text: "Geschafft!", scale: 5, color: KPix.y)
-                message(run.steps.count == 1 ? "Erledigt." : "\(run.steps.count) Schritte erledigt.", color: KPix.q)
+                if completedHere {
+                    message("✓ Aufgabe abgehakt", color: KPix.y)
+                } else {
+                    message(run.steps.count == 1 ? "Erledigt." : "\(run.steps.count) Schritte erledigt.", color: KPix.q)
+                }
                 if let note = openRinse(run) { hint(note, color: KPix.a) }
             } else if let step = run.current {
                 KBathPixelText(text: "Schritt \(run.doneOrder.count + 1) von \(run.steps.count)", scale: 2, color: KPix.a)
@@ -437,7 +444,7 @@ struct KBathPreview: View {
         VStack(spacing: 8) {
             if run.isFinished {
                 Button {
-                    if writes { sync?.complete() }
+                    completeOnce()
                     onClose()
                 } label: { KBathPixelText(text: "Fertig", scale: 3) }
                     .buttonStyle(KBathButtonStyle(kind: .primary))
@@ -456,7 +463,7 @@ struct KBathPreview: View {
                     change { $0.skipCurrent(now: $1) }
                     // 2.2: Ist damit alles erledigt, schliesst die Aufgabe direkt ab (Zieleinfahrt).
                     if self.run?.isFinished == true && writes {
-                        sync?.complete()
+                        completeOnce()
                         onClose()
                     }
                 } label: { KBathPixelText(text: "Heute nicht nötig", scale: 2, color: KPix.q) }
@@ -478,9 +485,11 @@ struct KBathPreview: View {
                         .buttonStyle(KBathButtonStyle(kind: .quiet, height: 42))
                         .disabled(run.currentID == nil || !run.canPostpone(now: now))
                 }
-                Button { change { run, _ in run.undo() } } label: { KBathPixelText(text: "Zurück", scale: 2, color: KPix.q) }
-                    .buttonStyle(KBathButtonStyle(kind: .quiet, height: 42))
-                    .disabled(!run.canUndo)
+                if !(run.isFinished && completedHere) {
+                    Button { change { run, _ in run.undo() } } label: { KBathPixelText(text: "Zurück", scale: 2, color: KPix.q) }
+                        .buttonStyle(KBathButtonStyle(kind: .quiet, height: 42))
+                        .disabled(!run.canUndo)
+                }
             }
         }
         .padding(.horizontal, 24)
@@ -521,7 +530,7 @@ struct KBathPreview: View {
         stage = KBathStage(from: stage.position(now), to: destination(fresh), start: now, animated: animationsAllowed)
         run = fresh
         keepAwake(speed == 1)
-        if speed == 1, sync != nil, fresh.isFinished, !fresh.steps.isEmpty { sync?.complete() }
+        if speed == 1, sync != nil, fresh.isFinished, !fresh.steps.isEmpty { completeOnce() }
     }
 
     // NFC-Schritt: wartet auf den Scan. Im Zeitraffer wird er nach ein paar Sekunden gespielt.
@@ -564,7 +573,13 @@ struct KBathPreview: View {
         if hapticsAllowed && updated.doneOrder.count > before { buzz(finished: updated.isFinished) }
         // 2.3: In echter Zeit gilt die Aufgabe sofort als erledigt, sobald der letzte Schritt fertig ist.
         // Schliessen mit X verliert so nichts mehr.
-        if writes, updated.isFinished, !wasFinished { sync?.complete() }
+        if updated.isFinished, !wasFinished { completeOnce() }
+    }
+
+    private func completeOnce() {
+        guard writes, !completedHere else { return }
+        completedHere = true
+        sync?.complete()
     }
 
     private func buzz(finished: Bool) {

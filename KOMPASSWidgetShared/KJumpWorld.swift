@@ -229,7 +229,7 @@ enum KJumpSprites {
                             ".pPPPPPPWWKWWWPPPPPPp.", ".pPPPPPPWWKKWWPPPPPPp.", ".pPPPPPPWWWWWWPPPPPPp.", ".pPPPPPPPWWWWPPPPPPPp.",
                             "..pPPPPPPPPPPPPPPPPp..", "..pPPPPPPPPPPPPPPPPp..", "...ppPPPpppppPPPpp....", ".....ppp.....ppp......"]
 
-    /// 2.3: Farbe der Kappe (Schatzkammer). nil = Blau.
+    /// Farbe der Kappe. nil = Blau.
     static var capColor: UInt32?
     static func color(_ ch: Character) -> UInt32? { ch == "B" ? (capColor ?? palette[ch]) : palette[ch] }
 

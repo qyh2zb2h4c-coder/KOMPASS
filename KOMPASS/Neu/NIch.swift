@@ -26,7 +26,7 @@ struct NIchScreen: View {
         NavigationStack {
             List {
                 Section("Fortschritt") {
-                    Button { showVault = true } label: { row("Schatzkammer", "Diamanten, Schal, Kappe und Welten", "sparkles") }
+                    Button { showVault = true } label: { row("Deine Stufe", "Erfahrung, neue Welten und Moves", "sparkles") }
                         .foregroundStyle(.primary)
                     Button { showReview = true } label: { row("Wochenrückblick", "Was diese Woche geschafft ist", "chart.bar") }
                         .foregroundStyle(.primary)
@@ -85,7 +85,7 @@ struct NIchScreen: View {
             .navigationTitle("Ich")
             .nSkin()
             .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Fertig") { dismiss() } } }
-            .sheet(isPresented: $showVault) { NSchatzView() }
+            .sheet(isPresented: $showVault) { NStufeView() }
             .sheet(isPresented: $showReview) { NReviewView(weekDate: Date()) }
             .sheet(isPresented: $showTimers) { NHaushaltView().nSkin() }
         }

@@ -29,7 +29,7 @@ struct NReviewView: View {
                     stat("\(s.levels)", s.levels == 1 ? "Level geschafft" : "Level geschafft")
                     stat("\(s.bosses)", s.bosses == 1 ? "Boss besiegt" : "Bosse besiegt")
                     stat(hours(s.minutes), "drangeblieben")
-                    stat("\(s.gems)", "Diamanten")
+                    stat("\(s.gems)", "Erfahrung (EP)")
                 }
                 bars(s.perDay)
                 if let best = s.best, let m = best.minutes, let e = best.estimate, e > m {
