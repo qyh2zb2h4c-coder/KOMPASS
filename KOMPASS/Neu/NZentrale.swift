@@ -29,7 +29,7 @@ struct NStartLights: View {
     var body: some View {
         GeometryReader { geo in
             ZStack {
-                carbon.ignoresSafeArea()
+                carbon
                 HStack(spacing: 12) {
                     ForEach(0..<5, id: \.self) { i in
                         Circle()
@@ -43,21 +43,31 @@ struct NStartLights: View {
                 .background(panel, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
                 .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).strokeBorder(panelLine))
                 .offset(y: -40)
+            }
+            .frame(width: geo.size.width, height: geo.size.height)
+            .overlay {
                 if wipe {
                     LinearGradient(colors: [f1Red, nColor(0x9E0400)], startPoint: .leading, endPoint: .trailing)
                         .frame(width: geo.size.width * 1.6, height: geo.size.height * 1.4)
                         .rotationEffect(.degrees(-18))
                         .offset(x: sweep * geo.size.width)
+                        .allowsHitTesting(false)
                 }
+            }
+            .overlay {
                 VStack(spacing: 8) {
                     Text(title).font(.system(size: 54, weight: .black).width(.expanded)).italic()
-                        .lineLimit(1).minimumScaleFactor(0.4).padding(.horizontal, 16)
+                        .lineLimit(1).minimumScaleFactor(0.4)
                     Text(subtitle).font(.system(size: 15, weight: .bold)).foregroundStyle(nColor(0xFFD5D2))
+                        .multilineTextAlignment(.center)
                 }
                 .foregroundStyle(.white)
+                .padding(.horizontal, 20)
+                .frame(width: geo.size.width)
                 .opacity(showTitle ? 1 : 0)
                 .offset(y: showTitle ? 40 : 56)
             }
+            .clipped()
         }
         .ignoresSafeArea()
         .accessibilityElement()
@@ -362,6 +372,9 @@ struct NF1Screen: View {
         .background(carbon.ignoresSafeArea())
         .overlay(alignment: .top) { f1Red.frame(height: 4).ignoresSafeArea() }
         .toolbar(.hidden, for: .navigationBar)
+        .task { if vm.f1CircuitInfo == nil || vm.f1LastRace == nil { await vm.loadF1() } }
+        .onAppear { vm.startLivePolling() }
+        .onDisappear { vm.stopLivePolling() }
         .fullScreenCover(isPresented: $live) { KF1LiveScreen() }
         .fullScreenCover(isPresented: $reaction) { KReaktionsTestScreen() }
         .sheet(isPresented: $vm.showPredictionSheet) { F1PredictionSheet(vm: vm, style: darkStyle) }
@@ -448,6 +461,7 @@ struct NFCNScreen: View {
         .background(LinearGradient(colors: [nColor(0x6E1222), clubDark, nColor(0x0F0406)], startPoint: .top, endPoint: .bottom).ignoresSafeArea())
         .overlay(alignment: .top) { NClubStripes().frame(height: 8).ignoresSafeArea() }
         .toolbar(.hidden, for: .navigationBar)
+        .task { if vm.fcnTable.isEmpty || vm.fcnMatches.isEmpty { await vm.loadFCN() } }
         .sheet(isPresented: $table) {
             NavigationStack {
                 ScrollView {
