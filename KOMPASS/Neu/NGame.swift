@@ -50,8 +50,11 @@ final class NGameEngine {
     private var bossX = 93.0, bossHP = 1, bossMax = 1, bossFlash = 0, bossDying = 0, bossKnock = 0.0, bossCool = 120, bossBob = 0.0
 
     var motion: Motion = .full
-    /// 2.3: Schalfarbe aus der Schatzkammer.
+    /// Schalfarbe.
     static var scarfColors: (UInt32, UInt32) = (0xFF3B5C, 0xC8264A)
+    /// 2.3.1: Freigeschaltete Moves (Stufen). Leer = nur Laufen, Springen, Rutschen, Wandlauf.
+    static var moves: Set<String> = ["salto", "hecht", "rolle", "rad", "schraube", "doppel"]
+    private func has(_ m: String) -> Bool { Self.moves.contains(m) }
     private var speed: Double { motion == .off ? 0 : (motion == .soft ? 0.35 : 0.75) }
     private var fancy: Bool { motion == .full }
 
@@ -137,19 +140,35 @@ final class NGameEngine {
     }
 
     private func flip() -> Style {
-        guard fancy else { return .plain }
+        guard fancy, has("salto") else { return .plain }
         let r = rnd()
-        return r < 0.35 ? .tuck : (r < 0.6 ? .layout : (r < 0.8 ? .screw : .double))
+        if r < 0.8 && r >= 0.6 && has("schraube") { return .screw }
+        if r >= 0.8 && has("doppel") { return .double }
+        return r < 0.45 ? .tuck : .layout
     }
 
     private func jump(_ v: Double, _ s: Style) {
         guard !air && crouch == 0 && wallObj == nil else { return }
         var st = s
         if !fancy && st != .plain && st != .dive { st = .plain }
+        st = allowed(st)
         if speed > 0 { crouch = 4; pending = (v, st) } else { launch(v, st) }
     }
 
-    private func launch(_ v: Double, _ s: Style) {
+    /// Was noch nicht freigeschaltet ist, wird zum einfacheren Move.
+    private func allowed(_ s: Style) -> Style {
+        switch s {
+        case .tuck, .layout: return has("salto") ? s : .plain
+        case .dive: return has("hecht") ? s : .plain
+        case .wheel: return has("rad") ? s : .plain
+        case .screw: return has("schraube") ? s : allowed(.layout)
+        case .double: return has("doppel") ? s : allowed(.tuck)
+        case .plain: return s
+        }
+    }
+
+    private func launch(_ v: Double, _ s0: Style) {
+        let s = allowed(s0)
         vy = v; air = true; style = s; rot = 0; airT = 0; slide = 0
         dur = 2 * abs(v) / 0.2; fallFrom = hy0
         let turns: Double = s == .double ? 2 : ([.tuck, .layout, .screw, .wheel].contains(s) ? 1 : 0)
@@ -241,7 +260,7 @@ final class NGameEngine {
             for o in objs {
                 let d = o.x - hx
                 if (o.kind == .crate || o.kind == .bug) && d > 8 && d < 14 && hy0 == 0 { jump(-3.1, rnd() < 0.55 ? flip() : .plain); break }
-                if o.kind == .stack && d > 7 && d < 12 && hy0 == 0 { jump(-4.0, .dive); say("HECHT!", hx, g - 36); break }
+                if o.kind == .stack && d > 7 && d < 12 && hy0 == 0 { jump(-4.0, .dive); if has("hecht") && fancy { say("HECHT!", hx, g - 36) }; break }
                 if o.kind == .pit && d > 10 && d < 13 && hy0 == 0 {
                     if o.wide { jump(-3.9, fancy ? .double : .plain); dash = 0.45 } else { jump(-3.5, fancy ? .tuck : .plain) }
                     break
@@ -257,7 +276,7 @@ final class NGameEngine {
                 let hasNext = objs.contains { $0.kind == .post && $0.x > pl.x + pl.w && $0.x < pl.x + pl.w + 20 }
                 jump(hasNext ? -2.8 : -3.0, hasNext ? .plain : flip())
             }
-            if !air && crouch == 0 && hy0 == 0 && fancy && t % 300 == 150 && !objs.contains(where: { $0.x > hx && $0.x < hx + 50 && $0.kind != .gem }) {
+            if !air && crouch == 0 && hy0 == 0 && fancy && has("rad") && t % 300 == 150 && !objs.contains(where: { $0.x > hx && $0.x < hx + 50 && $0.kind != .gem }) {
                 jump(-2.2, .wheel)
             }
         }
@@ -274,7 +293,7 @@ final class NGameEngine {
                 if fancy && wallT % 3 == 0 { parts.append(Part(x: hx + 8, y: g + hy0, vx: -0.3, vy: 0.3, life: 10, color: 0xE8E4D8, g: 0)) }
                 if -hy0 >= wl.h - 4 {
                     wallObj = nil; hy0 = -wl.h + 2
-                    launch(-2.6, fancy ? .tuck : .plain); backflip = fancy; dash = 0.9
+                    launch(-2.6, fancy ? .tuck : .plain); backflip = fancy && has("salto"); dash = 0.9
                 }
             } else {
                 wallObj = nil
@@ -302,7 +321,7 @@ final class NGameEngine {
                 if motion != .off {
                     for i in 0..<5 { parts.append(Part(x: hx + 2 + Double(i) * 1.5, y: g + hy0 - 1, vx: Double(i - 2) * 0.45, vy: -0.5, life: 12, color: 0xE8E4D8, g: 0.05)) }
                 }
-                if fancy && drop > 14 { roll = 16; shake = max(shake, 3) } else { land = 5 }
+                if fancy && drop > 14 && has("rolle") { roll = 16; shake = max(shake, 3) } else { land = 5 }
             }
         } else if wallObj == nil && hy0 < floorAt(hx) {
             air = true; vy = 0; style = .plain; spin = 0; dur = 20; fallFrom = hy0

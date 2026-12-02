@@ -14,6 +14,17 @@ enum NTaskRules {
     static func finishedButOpen(_ tasks: [TaskItem]) -> Set<UUID> {
         Set(tasks.filter { allStepsDone($0) && isOpen($0) }.map(\.id))
     }
+    static func doneCounts(_ tasks: [TaskItem]) -> [UUID: Int] {
+        Dictionary(uniqueKeysWithValues: tasks.map { ($0.id, $0.steps.filter(\.done).count) })
+    }
+    /// 2.3.1: Nur abschliessen, wenn gerade ein Schritt NEU abgehakt wurde.
+    /// Wieder-Oeffnen einer Aufgabe (Schritte bleiben abgehakt) loest nichts aus.
+    static func justFinished(_ tasks: [TaskItem], before: [UUID: Int]) -> Set<UUID> {
+        Set(tasks.filter { t in
+            guard allStepsDone(t), isOpen(t), let old = before[t.id] else { return false }
+            return t.steps.filter(\.done).count > old
+        }.map(\.id))
+    }
 
     /// Einmal nach dem Update: Aufgaben, die mit allen Schritten haengen geblieben sind, abschliessen.
     @MainActor static func repairOnce(_ state: AppState) {
@@ -139,113 +150,103 @@ enum NDayPart: String, CaseIterable, Identifiable {
     }
 }
 
-// MARK: - Diamanten, Truhen, Ausstattung
+// MARK: - Stufen (2.3.1): Erfahrung sammeln, Stufen aufsteigen, Welten und Moves freischalten.
+// Erfahrung geht nie verloren. Keine Serien, keine Strafen, nichts zu kaufen.
 
-struct NLootItem: Identifiable, Hashable {
-    enum Kind { case scarf, cap, world }
+struct NUnlock: Identifiable, Hashable {
+    enum Kind { case move, world }
+    let stufe: Int
     let id: String
     let name: String
     let kind: Kind
-    let price: Int
-    let colors: [UInt32]
+    let info: String
 }
 
-enum NLoot {
-    static let gemsKey = "kompass.n.gems.v1"
-    static let ownedKey = "kompass.n.owned.v1"
-    static let scarfKey = "kompass.n.scarf.v1"
-    static let capKey = "kompass.n.cap.v1"
-    static let chestsKey = "kompass.n.chests.v1"
-    static let countKey = "kompass.n.completions.v1"
-    static let worldsOffKey = "kompass.n.worldsOff.v1"
+enum NStufe {
+    static let xpKey = "kompass.n.xp.v1"
+    static let rewardedKey = "kompass.n.xpRewarded.v1"   // "id|Tag" -> schon belohnt
+    static let migratedKey = "kompass.n.xpMigrated.v1"
 
-    static let scarves: [NLootItem] = [
-        NLootItem(id: "scarf.rot", name: "Rot", kind: .scarf, price: 0, colors: [0xFF3B5C, 0xC8264A]),
-        NLootItem(id: "scarf.tuerkis", name: "Türkis", kind: .scarf, price: 20, colors: [0x47E0FF, 0x1E9EC2]),
-        NLootItem(id: "scarf.gold", name: "Gold", kind: .scarf, price: 30, colors: [0xFFD25E, 0xE0A21C]),
-        NLootItem(id: "scarf.lila", name: "Lila", kind: .scarf, price: 40, colors: [0xB48BFF, 0x7A4FE0]),
-        NLootItem(id: "scarf.regenbogen", name: "Regenbogen", kind: .scarf, price: 90, colors: [0xFF3B5C, 0x47E0FF]),
-    ]
-    static let caps: [NLootItem] = [
-        NLootItem(id: "cap.blau", name: "Blau", kind: .cap, price: 0, colors: [0x2747FF]),
-        NLootItem(id: "cap.orange", name: "Orange", kind: .cap, price: 25, colors: [0xFF8A2B]),
-        NLootItem(id: "cap.gruen", name: "Grün", kind: .cap, price: 35, colors: [0x3FD15A]),
-        NLootItem(id: "cap.pink", name: "Pink", kind: .cap, price: 45, colors: [0xFF6BB5]),
-        NLootItem(id: "cap.schwarz", name: "Schwarz", kind: .cap, price: 60, colors: [0x2A2A33]),
-    ]
-    static let worlds: [NLootItem] = [
-        NLootItem(id: "world.strand", name: "Strand", kind: .world, price: 80, colors: []),
-        NLootItem(id: "world.neon", name: "Neon-Stadt", kind: .world, price: 120, colors: []),
+    static let unlocks: [NUnlock] = [
+        NUnlock(stufe: 2, id: "salto", name: "Salto", kind: .move, info: "Die Figur springt Saltos über Kisten und Lücken."),
+        NUnlock(stufe: 3, id: "hecht", name: "Hechtsprung", kind: .move, info: "Hecht über hohe Stapel."),
+        NUnlock(stufe: 4, id: "strand", name: "Welt: Strand", kind: .world, info: "Palmen, Meer und Sonnenuntergang."),
+        NUnlock(stufe: 5, id: "rolle", name: "Abrollen", kind: .move, info: "Nach tiefen Sprüngen eine Rolle."),
+        NUnlock(stufe: 6, id: "rad", name: "Rad", kind: .move, info: "Ab und zu ein Rad auf freier Strecke."),
+        NUnlock(stufe: 7, id: "schraube", name: "Schraube", kind: .move, info: "Salto mit Drehung."),
+        NUnlock(stufe: 8, id: "neon", name: "Welt: Neon-Stadt", kind: .world, info: "Leuchtreklame und Nachtstadt."),
+        NUnlock(stufe: 10, id: "doppel", name: "Doppelsalto", kind: .move, info: "Zwei Umdrehungen über breite Lücken."),
     ]
 
-    static var gems: Int {
-        get { UserDefaults.standard.integer(forKey: gemsKey) }
-        set { UserDefaults.standard.set(max(0, newValue), forKey: gemsKey) }
+    static var xp: Int {
+        get { UserDefaults.standard.integer(forKey: xpKey) }
+        set { UserDefaults.standard.set(max(0, newValue), forKey: xpKey) }
     }
-    static var chests: Int {
-        get { UserDefaults.standard.integer(forKey: chestsKey) }
-        set { UserDefaults.standard.set(max(0, newValue), forKey: chestsKey) }
-    }
-    static var owned: Set<String> {
-        get { Set(UserDefaults.standard.stringArray(forKey: ownedKey) ?? []) }
-        set { UserDefaults.standard.set(Array(newValue), forKey: ownedKey) }
-    }
-    static func owns(_ item: NLootItem) -> Bool { item.price == 0 || owned.contains(item.id) }
-    static var scarf: NLootItem { scarves.first { $0.id == UserDefaults.standard.string(forKey: scarfKey) && owns($0) } ?? scarves[0] }
-    static var cap: NLootItem { caps.first { $0.id == UserDefaults.standard.string(forKey: capKey) && owns($0) } ?? caps[0] }
 
-    static func equip(_ item: NLootItem) {
-        switch item.kind {
-        case .scarf: UserDefaults.standard.set(item.id, forKey: scarfKey)
-        case .cap: UserDefaults.standard.set(item.id, forKey: capKey)
-        case .world: break
+    /// Erfahrung, die man fuer den Schritt von Stufe n auf n+1 braucht.
+    static func need(_ n: Int) -> Int { 40 + 15 * (n - 1) }
+
+    /// Stufe und Fortschritt (geschafft, noetig) innerhalb der Stufe.
+    static func level(_ value: Int = xp) -> (stufe: Int, into: Int, need: Int) {
+        var n = 1, rest = value
+        while rest >= need(n) { rest -= need(n); n += 1 }
+        return (n, rest, need(n))
+    }
+
+    static var stufe: Int { level().stufe }
+    static func unlocked(_ id: String, stufe: Int = stufe) -> Bool {
+        guard let u = unlocks.first(where: { $0.id == id }) else { return true }
+        return stufe >= u.stufe
+    }
+
+    /// Einmal: Diamanten und Gekauftes aus 2.3 in Erfahrung umrechnen. Ausstattung zuruecksetzen.
+    static func migrate() {
+        let d = UserDefaults.standard
+        guard !d.bool(forKey: migratedKey) else { return }
+        d.set(true, forKey: migratedKey)
+        let prices = ["scarf.tuerkis": 20, "scarf.gold": 30, "scarf.lila": 40, "scarf.regenbogen": 90, "cap.orange": 25,
+                      "cap.gruen": 35, "cap.pink": 45, "cap.schwarz": 60, "world.strand": 80, "world.neon": 120]
+        let spent = (d.stringArray(forKey: "kompass.n.owned.v1") ?? []).compactMap { prices[$0] }.reduce(0, +)
+        let gems = d.integer(forKey: "kompass.n.gems.v1")
+        let completions = d.integer(forKey: "kompass.n.completions.v1")
+        xp += max(gems + spent, completions * 12)
+        for key in ["kompass.n.gems.v1", "kompass.n.owned.v1", "kompass.n.scarf.v1", "kompass.n.cap.v1", "kompass.n.chests.v1"] {
+            d.removeObject(forKey: key)
         }
-        applyLook()
     }
 
-    @discardableResult static func buy(_ item: NLootItem) -> Bool {
-        guard !owns(item), gems >= item.price else { return false }
-        gems -= item.price
-        var set = owned; set.insert(item.id); owned = set
-        applyLook()
-        return true
-    }
-
-    /// Ausstattung und Weltenfolge an die Spielgrafik geben.
+    /// Welten und Moves an die Spielgrafik geben.
     static func applyLook() {
-        KJumpSprites.capColor = cap.id == "cap.blau" ? nil : cap.colors.first
-        NGameEngine.scarfColors = (scarf.colors[0], scarf.colors[1])
+        let s = stufe
+        KJumpSprites.capColor = nil
+        NGameEngine.scarfColors = (0xFF3B5C, 0xC8264A)
+        NGameEngine.moves = Set(unlocks.filter { $0.kind == .move && s >= $0.stufe }.map(\.id))
         var rotation: [KJumpTheme] = []
         let month = Calendar.current.component(.month, from: Date())
         if month == 12 || month == 1 { rotation.append(KJumpTheme.snow) }
         rotation.append(contentsOf: KJumpTheme.levels)
-        if owned.contains("world.strand") { rotation.insert(KJumpTheme.beach, at: min(2, rotation.count)) }
-        if owned.contains("world.neon") { rotation.insert(KJumpTheme.neon, at: min(4, rotation.count)) }
+        if unlocked("strand", stufe: s) { rotation.insert(KJumpTheme.beach, at: min(2, rotation.count)) }
+        if unlocked("neon", stufe: s) { rotation.insert(KJumpTheme.neon, at: min(4, rotation.count)) }
         KJumpTheme.rotation = rotation
     }
 
-    /// Nach einer erledigten Aufgabe: Diamanten und alle drei Aufgaben eine Truhe.
-    static func reward(steps: Int) -> (gems: Int, chest: Bool) {
-        let earned = 5 + 2 * steps
-        gems += earned
-        let count = UserDefaults.standard.integer(forKey: countKey) + 1
-        UserDefaults.standard.set(count, forKey: countKey)
-        let chest = count % 3 == 0
-        if chest { chests += 1 }
-        return (earned, chest)
-    }
+    struct Reward { let xp: Int; let from: Int; let to: Int; let new: [NUnlock] }
 
-    /// Oeffnet eine Truhe: etwas Neues zum Anziehen oder Diamanten.
-    static func openChest() -> NLootItem? {
-        guard chests > 0 else { return nil }
-        chests -= 1
-        let pool = (scarves + caps).filter { !owns($0) && $0.price <= 60 }
-        if let item = pool.randomElement() {
-            var set = owned; set.insert(item.id); owned = set
-            return item
-        }
-        gems += 30
-        return nil
+    /// Nach einer erledigten Aufgabe. Dieselbe Aufgabe gibt am selben Tag nur einmal Erfahrung
+    /// (Wieder-Oeffnen und erneut Abhaken zaehlt nicht doppelt).
+    static func reward(taskID: UUID, steps: Int, now: Date = Date()) -> Reward {
+        let before = stufe
+        let key = taskID.uuidString + "|" + NTaskActions.dayKey(now)
+        var done = Set(UserDefaults.standard.stringArray(forKey: rewardedKey) ?? [])
+        guard !done.contains(key) else { return Reward(xp: 0, from: before, to: before, new: []) }
+        done.insert(key)
+        let today = "|" + NTaskActions.dayKey(now)
+        UserDefaults.standard.set(Array(done.filter { $0.hasSuffix(today) }), forKey: rewardedKey)
+        let earned = 10 + 3 * min(steps, 10)
+        xp += earned
+        let after = stufe
+        if after != before { applyLook() }
+        return Reward(xp: earned, from: before, to: after, new: unlocks.filter { $0.stufe > before && $0.stufe <= after })
     }
 }
 
@@ -256,7 +257,7 @@ struct NLogEntry: Codable {
     var title: String
     var minutes: Int?
     var estimate: Int?
-    var gems: Int
+    var gems: Int   // 2.3.1: Erfahrung (Name bleibt fuer gespeicherte Daten)
 }
 
 enum NWeekLog {

@@ -10,8 +10,12 @@ struct NFinish: Identifiable, Equatable {
     let total: Int
     let minutes: Int?
     let estimate: Int?
-    var gems: Int = 0
-    var chest: Bool = false
+    var xp: Int = 0
+    var from: Int = 1
+    var to: Int = 1
+    var unlocks: [NUnlock] = []
+    var levelUp: Bool { to > from }
+    static func == (a: NFinish, b: NFinish) -> Bool { a.id == b.id }
 }
 
 struct NFinishOverlay: View {
@@ -20,9 +24,7 @@ struct NFinishOverlay: View {
     let close: () -> Void
     @State private var appeared = false
     @State private var start = Date()
-    @State private var chestOpen: Date?
-    @State private var item: NLootItem?
-    @State private var noItem = false
+    @State private var upAt: Date?
 
     private var boss: Bool { finish.total > 0 && finish.lap >= finish.total }
 
@@ -34,7 +36,7 @@ struct NFinishOverlay: View {
             VStack(spacing: 0) {
                 TimelineView(.animation(minimumInterval: 1 / 30, paused: !motion.any)) { context in
                     let t = motion.any ? context.date.timeIntervalSince(start) : 3
-                    if let opened = chestOpen, let image = chestScene(context.date.timeIntervalSince(opened)) {
+                    if let up = upAt, let image = levelScene(motion.any ? context.date.timeIntervalSince(up) : 2) {
                         Image(decorative: image, scale: 1).resizable().interpolation(.none)
                             .aspectRatio(64.0 / 44.0, contentMode: .fit)
                             .frame(maxWidth: 300)
@@ -50,17 +52,19 @@ struct NFinishOverlay: View {
             }
             VStack(spacing: 12) {
                 Spacer()
-                Text(chestOpen != nil ? "TRUHE\nGEÖFFNET" : (boss ? "BOSS\nBESIEGT" : "LEVEL \(finish.lap)\nGESCHAFFT"))
+                Text(upAt != nil ? "STUFE \(finish.to)\nERREICHT" : (boss ? "BOSS\nBESIEGT" : "LEVEL \(finish.lap)\nGESCHAFFT"))
                     .font(.system(size: 40, weight: .black, design: .monospaced))
                     .multilineTextAlignment(.center).lineSpacing(-4)
                     .shadow(color: nColor(0xFF8A2B), radius: 0, x: 3, y: 3)
                     .scaleEffect(appeared ? 1 : 0.6).opacity(appeared ? 1 : 0)
-                Text(chestOpen != nil ? (item.map { "Neu: \($0.kind == .scarf ? "Schal" : "Kappe") \($0.name)" } ?? (noItem ? "30 Diamanten" : "")) : (boss ? "Alles für heute erledigt. Feierabend." : finish.title))
+                    .id(upAt == nil ? 0 : 1)
+                    .transition(.scale(scale: 1.6).combined(with: .opacity))
+                Text(upAt != nil ? (finish.unlocks.isEmpty ? "Weiter so. Die nächste Freischaltung kommt bald." : "Neu: " + finish.unlocks.map(\.name).joined(separator: ", ")) : (boss ? "Alles für heute erledigt. Feierabend." : finish.title))
                     .font(.system(size: 18, weight: .semibold, design: .rounded)).foregroundStyle(nColor(0xD6E0FF))
                     .multilineTextAlignment(.center).padding(.horizontal, 28)
                 HStack(spacing: 8) {
-                    if finish.gems > 0 { pill("+\(finish.gems) ◆", strong: true) }
-                    pill(boss ? finish.title : "Level \(finish.lap) von \(max(finish.total, finish.lap))", strong: finish.gems == 0)
+                    if finish.xp > 0 { pill("+\(finish.xp) EP", strong: true) }
+                    pill(boss ? finish.title : "Level \(finish.lap) von \(max(finish.total, finish.lap))", strong: finish.xp == 0)
                     if let minutes = finish.minutes {
                         pill(finish.estimate.map { "\(minutes) Min., geplant \($0)" } ?? "\(minutes) Min. gebraucht")
                     }
@@ -68,7 +72,7 @@ struct NFinishOverlay: View {
                 .padding(.top, 6)
                 Spacer().frame(height: 40)
                 Button(action: primary) {
-                    Text(chestOpen != nil ? (item != nil ? "Anlegen" : "Weiter") : (finish.chest ? "Truhe öffnen" : (boss ? "Zum Lagerfeuer" : "Weiter zu Level \(finish.lap + 1)")))
+                    Text(boss ? "Zum Lagerfeuer" : "Weiter zu Level \(finish.lap + 1)")
                 }
                     .buttonStyle(NPrimaryButtonStyle(height: 58))
                     .padding(.horizontal, 24)
@@ -84,51 +88,45 @@ struct NFinishOverlay: View {
             withAnimation(motion.any ? .spring(response: 0.5, dampingFraction: 0.6) : nil) { appeared = true }
         }
         .task {
-            guard !finish.chest else { return }
-            try? await Task.sleep(for: .seconds(6))
+            if finish.levelUp {
+                try? await Task.sleep(for: .seconds(1.6))
+                if Task.isCancelled { return }
+                NSound.shared.play(.done)
+                NHaptic.heavy()
+                withAnimation(motion.any ? .spring(response: 0.45, dampingFraction: 0.6) : nil) { upAt = Date() }
+                try? await Task.sleep(for: .seconds(7))
+            } else {
+                try? await Task.sleep(for: .seconds(6))
+            }
             if !Task.isCancelled { close() }
         }
-        .onTapGesture { if !finish.chest || chestOpen != nil && item == nil { close() } }
+        .onTapGesture { close() }
         .accessibilityAddTraits(.isModal)
     }
 
-    private func primary() {
-        if finish.chest && chestOpen == nil {
-            item = NLoot.openChest()
-            noItem = item == nil
-            NSound.shared.play(.done)
-            NHaptic.heavy()
-            withAnimation(.spring(response: 0.4, dampingFraction: 0.7)) { chestOpen = Date() }
-            return
-        }
-        if let item { NLoot.equip(item) }
-        close()
-    }
+    private func primary() { close() }
 
-    /// Truhe: wackelt, springt auf, Lichtstrahlen, der Fund steigt heraus.
-    private func chestScene(_ t: Double) -> CGImage? {
+    /// Stufenaufstieg: Figur springt durch einen Lichtring, Funken, die neue Zahl.
+    private func levelScene(_ t: Double) -> CGImage? {
         var b = KPixelBuffer(w: 64, h: 44)
-        KJumpDraw.bands(&b, 0x1B1446, 0x3A1A7A, 0, 44)
-        for i in 0..<24 { b.dot((i * 37 + 11) % 64, (i * 23) % 34, i % 3 == 0 ? 0xFFD25E : 0xFFFFFF) }
-        let open = t > 0.7
-        let shake = !open ? (Int(t * 20) % 2 == 0 ? 1 : -1) : 0
-        let x = 24 + shake, y = 26
-        if open {
-            for i in 0..<14 {
-                let a = Double(i) / 14 * .pi * 2 + t, r = 11 + (t * 12).truncatingRemainder(dividingBy: 8)
-                b.dot(Double(x + 8) + cos(a) * r, Double(y + 2) + sin(a) * r * 0.7, i % 2 == 0 ? 0xFFD25E : 0xFFFFFF)
+        KJumpDraw.bands(&b, 0x1B1446, 0x4A2290, 0, 44)
+        for i in 0..<20 { b.dot((i * 37 + 11) % 64, (i * 23) % 40, i % 3 == 0 ? 0xFFD25E : 0x8FA8FF) }
+        let cx = 32.0, cy = 20.0
+        let r = 10 + min(6, t * 10)
+        for i in 0..<28 {
+            let a = Double(i) / 28 * .pi * 2 + t * 1.5
+            b.dot(cx + cos(a) * r, cy + sin(a) * r * 0.8, i % 2 == 0 ? 0xFFD25E : 0xFFFFFF)
+        }
+        if t > 0.25 {
+            for i in 0..<16 {
+                let a = Double(i) / 16 * .pi * 2, d = min(26, (t - 0.25) * 40)
+                b.dot(cx + cos(a) * d, cy + sin(a) * d * 0.8, [0xFFD25E, 0x47E0FF, 0xFF8A2B, 0xFFFFFF][i % 4])
             }
         }
-        b.fill(x, y + 4, 16, 9, 0x7A4416); b.fill(x + 1, y + 5, 14, 7, 0xB06A2E); b.fill(x, y + 7, 16, 1, 0xFFD25E); b.fill(x + 7, y + 6, 2, 3, 0xFFD25E)
-        if open {
-            b.fill(x, y - 4, 16, 4, 0x7A4416); b.fill(x + 1, y - 3, 14, 2, 0xB06A2E); b.fill(x + 2, y + 3, 12, 2, 0xFFF3C4)
-            let rise = min(14, (t - 0.7) * 30)
-            let col = item?.colors.first ?? 0xFFD25E
-            b.fill(Double(x + 4), Double(y - 2) - rise, 8, 4, col)
-            b.fill(Double(x + 5), Double(y - 3) - rise, 6, 1, 0xFFFFFF)
-        } else {
-            b.fill(x, y, 16, 4, 0x7A4416); b.fill(x + 1, y + 1, 14, 2, 0xB06A2E); b.fill(x, y + 3, 16, 1, 0xFFD25E)
-        }
+        let hop = t < 0.6 ? -sin(t / 0.6 * .pi) * 8 : 0
+        b.fill(0, 38, 64, 6, 0x2A1466); b.fill(0, 38, 64, 1, 0x7A3FC8)
+        KJumpSprites.draw(t < 0.6 ? KJumpSprites.jump : KJumpSprites.cheer, &b, 27, 26 + hop)
+        KJumpFont.draw("\(finish.to)", &b, x: finish.to >= 10 ? 28 : 30, y: 4, color: 0xFFD25E, shadow: 0x7A4416)
         return b.image()
     }
 

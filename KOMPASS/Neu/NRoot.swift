@@ -56,7 +56,7 @@ struct NRoot: View {
     @State private var clock = Date()
     @State private var legacyShot: NLegacyShot?
     // 2.3
-    @State private var openIDs: Set<UUID> = []
+    @State private var doneCounts: [UUID: Int] = [:]
     @State private var timersOpen = false
     @State private var vaultOpen = false
     @State private var review: NReviewRef?
@@ -152,13 +152,12 @@ struct NRoot: View {
         .sheet(isPresented: $showSearch) { KGlobalSearchView().nSkin().environment(\.nPalette, palette) }
         .sheet(isPresented: $medicationOpen) { NavigationStack { NMedikationView() }.nSkin().environment(\.nPalette, palette) }
         .sheet(isPresented: $timersOpen) { NHaushaltView().nSkin().environment(\.nPalette, palette) }
-        .sheet(isPresented: $vaultOpen) { NSchatzView().environment(\.nPalette, palette).environment(\.nMotion, motion) }
+        .sheet(isPresented: $vaultOpen) { NStufeView().environment(\.nPalette, palette).environment(\.nMotion, motion) }
         .sheet(item: $review) { ref in NReviewView(weekDate: ref.date).environment(\.nPalette, .night).environment(\.nMotion, motion) }
         .onReceive(state.$tasks) { tasks in
             // Alle Schritte erledigt -> Aufgabe erledigt, egal wo der letzte Haken gesetzt wurde.
-            let now = NTaskRules.finishedButOpen(tasks)
-            let fresh = now.subtracting(openIDs)
-            openIDs = now
+            let fresh = NTaskRules.justFinished(tasks, before: doneCounts)
+            doneCounts = NTaskRules.doneCounts(tasks)
             guard !fresh.isEmpty else { return }
             DispatchQueue.main.async { NTaskRules.closeIfFinished(state, ids: fresh) }
         }
@@ -199,9 +198,10 @@ struct NRoot: View {
         .onAppear {
             KWidgetRuntimeState.current = state
             NAppearance.apply()
-            NLoot.applyLook()
+            NStufe.migrate()
+            NStufe.applyLook()
             NTaskRules.repairOnce(state)
-            openIDs = NTaskRules.finishedButOpen(state.tasks)
+            doneCounts = NTaskRules.doneCounts(state.tasks)
             for id in KStepIntentHook.drain() { NWidgetSteps.complete(id) }
             if let url = KQuickAction.take() { handle(url) }
             if shot == nil { DispatchQueue.main.asyncAfter(deadline: .now() + 3.5) { checkReview() } }
@@ -316,14 +316,17 @@ struct NRoot: View {
         guard let task = state.tasks.filter({ ($0.lastCompletedDate.map { now.timeIntervalSince($0) < 5 } ?? false) })
             .max(by: { ($0.lastCompletedDate ?? .distantPast) < ($1.lastCompletedDate ?? .distantPast) }) else { return }
         let minutes = NStats.finish(task.id, at: now)
-        let loot = NLoot.reward(steps: task.steps.count)
-        NWeekLog.add(NLogEntry(date: now.timeIntervalSince1970, title: task.title, minutes: minutes, estimate: NStats.estimate(task.id), gems: loot.gems))
+        let gain = NStufe.reward(taskID: task.id, steps: task.steps.count, now: now)
+        // Wieder geoeffnet und erneut abgehakt: kein zweiter Eintrag im Rueckblick.
+        if gain.xp > 0 {
+            NWeekLog.add(NLogEntry(date: now.timeIntervalSince1970, title: task.title, minutes: minutes, estimate: NStats.estimate(task.id), gems: gain.xp))
+        }
         let done = NToday.lapsDone(state.tasks)
         let total = done + NToday.available(state.tasks).count
         if done >= total { NWeekLog.bossDay(now) }
         guard rewards else { NHaptic.success(); return }
         let result = NFinish(title: task.title, lap: done, total: total,
-                             minutes: minutes, estimate: NStats.estimate(task.id), gems: loot.gems, chest: loot.chest)
+                             minutes: minutes, estimate: NStats.estimate(task.id), xp: gain.xp, from: gain.from, to: gain.to, unlocks: gain.new)
         if session != nil { pendingFinish = result; return }
         // Auf "Jetzt" erst das Zieltor bzw. den Boss auf der Buehne zeigen, dann den Jubel.
         let delay: Double = tab == .jetzt && motion.any ? (result.lap >= result.total ? 2.4 : 1.7) : 0
@@ -354,7 +357,7 @@ struct NRoot: View {
         switch url.host?.lowercased() {
         case "now": tab = .jetzt
         case "timers": timersOpen = true
-        case "schatz": vaultOpen = true
+        case "schatz", "stufe": vaultOpen = true
         case "thought": tab = .jetzt; capture = NCaptureRequest(preset: .gedanke)
         case "capture": capture = NCaptureRequest()
         case "calendar": tab = .plan; planSegment = .kalender
@@ -401,7 +404,8 @@ struct NRoot: View {
                 if open < keep && state.tasks[i].title.hasPrefix("Bad") { open += 1; continue }
                 state.tasks[i].done = true; state.tasks[i].lastCompletedDate = Date()
             }
-        case "schatz-shot": UserDefaults.standard.set(140, forKey: NLoot.gemsKey); UserDefaults.standard.set(1, forKey: NLoot.chestsKey); vaultOpen = true
+        case "schatz-shot": NStufe.xp = 190; NStufe.applyLook(); vaultOpen = true
+        case "aufstieg": NStufe.xp = 160; finish = NFinish(title: "Wäsche", lap: 3, total: 6, minutes: 12, estimate: 15, xp: 25, from: 3, to: 4, unlocks: NStufe.unlocks.filter { $0.stufe == 4 })
         case "review-shot":
             for (i, t) in state.tasks.prefix(5).enumerated() {
                 NWeekLog.add(NLogEntry(date: Date().addingTimeInterval(Double(-i) * 86400 * 0.6).timeIntervalSince1970, title: t.title, minutes: 8 + i * 3, estimate: 15, gems: 9))
@@ -410,6 +414,19 @@ struct NRoot: View {
         case "fokus-neu": if let task = state.tasks.first(where: { $0.steps.count > 2 }) { session = .focus(task.id) }
         case "zwei": if let task = NToday.available(state.tasks).first { session = .twoMinutes(task.id) }
         case "szene": if let task = NToday.available(state.tasks).first { session = .scene(task.id) }
+        case "auto-reopen":
+            if let i = state.tasks.firstIndex(where: { $0.steps.count > 1 && $0.repeatEveryDays == nil && !$0.done }) {
+                let id = state.tasks[i].id
+                for k in state.tasks[i].steps.indices { state.tasks[i].steps[k].done = true }
+                Task {
+                    try? await Task.sleep(for: .seconds(2))
+                    NSLog("KTEST reopen nach Abhaken done=\(state.tasks.first { $0.id == id }?.done ?? false) xp=\(NStufe.xp)")
+                    finish = nil
+                    state.completeTask(id: id) // wieder oeffnen
+                    try? await Task.sleep(for: .seconds(3))
+                    NSLog("KTEST reopen nach Oeffnen done=\(state.tasks.first { $0.id == id }?.done ?? true) finish=\(finish != nil) xp=\(NStufe.xp)")
+                }
+            }
         case "auto-einzeln", "auto-schritte":
             let want = shot == "auto-einzeln" ? "Steuer" : "Bad"
             if let task = state.tasks.first(where: { $0.title.hasPrefix(want) }) {
