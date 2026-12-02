@@ -1,0 +1,330 @@
+import SwiftUI
+
+// KOMPASS 2.0 – neue App-Wurzel. Fuenf Bereiche unten, "Ich" oben rechts, der
+// Plus-Knopf zum Festhalten ueberall. Gespeichert wird weiter in den alten Speichern.
+
+enum NTab: String, CaseIterable, Identifiable {
+    case jetzt = "Jetzt", machen = "Machen", plan = "Plan", kopf = "Kopf", zentrale = "Zentrale"
+    var id: String { rawValue }
+    var symbol: String {
+        switch self {
+        case .jetzt: return "sun.max"
+        case .machen: return "play.fill"
+        case .plan: return "calendar"
+        case .kopf: return "bubble.left"
+        case .zentrale: return "flag.checkered"
+        }
+    }
+}
+
+struct NCaptureRequest: Identifiable {
+    let id = UUID()
+    var voice = false
+    var preset: NCaptureGuess.Kind? = nil
+}
+
+struct NRoot: View {
+    @EnvironmentObject private var state: AppState
+    @Environment(\.colorScheme) private var systemScheme
+    @Environment(\.scenePhase) private var scenePhase
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @AppStorage(NPrefs.appearance) private var appearance = "tageszeit"
+    @AppStorage(NPrefs.motion) private var motionLevel = "lebendig"
+    @AppStorage(NPrefs.rewards) private var rewards = true
+    @AppStorage(NPrefs.morningLights) private var morningLights = true
+    @AppStorage(NPrefs.morningLightsDay) private var morningLightsDay = ""
+    @AppStorage(NPrefs.zentraleIntro) private var zentraleIntro = true
+    @AppStorage("kompass.today.manualFocus.v1") private var widgetManualFocus = false
+    @AppStorage("kompass.today.focusIDs.v1") private var widgetFocusIDs = ""
+
+    @State private var tab: NTab = .jetzt
+    @State private var planSegment: NPlanSegment = .heute
+    @State private var capture: NCaptureRequest?
+    @State private var showMe = false
+    @State private var showSearch = false
+    @State private var session: NSession?
+    @State private var finish: NFinish?
+    @State private var pendingFinish: NFinish?
+    @State private var intro = false
+    @State private var morning = false
+    @State private var toast: String?
+    @State private var scanPopup: KApplianceScan?
+    @State private var medicationOpen = false
+    @State private var clock = Date()
+
+    private var shot: String? {
+        #if targetEnvironment(simulator)
+        return UserDefaults.standard.string(forKey: "NShot")
+        #else
+        return nil
+        #endif
+    }
+    private var shotDate: Date? {
+        #if targetEnvironment(simulator)
+        let hour = UserDefaults.standard.integer(forKey: "NTime")
+        guard hour > 0 else { return nil }
+        return Calendar.current.date(bySettingHour: hour, minute: 10, second: 0, of: Date())
+        #else
+        return nil
+        #endif
+    }
+
+    private var palette: NPalette {
+        tab == .zentrale ? .night : NPalette.resolve(mode: appearance, system: systemScheme, now: shotDate ?? clock)
+    }
+    private var motion: NMotion { NMotion(level: motionLevel, reduce: reduceMotion) }
+
+    var body: some View {
+        ZStack(alignment: .bottom) {
+            if tab == .zentrale { nColor(0x0B0B0E).ignoresSafeArea() } else { NBackground() }
+            NavigationStack {
+                content
+                    .toolbar(.hidden, for: .navigationBar)
+            }
+            .id(tab)
+            .transition(.opacity)
+            tabBar
+            if tab != .zentrale { plusButton }
+            if let toast {
+                Text(toast)
+                    .font(.system(size: 14, weight: .semibold, design: .rounded))
+                    .foregroundStyle(palette.selectedInk)
+                    .padding(.horizontal, 16).padding(.vertical, 11)
+                    .background(palette.selected, in: Capsule())
+                    .frame(maxHeight: .infinity, alignment: .top)
+                    .padding(.top, 8)
+                    .transition(.move(edge: .top).combined(with: .opacity))
+                    .zIndex(3)
+            }
+            if let finish {
+                NFinishOverlay(finish: finish) { withAnimation(.easeOut(duration: 0.2)) { self.finish = nil } }
+                    .transition(.opacity).zIndex(5)
+            }
+            if intro {
+                NStartLights(stay: shot == "lights") { withAnimation(.easeOut(duration: 0.25)) { intro = false } }
+                    .transition(.opacity).zIndex(6)
+            }
+            if morning {
+                NStartLights(title: "LOS GEHT'S", subtitle: NFormat.greeting() + " Dein Tag startet.", wipe: false) {
+                    withAnimation(.easeOut(duration: 0.3)) { morning = false }
+                }
+                .transition(.opacity).zIndex(7)
+            }
+        }
+        .environment(\.nPalette, palette)
+        .environment(\.nMotion, motion)
+        .preferredColorScheme(tab == .zentrale ? .dark : (appearance == "system" ? nil : (palette.dark ? .dark : .light)))
+        .tint(palette.accent2)
+        .sheet(item: $capture) { request in
+            NFesthaltenSheet(startWithVoice: request.voice, preset: request.preset) { message in show(message) }
+                .environment(\.nPalette, palette)
+                .environment(\.nMotion, motion)
+        }
+        .sheet(isPresented: $showMe) { NIchScreen() }
+        .sheet(isPresented: $showSearch) { KGlobalSearchView() }
+        .sheet(isPresented: $medicationOpen) { NavigationStack { MedicationView() } }
+        .fullScreenCover(item: $session) { item in
+            NSessionView(session: item).environment(\.nMotion, motion)
+        }
+        .fullScreenCover(item: $scanPopup) { scan in KApplianceScanView(scan: scan) { scanPopup = nil } }
+        .onChange(of: session) { _, value in
+            if value == nil, let next = pendingFinish {
+                pendingFinish = nil
+                Task { try? await Task.sleep(for: .milliseconds(450)); withAnimation { finish = next } }
+            }
+        }
+        .onReceive(NotificationCenter.default.publisher(for: .kompassTaskCompleted)) { _ in completed() }
+        .onReceive(NotificationCenter.default.publisher(for: .nOpenSession)) { note in
+            guard let raw = note.object as? String, raw.hasPrefix("scene."), let id = UUID(uuidString: String(raw.dropFirst(6))) else { return }
+            Task { try? await Task.sleep(for: .milliseconds(650)); session = .scene(id) }
+        }
+        .onReceive(Timer.publish(every: 60, on: .main, in: .common).autoconnect()) { clock = $0 }
+        .onOpenURL { handle($0) }
+        .onChange(of: scenePhase) { _, phase in
+            guard phase == .active else { return }
+            publishWidgets()
+            KApplianceMirror.publish()
+            if let scan = KApplianceScan.takePending() { morning = false; scanPopup = scan }
+            maybeMorning()
+        }
+        .onChange(of: widgetManualFocus) { _, _ in publishWidgets() }
+        .onChange(of: widgetFocusIDs) { _, _ in publishWidgets() }
+        .onAppear {
+            KWidgetRuntimeState.current = state
+            publishWidgets()
+            applyShot()
+            maybeMorning()
+        }
+        .task {
+            for _ in 0..<8 {
+                if let scan = KApplianceScan.takePending() { morning = false; scanPopup = scan; break }
+                try? await Task.sleep(for: .milliseconds(500))
+            }
+            KApplianceMirror.publish()
+        }
+        .task {
+            guard shot == nil else { return }
+            await KOMPASSReminders.syncAllAppointments(CalendarStore.shared.entries)
+            await KOMPASSReminders.syncAllTasks(state.tasks)
+            await NNotify.syncTransitions(CalendarStore.shared.entries)
+        }
+    }
+
+    // MARK: Bereiche
+
+    @ViewBuilder private var content: some View {
+        switch tab {
+        case .jetzt:
+            NNowScreen(open: { session = $0 }, showSearch: { showSearch = true }, showMe: { showMe = true },
+                       capture: { capture = NCaptureRequest() }, shotDate: shotDate)
+        case .machen:
+            NMachenScreen(open: { session = $0 }, showMe: { showMe = true })
+        case .plan:
+            NPlanScreen(segment: $planSegment, open: { session = $0 }, showMe: { showMe = true })
+        case .kopf:
+            NKopfScreen(showMe: { showMe = true }, capture: { capture = NCaptureRequest() })
+        case .zentrale:
+            NZentraleHub(back: { select(.jetzt) }, startPage: shot)
+        }
+    }
+
+    private func select(_ item: NTab) {
+        guard item != tab else { return }
+        NHaptic.tap()
+        if item == .zentrale && zentraleIntro && motion.any { intro = true }
+        withAnimation(motion.any ? .easeOut(duration: 0.18) : nil) { tab = item }
+    }
+
+    private var tabBar: some View {
+        let zentrale = tab == .zentrale
+        let activeBg: Color = zentrale ? nColor(0xE10600) : palette.selected
+        let activeInk: Color = zentrale ? .white : palette.selectedInk
+        let idle: Color = zentrale ? nColor(0x9A9AA6) : palette.sub
+        return HStack(spacing: 2) {
+            ForEach(NTab.allCases) { item in
+                Button { select(item) } label: {
+                    VStack(spacing: 3) {
+                        Image(systemName: item.symbol).font(.system(size: 17, weight: .semibold))
+                        Text(item.rawValue).font(.system(size: 11, weight: tab == item ? .bold : .medium, design: .rounded))
+                    }
+                    .frame(maxWidth: .infinity).frame(height: 52)
+                    .foregroundStyle(tab == item ? activeInk : idle)
+                    .background(tab == item ? activeBg : .clear, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityAddTraits(tab == item ? .isSelected : [])
+            }
+        }
+        .padding(6)
+        .background(zentrale ? nColor(0x14141A, 0.96) : palette.tabBar, in: RoundedRectangle(cornerRadius: 26, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: 26, style: .continuous).strokeBorder(zentrale ? nColor(0x26262E) : palette.cardBorder))
+        .shadow(color: .black.opacity(palette.dark ? 0.35 : 0.1), radius: 16, y: 6)
+        .padding(.horizontal, 14)
+        .padding(.bottom, 2)
+    }
+
+    private var plusButton: some View {
+        Image(systemName: "plus")
+            .font(.system(size: 26, weight: .bold))
+            .foregroundStyle(palette.accentInk)
+            .frame(width: 58, height: 58)
+            .background(LinearGradient(colors: [palette.accent, palette.accent2], startPoint: .topLeading, endPoint: .bottomTrailing),
+                        in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+            .shadow(color: palette.accent2.opacity(0.45), radius: 12, y: 4)
+            .frame(maxWidth: .infinity, alignment: .trailing)
+            .padding(.trailing, 20)
+            .padding(.bottom, 80)
+            .onTapGesture { NHaptic.tap(); capture = NCaptureRequest() }
+            .onLongPressGesture(minimumDuration: 0.35) { NHaptic.heavy(); capture = NCaptureRequest(voice: true) }
+            .accessibilityElement()
+            .accessibilityLabel("Festhalten")
+            .accessibilityHint("Lang drücken zum Sprechen")
+            .accessibilityAddTraits(.isButton)
+            .accessibilityAction { capture = NCaptureRequest() }
+    }
+
+    // MARK: Abschluss, Morgen, Hinweise
+
+    private func completed() {
+        publishWidgets()
+        let now = Date()
+        guard let task = state.tasks.filter({ ($0.lastCompletedDate.map { now.timeIntervalSince($0) < 5 } ?? false) })
+            .max(by: { ($0.lastCompletedDate ?? .distantPast) < ($1.lastCompletedDate ?? .distantPast) }) else { return }
+        let minutes = NStats.finish(task.id, at: now)
+        guard rewards else { NHaptic.success(); return }
+        let done = NToday.lapsDone(state.tasks)
+        let result = NFinish(title: task.title, lap: done, total: done + NToday.available(state.tasks).count,
+                             minutes: minutes, estimate: NStats.estimate(task.id))
+        if session != nil { pendingFinish = result } else { withAnimation { finish = result } }
+    }
+
+    private func maybeMorning() {
+        guard shot == nil, morningLights, motion.any else { return }
+        let today = AppState.dayString(Date())
+        let hour = Calendar.current.component(.hour, from: Date())
+        guard morningLightsDay != today, (4..<14).contains(hour) else { return }
+        morningLightsDay = today
+        morning = true
+    }
+
+    private func show(_ message: String) {
+        withAnimation(.spring(response: 0.35, dampingFraction: 0.8)) { toast = message }
+        Task {
+            try? await Task.sleep(for: .seconds(2.4))
+            withAnimation(.easeOut(duration: 0.2)) { if toast == message { toast = nil } }
+        }
+    }
+
+    private func publishWidgets() {
+        KWidgetBridge.publish(tasks: state.tasks, settings: state.settings, appointments: CalendarStore.shared.entries)
+    }
+
+    private func handle(_ url: URL) {
+        guard url.scheme?.lowercased() == "kompass" else { return }
+        morning = false
+        switch url.host?.lowercased() {
+        case "now": tab = .jetzt
+        case "thought": tab = .jetzt; capture = NCaptureRequest(preset: .gedanke)
+        case "capture": capture = NCaptureRequest()
+        case "calendar": tab = .plan; planSegment = .kalender
+        case "zentrale": tab = .zentrale
+        case "medication": tab = .jetzt; medicationOpen = true
+        case "timer":
+            tab = .jetzt
+            if let device = url.pathComponents.dropFirst().first, KTimerStore.appliances.contains(device) {
+                scanPopup = KApplianceScan(device: device)
+            }
+        case "focus":
+            tab = .jetzt
+            if let raw = url.pathComponents.dropFirst().first, let id = UUID(uuidString: raw),
+               state.tasks.contains(where: { $0.id == id && $0.isAvailable }) {
+                session = .scene(id)
+            }
+        default: break
+        }
+    }
+
+    // MARK: Bildschirmfotos im Simulator (nur Pruefung, nie auf dem iPhone)
+
+    private func applyShot() {
+        #if targetEnvironment(simulator)
+        guard let shot else { return }
+        NDemoData.seed(state)
+        switch shot {
+        case "machen": tab = .machen
+        case "plan": tab = .plan
+        case "woche": tab = .plan; planSegment = .woche
+        case "kopf": tab = .kopf
+        case "zentrale", "f1", "fcn": tab = .zentrale
+        case "lights": tab = .zentrale; intro = true
+        case "festhalten": capture = NCaptureRequest()
+        case "ich": showMe = true
+        case "ziel": finish = NFinish(title: "Wäsche", lap: 4, total: 8, minutes: 14, estimate: 10)
+        case "zwei": if let task = NToday.available(state.tasks).first { session = .twoMinutes(task.id) }
+        case "szene": if let task = NToday.available(state.tasks).first { session = .scene(task.id) }
+        default: break
+        }
+        #endif
+    }
+}

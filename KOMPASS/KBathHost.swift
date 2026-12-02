@@ -5,6 +5,9 @@ import SwiftUI
 // Abschluss in dieselben Daten zurueck wie der Fokus (siehe KSceneSync).
 struct KSceneHost: View {
     let state: AppState
+    /// 2.0: direkt mit einer Aufgabe starten (ohne Auswahlliste).
+    var startTaskID: UUID? = nil
+    @AppStorage(NPrefs.motion) private var nMotion = "lebendig"
     @Environment(\.dismiss) private var dismiss
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @AppStorage(KR1Motion.key) private var motion = "lebendig"
@@ -141,14 +144,22 @@ struct KSceneHost: View {
             if let item = selection {
                 KBathPreview(title: item.title, steps: item.steps, isSample: item.isSample, room: item.room,
                              sync: sync(for: item),
-                             animationsAllowed: KR1Motion.shouldAnimate(reduceMotion: reduceMotion, mode: motion) && !calm,
-                             hapticsAllowed: haptics) { selection = nil }
+                             animationsAllowed: !reduceMotion && nMotion != "aus",
+                             hapticsAllowed: haptics) {
+                    if startTaskID != nil { dismiss() } else { selection = nil }
+                }
                     .id(item.id)
             } else {
                 picker
             }
         }
         .preferredColorScheme(.dark)
+        .onAppear {
+            guard selection == nil, let id = startTaskID,
+                  let task = state.tasks.first(where: { $0.id == id }),
+                  let item = KSceneHost.selection(for: task) else { return }
+            selection = item
+        }
     }
 
     private func row(_ item: Selection) -> some View {

@@ -19,6 +19,7 @@ enum KWidgetConstants {
     static let overviewKind = "KOMPASSOverview"
     static let lockKind = "KOMPASSLock"
     static let devicesKind = "KOMPASSDevices"
+    static let trackKind = "KOMPASSTrack"
 }
 
 // Geraete-Timer als reine Anzeige-Kopie fuer Widget und Sperrbildschirm.
@@ -57,6 +58,9 @@ struct KWidgetSnapshot: Codable, Equatable {
     let medicationReminderEnabled: Bool
     let medicationStockAvailable: Bool
     let lockShowsTitles: Bool
+    // 2.0: Runden des Tages fuer das Strecken-Widget. Fehlt in alten Spiegeln -> nil.
+    var lapsDone: Int? = nil
+    var lapsTotal: Int? = nil
 
     func nextTask(at date: Date) -> KWidgetTask? {
         let available = tasks.filter { ($0.dueDate ?? .distantPast) <= date }
