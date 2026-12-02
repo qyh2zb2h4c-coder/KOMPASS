@@ -83,8 +83,12 @@ struct NRoot: View {
             }
             .id(tab)
             .transition(.opacity)
-            tabBar
-            if tab != .zentrale { plusButton }
+            HStack(spacing: 10) {
+                tabBar
+                if tab != .zentrale { plusButton.transition(.scale.combined(with: .opacity)) }
+            }
+            .padding(.horizontal, 12)
+            .padding(.bottom, 2)
             if let toast {
                 Text(toast)
                     .font(.system(size: 14, weight: .semibold, design: .rounded))
@@ -205,7 +209,8 @@ struct NRoot: View {
                 Button { select(item) } label: {
                     VStack(spacing: 3) {
                         Image(systemName: item.symbol).font(.system(size: 17, weight: .semibold))
-                        Text(item.rawValue).font(.system(size: 11, weight: tab == item ? .bold : .medium, design: .rounded))
+                        Text(item.rawValue).font(.system(size: 10.5, weight: tab == item ? .bold : .medium, design: .rounded))
+                            .lineLimit(1).minimumScaleFactor(0.8)
                     }
                     .frame(maxWidth: .infinity).frame(height: 52)
                     .foregroundStyle(tab == item ? activeInk : idle)
@@ -220,21 +225,16 @@ struct NRoot: View {
         .background(zentrale ? nColor(0x14141A, 0.96) : palette.tabBar, in: RoundedRectangle(cornerRadius: 26, style: .continuous))
         .overlay(RoundedRectangle(cornerRadius: 26, style: .continuous).strokeBorder(zentrale ? nColor(0x26262E) : palette.cardBorder))
         .shadow(color: .black.opacity(palette.dark ? 0.35 : 0.1), radius: 16, y: 6)
-        .padding(.horizontal, 14)
-        .padding(.bottom, 2)
     }
 
     private var plusButton: some View {
         Image(systemName: "plus")
             .font(.system(size: 26, weight: .bold))
             .foregroundStyle(palette.accentInk)
-            .frame(width: 58, height: 58)
+            .frame(width: 60, height: 64)
             .background(LinearGradient(colors: [palette.accent, palette.accent2], startPoint: .topLeading, endPoint: .bottomTrailing),
-                        in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+                        in: RoundedRectangle(cornerRadius: 24, style: .continuous))
             .shadow(color: palette.accent2.opacity(0.45), radius: 12, y: 4)
-            .frame(maxWidth: .infinity, alignment: .trailing)
-            .padding(.trailing, 20)
-            .padding(.bottom, 80)
             .onTapGesture { NHaptic.tap(); capture = NCaptureRequest() }
             .onLongPressGesture(minimumDuration: 0.35) { NHaptic.heavy(); capture = NCaptureRequest(voice: true) }
             .accessibilityElement()

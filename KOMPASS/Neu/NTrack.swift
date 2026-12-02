@@ -126,7 +126,7 @@ struct NTrackScene: View {
                 let x = (i * 37 + 11) % width, y = (i * 13 + 3) % 26
                 if (seed + i) % 5 != 0 { c.rect(x, y, 1, 1, 0xFFFFFF) }
             }
-            c.rect(20, 5, 6, 6, 0xFFE7A8); c.rect(22, 5, 4, 4, bands[0])
+            c.disc(22, 9, 4, 0xFFE7A8); c.disc(24, 8, 3, bands[0])
         } else {
             c.rect(18, 6, 8, 8, 0xFFD25E); c.rect(20, 4, 4, 1, 0xFFD25E); c.rect(20, 15, 4, 1, 0xFFD25E)
             let drift = Int(date.timeIntervalSinceReferenceDate * 2).quotientAndRemainder(dividingBy: width + 30).remainder - 20
@@ -203,13 +203,13 @@ struct NTrackScene: View {
         func at(_ along: Double, _ side: Double) -> (Int, Int) {
             (Int((x + dx * along - dy * side).rounded()), Int((y + dy * along + dx * side).rounded()))
         }
-        let rear = at(-4, 0), nose = at(4, 0)
-        c.line(rear.0, rear.1, nose.0, nose.1, 2, 0x2747FF)
-        let wingA = at(-4, -2), wingB = at(-4, 2)
-        c.line(wingA.0, wingA.1, wingB.0, wingB.1, 1, 0xFF8A2B)
-        let frontA = at(4, -2), frontB = at(4, 2)
-        c.line(frontA.0, frontA.1, frontB.0, frontB.1, 1, 0xFF8A2B)
+        let rear = at(-5, 0), nose = at(5, 0)
+        c.line(rear.0, rear.1, nose.0, nose.1, 3, 0xFF8A2B)
+        let wingA = at(-5, -3), wingB = at(-5, 3)
+        c.line(wingA.0, wingA.1, wingB.0, wingB.1, 1, 0xFFFFFF)
+        let frontA = at(5, -3), frontB = at(5, 3)
+        c.line(frontA.0, frontA.1, frontB.0, frontB.1, 1, 0xFFFFFF)
         let cockpit = at(0, 0)
-        c.rect(cockpit.0, cockpit.1, 1, 1, 0xFFD25E)
+        c.rect(cockpit.0, cockpit.1, 2, 2, 0x2747FF)
     }
 }

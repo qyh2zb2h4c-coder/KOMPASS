@@ -44,6 +44,8 @@ jobs:
           xcrun simctl status_bar "$UDID" override --time 9:41 --batteryState charged --batteryLevel 100 || true
           xcrun simctl install "$UDID" "$APP"
           BID=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$APP/Info.plist")
+          xcrun simctl privacy "$UDID" grant all "$BID" || true
+          xcrun simctl privacy "$UDID" grant calendar "$BID" || true
           shot() {
             name=$1; shift
             xcrun simctl terminate "$UDID" "$BID" >/dev/null 2>&1 || true
