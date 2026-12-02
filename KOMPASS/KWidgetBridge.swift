@@ -56,6 +56,9 @@ import ActivityKit
 // B222: Geraete-Timer als Anzeige-Kopie fuer Widgets und Sperrbildschirm.
 // Die echten Timer und ihre Mitteilungen bleiben unveraendert in KTimerStore.
 @MainActor enum KApplianceMirror {
+    /// 2.1: Der naechste Start kommt vom Sticker und bekommt die Startfolge (Fahrer rennt zum Wagen).
+    static var introNext = false
+
     static func publish() {
         let now = Date()
         let timers = KTimerStore.records()
@@ -71,7 +74,9 @@ import ActivityKit
     static func began(device: String, endsAt: Date, minutes: Int) {
         publish()
         guard ActivityAuthorizationInfo().areActivitiesEnabled else { return }
-        let state = KTimerActivityAttributes.ContentState(endsAt: endsAt, minutes: minutes)
+        let intro = introNext
+        introNext = false
+        let state = KTimerActivityAttributes.ContentState(endsAt: endsAt, minutes: minutes, phase: intro ? 0 : nil)
         let content = ActivityContent(state: state, staleDate: endsAt)
         if let current = Activity<KTimerActivityAttributes>.activities.first(where: { $0.attributes.device == device }) {
             Task { await current.update(content) }
@@ -83,6 +88,28 @@ import ActivityKit
                 // Das iPhone kann Live-Aktivitaeten ablehnen. Timer und Mitteilung laufen trotzdem.
             }
         }
+    }
+
+    /// Spielt die Startfolge in Live-Aktivitaet und Dynamic Island ab (wenige Einzelbilder).
+    static func playIntro(device: String) async {
+        guard let activity = Activity<KTimerActivityAttributes>.activities.first(where: { $0.attributes.device == device }) else { return }
+        let base = activity.content.state
+        for phase in 0...4 {
+            var state = base
+            state.phase = phase
+            let content = ActivityContent(state: state, staleDate: base.endsAt)
+            if phase == 0 {
+                await activity.update(content, alertConfiguration: AlertConfiguration(
+                    title: "\(device) startet", body: "Fahrer rennt zum Wagen", sound: .default))
+            } else {
+                await activity.update(content)
+            }
+            try? await Task.sleep(for: .milliseconds(phase == 3 ? 650 : 520))
+        }
+        try? await Task.sleep(for: .milliseconds(900))
+        var final = base
+        final.phase = nil
+        await activity.update(ActivityContent(state: final, staleDate: base.endsAt))
     }
 
     static func ended(device: String) {

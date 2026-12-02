@@ -108,3 +108,55 @@ struct KTrackDrawing: View {
         .accessibilityHidden(true)
     }
 }
+
+/// Pixel-Rennfahrer (Helm blau, Anzug orange) mit zwei Lauf-Bildern.
+struct KRunnerSprite: View {
+    var frame: Int = 0
+    var body: some View {
+        Canvas { context, size in
+            let u = min(size.width / 8, size.height / 10)
+            func r(_ x: CGFloat, _ y: CGFloat, _ w: CGFloat, _ h: CGFloat, _ c: Color) {
+                context.fill(Path(CGRect(x: x * u, y: y * u, width: w * u, height: h * u)), with: .color(c))
+            }
+            let blue = Color(red: 0.15, green: 0.28, blue: 1), orange = Color(red: 1, green: 0.54, blue: 0.17)
+            let navy = Color(red: 0.15, green: 0.22, blue: 0.66), ink = Color(red: 0.02, green: 0.02, blue: 0.1)
+            r(2, 0, 4, 3, blue); r(3, 1, 3, 1, Color(red: 0.78, green: 0.87, blue: 1))
+            r(2, 3, 4, 4, orange); r(1, 4, 1, 2, orange); r(6, 3, 1, 2, orange)
+            if frame % 2 == 0 {
+                r(2, 7, 2, 3, navy); r(5, 7, 2, 2, navy); r(1, 9, 2, 1, ink); r(6, 8, 2, 1, ink)
+            } else {
+                r(3, 7, 2, 3, navy); r(3, 9, 3, 1, ink)
+            }
+        }
+        .aspectRatio(0.8, contentMode: .fit)
+        .accessibilityHidden(true)
+    }
+}
+
+/// Startfolge in der Live-Aktivitaet: Fahrer rennt zum Wagen, steigt ein, Wagen faehrt los.
+struct KRunStrip: View {
+    let phase: Int
+    var height: CGFloat = 34
+    var body: some View {
+        GeometryReader { geo in
+            let w = geo.size.width
+            let carX: CGFloat = phase >= 4 ? w - height * 2.9 : w * 0.55
+            ZStack(alignment: .leading) {
+                Capsule().fill(Color.white.opacity(0.08)).frame(height: 4).offset(y: height * 0.32)
+                if phase >= 4 {
+                    Capsule().fill(LinearGradient(colors: [Color(red: 1, green: 0.54, blue: 0.17).opacity(0), Color(red: 1, green: 0.54, blue: 0.17)],
+                                                  startPoint: .leading, endPoint: .trailing))
+                        .frame(width: max(0, carX), height: 4).offset(y: height * 0.32)
+                }
+                KCarSprite().frame(width: height * 2.75).offset(x: carX)
+                if phase < 3 {
+                    let runX: CGFloat = [0.02, 0.24, 0.46][max(0, min(2, phase))] * w
+                    KRunnerSprite(frame: phase).frame(height: height).offset(x: runX)
+                }
+            }
+            .frame(height: height)
+        }
+        .frame(height: height)
+        .accessibilityHidden(true)
+    }
+}

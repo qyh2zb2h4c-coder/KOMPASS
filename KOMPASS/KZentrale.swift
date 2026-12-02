@@ -420,6 +420,17 @@ enum OpenLigaAPI {
         return ["\(y)", "\(y-1)", "\(y+1)", "\(y-2)"]
     }
 
+    /// Macht alle Schluessel klein, damit alte und neue Schreibweise der API passen.
+    static func lowercasedKeys(_ value: Any) -> Any {
+        if let dict = value as? [String: Any] {
+            var out: [String: Any] = [:]
+            for (key, item) in dict { out[key.lowercased()] = lowercasedKeys(item) }
+            return out
+        }
+        if let list = value as? [Any] { return list.map { lowercasedKeys($0) } }
+        return value
+    }
+
     static func fetchLastMatches(teamId: Int = fcnTeamId) async -> [FCNMatchResult] {
         for s in seasonCandidates {
             let result = await fetchMatchesForSeason(s, teamId: teamId)
@@ -431,29 +442,31 @@ enum OpenLigaAPI {
     private static func fetchMatchesForSeason(_ s: String, teamId: Int) async -> [FCNMatchResult] {
         guard let url = URL(string: "\(base)/getmatchdata/\(league)/\(s)") else { return [] }
         guard let (data, _) = try? await URLSession.shared.data(from: url) else { return [] }
-        guard let matches = try? JSONSerialization.jsonObject(with: data) as? [[String: Any]] else { return [] }
+        guard let raw = try? JSONSerialization.jsonObject(with: data) as? [[String: Any]] else { return [] }
 
+        // 2.1: OpenLigaDB liefert die Felder inzwischen kleingeschrieben (team1, matchResults ...).
+        let matches = raw.compactMap { lowercasedKeys($0) as? [String: Any] }
         var results: [FCNMatchResult] = []
         for m in matches {
-            let team1 = m["Team1"] as? [String: Any] ?? [:]
-            let team2 = m["Team2"] as? [String: Any] ?? [:]
-            let t1Id = team1["TeamId"] as? Int ?? 0
-            let t2Id = team2["TeamId"] as? Int ?? 0
+            let team1 = m["team1"] as? [String: Any] ?? [:]
+            let team2 = m["team2"] as? [String: Any] ?? [:]
+            let t1Id = team1["teamid"] as? Int ?? 0
+            let t2Id = team2["teamid"] as? Int ?? 0
             guard t1Id == teamId || t2Id == teamId else { continue }
 
-            let t1Name = team1["TeamName"] as? String ?? ""
-            let t2Name = team2["TeamName"] as? String ?? ""
-            let matchResults = m["MatchResults"] as? [[String: Any]] ?? []
-            let finalResult = matchResults.first(where: { ($0["ResultTypeID"] as? Int ?? 0) == 2 })
+            let t1Name = team1["teamname"] as? String ?? ""
+            let t2Name = team2["teamname"] as? String ?? ""
+            let matchResults = m["matchresults"] as? [[String: Any]] ?? []
+            let finalResult = matchResults.first(where: { ($0["resulttypeid"] as? Int ?? 0) == 2 })
                 ?? matchResults.last
 
-            let homeGoals = finalResult?["PointsTeam1"] as? Int ?? 0
-            let awayGoals = finalResult?["PointsTeam2"] as? Int ?? 0
-            let matchDay = m["Group"] as? [String: Any]
-            let dayNum = matchDay?["GroupOrderID"] as? Int ?? 0
-            let isFinished = m["MatchIsFinished"] as? Bool ?? false
+            let homeGoals = finalResult?["pointsteam1"] as? Int ?? 0
+            let awayGoals = finalResult?["pointsteam2"] as? Int ?? 0
+            let matchDay = m["group"] as? [String: Any]
+            let dayNum = matchDay?["grouporderid"] as? Int ?? 0
+            let isFinished = m["matchisfinished"] as? Bool ?? false
 
-            let dateStr = m["MatchDateTimeUTC"] as? String ?? ""
+            let dateStr = m["matchdatetimeutc"] as? String ?? ""
             let formatter = ISO8601DateFormatter()
             formatter.formatOptions = [.withInternetDateTime]
             let date = formatter.date(from: dateStr) ?? Date()
@@ -533,20 +546,21 @@ enum OpenLigaAPI {
         // Hole aktuellen Spieltag
         guard let url = URL(string: "\(base)/getmatchdata/\(league)") else { return nil }
         guard let (data, _) = try? await URLSession.shared.data(from: url) else { return nil }
-        guard let matches = try? JSONSerialization.jsonObject(with: data) as? [[String: Any]] else { return nil }
+        guard let raw = try? JSONSerialization.jsonObject(with: data) as? [[String: Any]] else { return nil }
 
+        let matches = raw.compactMap { lowercasedKeys($0) as? [String: Any] }
         let now = Date()
         for m in matches {
-            let team1 = m["Team1"] as? [String: Any] ?? [:]
-            let team2 = m["Team2"] as? [String: Any] ?? [:]
-            let t1Id = team1["TeamId"] as? Int ?? 0
-            let t2Id = team2["TeamId"] as? Int ?? 0
+            let team1 = m["team1"] as? [String: Any] ?? [:]
+            let team2 = m["team2"] as? [String: Any] ?? [:]
+            let t1Id = team1["teamid"] as? Int ?? 0
+            let t2Id = team2["teamid"] as? Int ?? 0
             guard t1Id == teamId || t2Id == teamId else { continue }
 
-            let isFinished = m["MatchIsFinished"] as? Bool ?? false
+            let isFinished = m["matchisfinished"] as? Bool ?? false
             if isFinished { continue }
 
-            let dateStr = m["MatchDateTimeUTC"] as? String ?? ""
+            let dateStr = m["matchdatetimeutc"] as? String ?? ""
             let formatter = ISO8601DateFormatter()
             formatter.formatOptions = [.withInternetDateTime]
             let kickoff = formatter.date(from: dateStr) ?? Date.distantFuture
@@ -555,15 +569,15 @@ enum OpenLigaAPI {
             let timeSinceKickoff = now.timeIntervalSince(kickoff)
             guard timeSinceKickoff >= 0 && timeSinceKickoff < 7200 else { continue }
 
-            let t1Name = team1["TeamName"] as? String ?? ""
-            let t2Name = team2["TeamName"] as? String ?? ""
-            let matchResults = m["MatchResults"] as? [[String: Any]] ?? []
+            let t1Name = team1["teamname"] as? String ?? ""
+            let t2Name = team2["teamname"] as? String ?? ""
+            let matchResults = m["matchresults"] as? [[String: Any]] ?? []
             // ResultTypeID=1 = Halbzeit, =2 = Endergebnis, keins = live laufend
-            let liveResult = matchResults.max(by: { ($0["ResultTypeID"] as? Int ?? 0) < ($1["ResultTypeID"] as? Int ?? 0) })
-            let homeGoals = liveResult?["PointsTeam1"] as? Int ?? 0
-            let awayGoals = liveResult?["PointsTeam2"] as? Int ?? 0
+            let liveResult = matchResults.max(by: { ($0["resulttypeid"] as? Int ?? 0) < ($1["resulttypeid"] as? Int ?? 0) })
+            let homeGoals = liveResult?["pointsteam1"] as? Int ?? 0
+            let awayGoals = liveResult?["pointsteam2"] as? Int ?? 0
             let matchMinute = Int(timeSinceKickoff / 60)
-            let matchDay = (m["Group"] as? [String: Any])?["GroupOrderID"] as? Int ?? 0
+            let matchDay = (m["group"] as? [String: Any])?["grouporderid"] as? Int ?? 0
 
             return FCNLiveMatch(
                 homeTeam: t1Name, awayTeam: t2Name,

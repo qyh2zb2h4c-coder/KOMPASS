@@ -17,6 +17,10 @@ enum NTab: String, CaseIterable, Identifiable {
     }
 }
 
+struct NTaskRef: Identifiable {
+    let id: UUID
+}
+
 struct NCaptureRequest: Identifiable {
     let id = UUID()
     var voice = false
@@ -31,8 +35,6 @@ struct NRoot: View {
     @AppStorage(NPrefs.appearance) private var appearance = "tageszeit"
     @AppStorage(NPrefs.motion) private var motionLevel = "lebendig"
     @AppStorage(NPrefs.rewards) private var rewards = true
-    @AppStorage(NPrefs.morningLights) private var morningLights = true
-    @AppStorage(NPrefs.morningLightsDay) private var morningLightsDay = ""
     @AppStorage(NPrefs.zentraleIntro) private var zentraleIntro = true
     @AppStorage("kompass.today.manualFocus.v1") private var widgetManualFocus = false
     @AppStorage("kompass.today.focusIDs.v1") private var widgetFocusIDs = ""
@@ -46,7 +48,8 @@ struct NRoot: View {
     @State private var finish: NFinish?
     @State private var pendingFinish: NFinish?
     @State private var intro = false
-    @State private var morning = false
+    @State private var splash = NPrefs.bool(NPrefs.splash, default: true)
+    @State private var taskPage: NTaskRef?
     @State private var toast: String?
     @State private var scanPopup: KApplianceScan?
     @State private var medicationOpen = false
@@ -82,7 +85,8 @@ struct NRoot: View {
                     .toolbar(.hidden, for: .navigationBar)
             }
             .id(tab)
-            .transition(.opacity)
+            .transition(.asymmetric(insertion: .opacity.combined(with: .offset(y: 18)).combined(with: .scale(scale: 0.985)),
+                                    removal: .opacity))
             HStack(spacing: 10) {
                 tabBar
                 if tab != .zentrale { plusButton.transition(.scale.combined(with: .opacity)) }
@@ -108,11 +112,9 @@ struct NRoot: View {
                 NStartLights(stay: shot == "lights") { withAnimation(.easeOut(duration: 0.25)) { intro = false } }
                     .transition(.opacity).zIndex(6)
             }
-            if morning {
-                NStartLights(title: "LOS GEHT'S", subtitle: NFormat.greeting() + " Dein Tag startet.", wipe: false) {
-                    withAnimation(.easeOut(duration: 0.3)) { morning = false }
-                }
-                .transition(.opacity).zIndex(7)
+            if splash {
+                NSplash(stay: shot == "splash") { splash = false }
+                    .zIndex(8)
             }
         }
         .environment(\.nPalette, palette)
@@ -120,11 +122,23 @@ struct NRoot: View {
         .preferredColorScheme(tab == .zentrale ? .dark : (appearance == "system" ? nil : (palette.dark ? .dark : .light)))
         .tint(palette.accent2)
         .sheet(item: $capture) { request in
-            NFesthaltenSheet(startWithVoice: request.voice, preset: request.preset) { message in show(message) }
+            NFesthaltenSheet(startWithVoice: request.voice, preset: request.preset) { message, taskID in
+                show(message)
+                if let taskID {
+                    Task { try? await Task.sleep(for: .milliseconds(600)); taskPage = NTaskRef(id: taskID) }
+                }
+            }
                 .environment(\.nPalette, palette)
                 .environment(\.nMotion, motion)
         }
         .sheet(isPresented: $showMe) { NIchScreen() }
+        .sheet(item: $taskPage) { ref in
+            NTaskPage(taskID: ref.id) { next in
+                Task { try? await Task.sleep(for: .milliseconds(500)); session = next }
+            }
+            .environment(\.nPalette, palette)
+            .environment(\.nMotion, motion)
+        }
         .sheet(isPresented: $showSearch) { KGlobalSearchView() }
         .sheet(isPresented: $medicationOpen) { NavigationStack { MedicationView() } }
         .fullScreenCover(item: $session) { item in
@@ -148,8 +162,7 @@ struct NRoot: View {
             guard phase == .active else { return }
             publishWidgets()
             KApplianceMirror.publish()
-            if let scan = KApplianceScan.takePending() { morning = false; scanPopup = scan }
-            maybeMorning()
+            if let scan = KApplianceScan.takePending() { scanPopup = scan }
         }
         .onChange(of: widgetManualFocus) { _, _ in publishWidgets() }
         .onChange(of: widgetFocusIDs) { _, _ in publishWidgets() }
@@ -157,11 +170,10 @@ struct NRoot: View {
             KWidgetRuntimeState.current = state
             publishWidgets()
             applyShot()
-            maybeMorning()
         }
         .task {
             for _ in 0..<8 {
-                if let scan = KApplianceScan.takePending() { morning = false; scanPopup = scan; break }
+                if let scan = KApplianceScan.takePending() { scanPopup = scan; break }
                 try? await Task.sleep(for: .milliseconds(500))
             }
             KApplianceMirror.publish()
@@ -180,11 +192,11 @@ struct NRoot: View {
         switch tab {
         case .jetzt:
             NNowScreen(open: { session = $0 }, showSearch: { showSearch = true }, showMe: { showMe = true },
-                       capture: { capture = NCaptureRequest() }, shotDate: shotDate)
+                       capture: { capture = NCaptureRequest() }, openTask: { taskPage = NTaskRef(id: $0) }, shotDate: shotDate)
         case .machen:
-            NMachenScreen(open: { session = $0 }, showMe: { showMe = true })
+            NMachenScreen(open: { session = $0 }, showMe: { showMe = true }, openTask: { taskPage = NTaskRef(id: $0) })
         case .plan:
-            NPlanScreen(segment: $planSegment, open: { session = $0 }, showMe: { showMe = true })
+            NPlanScreen(segment: $planSegment, open: { session = $0 }, showMe: { showMe = true }, openTask: { taskPage = NTaskRef(id: $0) })
         case .kopf:
             NKopfScreen(showMe: { showMe = true }, capture: { capture = NCaptureRequest() })
         case .zentrale:
@@ -259,15 +271,6 @@ struct NRoot: View {
         if session != nil { pendingFinish = result } else { withAnimation { finish = result } }
     }
 
-    private func maybeMorning() {
-        guard shot == nil, morningLights, motion.any else { return }
-        let today = AppState.dayString(Date())
-        let hour = Calendar.current.component(.hour, from: Date())
-        guard morningLightsDay != today, (4..<14).contains(hour) else { return }
-        morningLightsDay = today
-        morning = true
-    }
-
     private func show(_ message: String) {
         withAnimation(.spring(response: 0.35, dampingFraction: 0.8)) { toast = message }
         Task {
@@ -282,7 +285,7 @@ struct NRoot: View {
 
     private func handle(_ url: URL) {
         guard url.scheme?.lowercased() == "kompass" else { return }
-        morning = false
+        splash = false
         switch url.host?.lowercased() {
         case "now": tab = .jetzt
         case "thought": tab = .jetzt; capture = NCaptureRequest(preset: .gedanke)
@@ -310,6 +313,7 @@ struct NRoot: View {
     private func applyShot() {
         #if targetEnvironment(simulator)
         guard let shot else { return }
+        if shot != "splash" { splash = false }
         NDemoData.seed(state)
         switch shot {
         case "machen": tab = .machen
@@ -320,6 +324,7 @@ struct NRoot: View {
         case "lights": tab = .zentrale; intro = true
         case "festhalten": capture = NCaptureRequest()
         case "ich": showMe = true
+        case "aufgabe": if let task = state.tasks.first(where: { $0.steps.count > 2 }) { taskPage = NTaskRef(id: task.id) }
         case "ziel": finish = NFinish(title: "Wäsche", lap: 4, total: 8, minutes: 14, estimate: 10)
         case "zwei": if let task = NToday.available(state.tasks).first { session = .twoMinutes(task.id) }
         case "szene": if let task = NToday.available(state.tasks).first { session = .scene(task.id) }

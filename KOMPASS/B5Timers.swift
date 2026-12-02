@@ -206,17 +206,19 @@ enum KApplianceChoice: String, AppEnum {
     }
 }
 
-struct KStartApplianceTimerIntent: AppIntent {
+struct KStartApplianceTimerIntent: LiveActivityIntent {
     static var title: LocalizedStringResource = "Haushaltstimer starten"
     static var description = IntentDescription("Startet den gespeicherten KOMPASS-Timer für ein Haushaltsgerät.")
-    // B222: Beim Scannen oeffnet sich KOMPASS und zeigt das Popup mit dem laufenden Timer.
-    static var openAppWhenRun: Bool = true
+    // 2.1: Kein Popup mehr. Der Scan startet den Timer im Hintergrund, die Dynamic Island
+    // zeigt die Startfolge. Antippen der Live-Aktivitaet oeffnet das Timerfenster.
+    static var openAppWhenRun: Bool = false
     @Parameter(title: "Gerät") var appliance: KApplianceChoice
     func perform() async throws -> some IntentResult {
         let device = appliance.title
         let minutes = KTimerStore.defaultMinutes(device)
-        let granted = await KTimerStore.start(id: "appliance." + device, title: device, minutes: minutes)
-        KApplianceScan.remember(device: device, notificationsAllowed: granted)
+        await MainActor.run { KApplianceMirror.introNext = true }
+        _ = await KTimerStore.start(id: "appliance." + device, title: device, minutes: minutes)
+        await KApplianceMirror.playIntro(device: device)
         return .result()
     }
 }

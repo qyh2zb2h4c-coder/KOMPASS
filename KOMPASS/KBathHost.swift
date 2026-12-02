@@ -45,7 +45,8 @@ struct KSceneHost: View {
         }
         let room = KBathClassifier.room(title: task.title, texts: task.steps.map(\.text))
         let raw = task.steps.map {
-            KBathStep(id: $0.id, text: $0.text, waitMinutes: $0.waitMinutes, waitsFor: $0.waitsForStepID)
+            KBathStep(id: $0.id, text: $0.text, waitMinutes: $0.waitMinutes, waitsFor: $0.waitsForStepID,
+                      scanFlag: NStepFlags.scan($0.id), optionalFlag: NStepFlags.optional($0.id))
         }
         return Selection(id: task.id.uuidString, title: task.title, steps: KBathClassifier.classify(raw, room: room),
                          room: room, taskID: task.id, synthetic: false, isSample: false)

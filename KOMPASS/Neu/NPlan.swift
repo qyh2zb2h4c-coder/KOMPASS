@@ -22,6 +22,7 @@ struct NPlanScreen: View {
     @Binding var segment: NPlanSegment
     let open: (NSession) -> Void
     let showMe: () -> Void
+    let openTask: (UUID) -> Void
     @State private var sheet: NTaskSheet?
     @State private var addTask = false
     @State private var addAppointment = false
@@ -223,7 +224,8 @@ struct NPlanScreen: View {
             Button {
                 guard !isDone || task.repeatEveryDays == nil else { return }
                 state.completeTask(id: task.id)
-                NHaptic.tap()
+                NHaptic.success()
+                NSound.shared.play(.tick)
             } label: {
                 ZStack {
                     RoundedRectangle(cornerRadius: 9, style: .continuous)
@@ -236,7 +238,7 @@ struct NPlanScreen: View {
             .buttonStyle(.plain)
             .accessibilityLabel(isDone ? "\(task.title), erledigt" : "\(task.title) abhaken")
             .disabled(isDone && task.repeatEveryDays != nil)
-            Button { sheet = NTaskSheet(kind: .edit, task: task) } label: {
+            Button { openTask(task.id) } label: {
                 VStack(alignment: .leading, spacing: 2) {
                     Text(task.title).font(.system(size: 15, weight: .semibold, design: .rounded))
                         .foregroundStyle(isDone ? p.faint : p.ink).strikethrough(isDone && task.repeatEveryDays == nil)
@@ -252,7 +254,7 @@ struct NPlanScreen: View {
                     Button { NStats.markStarted(task.id); open(.scene(task.id)) } label: { Label("In 8 Bit erledigen", systemImage: "gamecontroller") }
                     Button { NStats.markStarted(task.id); open(.focus(task.id)) } label: { Label("Im Fokus", systemImage: "scope") }
                 }
-                Button { sheet = NTaskSheet(kind: .steps, task: task) } label: { Label("Schritte planen", systemImage: "list.number") }
+                Button { openTask(task.id) } label: { Label("Aufgabe und Schritte", systemImage: "list.number") }
                 Button { sheet = NTaskSheet(kind: .reminders, task: task) } label: { Label("Erinnerungen", systemImage: "bell") }
                 Button { sheet = NTaskSheet(kind: .estimate, task: task) } label: { Label("Dauer schätzen", systemImage: "hourglass") }
                 Button { sheet = NTaskSheet(kind: .edit, task: task) } label: { Label("Bearbeiten", systemImage: "pencil") }
