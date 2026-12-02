@@ -44,13 +44,14 @@ struct NSplash: View {
                             .mask(alignment: .leading) { Rectangle().frame(width: w * reveal) }
                         Capsule()
                             .fill(LinearGradient(colors: [nColor(0xFF8A2B, 0), nColor(0xFF8A2B)], startPoint: .leading, endPoint: .trailing))
-                            .frame(width: max(0, (carX + 0.1) * w), height: 6)
+                            .frame(width: min(w, max(0, (carX + 0.1) * w)), height: 6)
                             .opacity(reveal >= 1 ? 0 : 1)
                             .offset(y: 16)
                         KCarSprite().frame(width: 112)
                             .offset(x: carX * w - 60, y: 6)
                     }
-                    .frame(width: w, height: 80)
+                    .frame(width: w, height: 80, alignment: .leading)
+                    .clipped()
                     .padding(.top, 26)
                     Text("Weniger nachdenken. Leichter machen.")
                         .font(.system(size: 16, weight: .medium, design: .rounded))

@@ -90,11 +90,11 @@ struct NStage: View {
                     let on = !moving || sin(t * 1.7 + Double(i) * 1.3) > -0.4
                     if on { context.fill(Path(CGRect(x: x, y: y, width: 2, height: 2)), with: .color(.white.opacity(0.85))) }
                 }
-                let moon = CGRect(x: size.width * 0.62 - shift.width * 4, y: 58, width: 22, height: 22)
+                let moon = CGRect(x: size.width * 0.64 - shift.width * 4, y: 112, width: 20, height: 20)
                 context.fill(Path(ellipseIn: moon.insetBy(dx: -10, dy: -10)), with: .color(nColor(0xFFE7A8, 0.12)))
                 context.fill(Path(ellipseIn: moon), with: .color(nColor(0xFFE7A8)))
             } else {
-                let sun = CGRect(x: size.width * 0.66 - shift.width * 4, y: 50, width: 30, height: 30)
+                let sun = CGRect(x: size.width * 0.64 - shift.width * 4, y: 108, width: 26, height: 26)
                 context.fill(Path(ellipseIn: sun.insetBy(dx: -14, dy: -14)), with: .color(nColor(0xFFD25E, 0.22)))
                 context.fill(Path(ellipseIn: sun), with: .color(nColor(0xFFD25E)))
                 let drift = CGFloat((t * 8).truncatingRemainder(dividingBy: Double(size.width + 120))) - 60
@@ -120,7 +120,7 @@ struct NStage: View {
                          with: .linearGradient(Gradient(colors: [nColor(sky.grass), nColor(sky.grass).opacity(0.85)]),
                                                startPoint: CGPoint(x: 0, y: 168), endPoint: CGPoint(x: 0, y: size.height)))
             // Strecke
-            let area = CGRect(x: 18 + shift.width * 6, y: 176 + shift.height * 3, width: size.width - 36, height: size.height - 196)
+            let area = CGRect(x: 18 + shift.width * 6, y: 172 + shift.height * 3, width: size.width - 36, height: size.height - 228)
             let rect = KTrack.fit(area.size, padding: 6).offsetBy(dx: area.minX, dy: area.minY)
             let track = KTrack.path(in: rect)
             let round = StrokeStyle(lineWidth: 20, lineCap: .round, lineJoin: .round)
@@ -128,9 +128,6 @@ struct NStage: View {
             context.stroke(track, with: .color(nColor(0xE10600)), style: StrokeStyle(lineWidth: 20, lineCap: .butt, lineJoin: .round, dash: [6, 6]))
             context.stroke(track, with: .color(nColor(0x2B2B36)), style: StrokeStyle(lineWidth: 14, lineCap: .round, lineJoin: .round))
             context.stroke(track, with: .color(nColor(0x6E78B8)), style: StrokeStyle(lineWidth: 1.2, dash: [6, 9]))
-            if sky.lit {
-                context.fill(Path(ellipseIn: rect.insetBy(dx: -30, dy: -20)), with: .color(nColor(0xFFF3D6, 0.06)))
-            }
             // Start und Ziel
             let (start, startAngle) = KTrack.position(0, in: rect)
             var line = context
