@@ -37,6 +37,8 @@ enum KOMPASSReminders {
         content.title = title
         content.body = body
         content.sound = .default
+        // 2.3: Aufgaben bekommen Knoepfe (Erledigt, In 1 Std., Heute nicht).
+        if KTaskNotificationAction.isTaskRequest(identifier) { content.categoryIdentifier = KTaskNotificationAction.category }
         let components = Calendar.current.dateComponents([.year, .month, .day, .hour, .minute], from: date)
         let trigger = UNCalendarNotificationTrigger(dateMatching: components, repeats: false)
         try? await UNUserNotificationCenter.current().add(UNNotificationRequest(identifier: identifier, content: content, trigger: trigger))

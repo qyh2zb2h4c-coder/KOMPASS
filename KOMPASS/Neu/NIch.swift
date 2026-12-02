@@ -19,10 +19,18 @@ struct NIchScreen: View {
     @AppStorage(NPrefs.rewards) private var rewards = true
     @AppStorage(NPrefs.haptics) private var haptics = true
     @State private var showTimers = false
+    @State private var showVault = false
+    @State private var showReview = false
 
     var body: some View {
         NavigationStack {
             List {
+                Section("Fortschritt") {
+                    Button { showVault = true } label: { row("Schatzkammer", "Diamanten, Schal, Kappe und Welten", "sparkles") }
+                        .foregroundStyle(.primary)
+                    Button { showReview = true } label: { row("Wochenrückblick", "Was diese Woche geschafft ist", "chart.bar") }
+                        .foregroundStyle(.primary)
+                }
                 Section("Gesundheit") {
                     NavigationLink { NMedikationView().nSkin() } label: { row("Medikation", "Einnahme, Vorrat, Uhrzeiten", "pills") }
                     NavigationLink { NJournalView().nSkin() } label: { row("Wohlbefinden", "Journal und Gefühle", "heart.text.square") }
@@ -77,6 +85,8 @@ struct NIchScreen: View {
             .navigationTitle("Ich")
             .nSkin()
             .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Fertig") { dismiss() } } }
+            .sheet(isPresented: $showVault) { NSchatzView() }
+            .sheet(isPresented: $showReview) { NReviewView(weekDate: Date()) }
             .sheet(isPresented: $showTimers) { NHaushaltView().nSkin() }
         }
     }

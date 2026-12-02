@@ -27,6 +27,8 @@ enum NToday {
     /// an sanften Tagen werden kleine Aufgaben bevorzugt.
     static func next(_ tasks: [TaskItem], energy: String, now: Date = Date()) -> TaskItem? {
         let open = available(tasks, now: now)
+        // 2.3: gewuerfelte oder bewusst gewaehlte Aufgabe hat heute Vorrang.
+        if let picked = NTaskActions.pickedID(), let chosen = open.first(where: { $0.id == picked }) { return chosen }
         if UserDefaults.standard.bool(forKey: "kompass.today.manualFocus.v1") {
             let ids = (UserDefaults.standard.string(forKey: "kompass.today.focusIDs.v1") ?? "")
                 .split(separator: ",").compactMap { UUID(uuidString: String($0)) }
@@ -36,10 +38,15 @@ enum NToday {
         if let started = open.first(where: { task in task.steps.contains(where: \.done) && task.steps.contains(where: { !$0.done }) }) {
             return started
         }
+        // 2.3: Was zur Tageszeit passt, kommt zuerst (Morgen-, Mittags-, Abendroutine).
+        let ranked = open.enumerated().sorted { a, b in
+            let ra = NDayPart.rank(a.element.id, now: now), rb = NDayPart.rank(b.element.id, now: now)
+            return ra != rb ? ra < rb : a.offset < b.offset
+        }.map(\.element)
         if energy == "low" {
-            return open.min { size($0) < size($1) }
+            return ranked.min { size($0) < size($1) }
         }
-        return open.first
+        return ranked.first
     }
 
     static func size(_ task: TaskItem) -> Int {

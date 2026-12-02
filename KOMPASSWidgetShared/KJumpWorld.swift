@@ -74,7 +74,7 @@ enum KJumpMix {
 }
 
 struct KJumpTheme {
-    enum Deco { case hills, forest, cave, clouds, castle }
+    enum Deco { case hills, forest, cave, clouds, castle, snow }
     let name: String
     let deco: Deco
     let sky: (UInt32, UInt32)
@@ -99,6 +99,16 @@ struct KJumpTheme {
     static let rest = KJumpTheme(name: "Feierabend", deco: .hills, sky: (0x4FA8FF, 0xBFE6FF), far: 0x8FB8D8, mid: 0x5BC27A, near: 0x2E9E5B,
                                  top: 0x3FD15A, dirt: 0x9A5F2C, dirt2: 0x7E4A1F, grass: true)
 
+    // 2.3: saisonale und freischaltbare Welten
+    static let snow = KJumpTheme(name: "Schnee", deco: .snow, sky: (0x8FB4E8, 0xE4EEFF), far: 0xB8C8E8, mid: 0xE8F0FF, near: 0x2F6A55,
+                                 top: 0xFFFFFF, dirt: 0xDCE6F5, dirt2: 0xC4D2EA)
+    static let beach = KJumpTheme(name: "Strand", deco: .hills, sky: (0x5FC8FF, 0xE6F7FF), far: 0x2FA6D8, mid: 0xF2D59A, near: 0xE0B870,
+                                  top: 0xF7E2A8, dirt: 0xE8C98A, dirt2: 0xD9B670)
+    static let neon = KJumpTheme(name: "Neon-Stadt", deco: .castle, sky: (0x120A3A, 0xFF3BAA), far: 0x2A1466, mid: 0x3A1A7A, near: 0x4A2290,
+                                 top: 0x47E0FF, dirt: 0x1A1040, dirt2: 0x24164F, fixedSky: true)
+    /// Reihenfolge der Level-Welten. Die App setzt sie nach Jahreszeit und Freischaltungen.
+    static var rotation: [KJumpTheme] = levels
+
     enum Mode: Equatable { case level, boss, rest }
 
     static func mode(level: Int, total: Int) -> Mode {
@@ -110,7 +120,9 @@ struct KJumpTheme {
         switch mode(level: level, total: total) {
         case .rest: return rest
         case .boss: return boss
-        case .level: return levels[max(0, level) % levels.count]
+        case .level:
+            let list = rotation.isEmpty ? levels : rotation
+            return list[max(0, level) % list.count]
         }
     }
 }
@@ -217,13 +229,17 @@ enum KJumpSprites {
                             ".pPPPPPPWWKWWWPPPPPPp.", ".pPPPPPPWWKKWWPPPPPPp.", ".pPPPPPPWWWWWWPPPPPPp.", ".pPPPPPPPWWWWPPPPPPPp.",
                             "..pPPPPPPPPPPPPPPPPp..", "..pPPPPPPPPPPPPPPPPp..", "...ppPPPpppppPPPpp....", ".....ppp.....ppp......"]
 
+    /// 2.3: Farbe der Kappe (Schatzkammer). nil = Blau.
+    static var capColor: UInt32?
+    static func color(_ ch: Character) -> UInt32? { ch == "B" ? (capColor ?? palette[ch]) : palette[ch] }
+
     static func draw(_ s: [String], _ buf: inout KPixelBuffer, _ x: Double, _ y: Double, flash: Bool = false, mirror: Bool = false, scale: Double = 1) {
         let ox = Int(x.rounded()), oy = Int(y.rounded())
         let rows = s.count
         for (r, line) in s.enumerated() {
             let w = line.count
             for (c, ch) in line.enumerated() where ch != "." {
-                guard let col = palette[ch] else { continue }
+                guard let col = color(ch) else { continue }
                 let color: UInt32 = flash && ch != "K" ? 0xFFFFFF : col
                 if scale >= 0.999 {
                     buf.dot(mirror ? ox + w - 1 - c : ox + c, oy + r, color)
@@ -250,7 +266,7 @@ enum KJumpSprites {
                 if mirror { sx = w - 1 - sx }
                 guard sx < rows[sy].count else { continue }
                 let ch = rows[sy][sx]
-                guard ch != ".", let col = palette[ch] else { continue }
+                guard ch != ".", let col = color(ch) else { continue }
                 buf.dot(ox + dx, oy + dy, col)
             }
         }
@@ -460,6 +476,48 @@ enum KJumpDraw {
             for k in 0..<6 {
                 let sx = wrap(Double(k * 31) - td * 0.2, wd), sy = Double((k * 19) % max(1, Int(gyd * 0.8)))
                 if Int(td / 8 + Double(k)) % 6 < 3 { b.dot(sx, sy, 0xFFFFFF) }
+            }
+        case .snow:
+            for x in 0..<w {
+                let X = Double(x) + scroll * 0.08 + shift * 2
+                let hh = Int((28 - abs(wrap(X / 18, 2) - 1) * 16 + sin(X / 6) * 2).rounded())
+                b.fill(x, gy - hh - 12, 1, hh + 12, T(th.far))
+                b.fill(x, gy - hh - 12, 1, 3, T(0xFFFFFF))
+            }
+            clouds(&b, td * 0.12 + scroll * 0.1, T(0xFFFFFF), y: Int(gyd * 0.4), k: 1)
+            for x in 0..<w {
+                let X = Double(x) + scroll * 0.25 + shift * 3
+                let hh = Int((14 + sin(X / 13) * 5 + sin(X / 4.7) * 2).rounded())
+                b.fill(x, gy - hh - 4, 1, hh + 4, T(th.mid))
+                if Int(X) % 7 == 0 { b.dot(x, gy - hh - 3, T(0xC4D2EA)) }
+            }
+            var off = wrap(scroll * 0.55, 30)
+            var i = -1
+            while Double(i) * 30 - off < wd + 30 {
+                let x = Int((Double(i) * 30 - off).rounded())
+                pine(&b, x, gy, T(th.near), T(0x4A2E16), 20)
+                var r = 0
+                while r < 20 {
+                    let ww = max(1, Int(Double(r) * 0.45) + 1)
+                    b.fill(x + 6 - ww, gy - 24 + r, ww * 2, 1, T(0xFFFFFF))
+                    r += 5
+                }
+                i += 1
+            }
+            off = wrap(scroll * 0.55 + 60, 150)
+            i = -1
+            while Double(i) * 150 - off < wd + 150 {
+                let x = Int((Double(i) * 150 - off).rounded())
+                b.fill(x + 1, gy - 7, 8, 7, 0xFFFFFF); b.fill(x, gy - 6, 10, 5, 0xFFFFFF); b.fill(x + 2, gy - 12, 6, 5, 0xFFFFFF)
+                b.fill(x + 3, gy - 13, 4, 1, 0xFFFFFF); b.dot(x + 3, gy - 11, 0x05061A); b.dot(x + 6, gy - 11, 0x05061A)
+                b.fill(x + 7, gy - 10, 2, 1, 0xFF8A2B); b.fill(x + 2, gy - 8, 6, 1, 0xFF3B5C)
+                b.dot(x + 5, gy - 5, 0x05061A); b.dot(x + 5, gy - 3, 0x05061A)
+                i += 1
+            }
+            for k in 0..<40 {
+                let fx = wrap(Double(k * 37) + sin(td / 30 + Double(k)) * 6 - scroll * 0.3 - td * 0.15, wd)
+                let fy = wrap(td * 0.35 * (1 + Double(k % 3) * 0.35) + Double(k * 29), gyd + 4)
+                b.dot(fx, fy, k % 4 == 0 ? 0xDCE6F5 : 0xFFFFFF)
             }
         case .castle:
             for x in 0..<w {

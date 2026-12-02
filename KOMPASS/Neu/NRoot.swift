@@ -55,6 +55,14 @@ struct NRoot: View {
     @State private var medicationOpen = false
     @State private var clock = Date()
     @State private var legacyShot: NLegacyShot?
+    // 2.3
+    @State private var openIDs: Set<UUID> = []
+    @State private var timersOpen = false
+    @State private var vaultOpen = false
+    @State private var review: NReviewRef?
+    @State private var sparks: Date?
+    @Namespace private var tabNS
+    @Namespace private var zoomNS
 
     private var shot: String? {
         #if targetEnvironment(simulator)
@@ -80,7 +88,7 @@ struct NRoot: View {
 
     var body: some View {
         ZStack(alignment: .bottom) {
-            if tab == .zentrale { nColor(0x0B0B0E).ignoresSafeArea() } else { NBackground() }
+            if tab == .zentrale { nColor(0x0B0B0E).ignoresSafeArea() } else { NLiveBackground() }
             NavigationStack {
                 content
                     .toolbar(.hidden, for: .navigationBar)
@@ -137,14 +145,31 @@ struct NRoot: View {
             NTaskPage(taskID: ref.id) { next in
                 Task { try? await Task.sleep(for: .milliseconds(500)); session = next }
             }
+            .nZoomTarget("hero", motion.any ? zoomNS : nil)
             .environment(\.nPalette, palette)
             .environment(\.nMotion, motion)
         }
         .sheet(isPresented: $showSearch) { KGlobalSearchView().nSkin().environment(\.nPalette, palette) }
         .sheet(isPresented: $medicationOpen) { NavigationStack { NMedikationView() }.nSkin().environment(\.nPalette, palette) }
+        .sheet(isPresented: $timersOpen) { NHaushaltView().nSkin().environment(\.nPalette, palette) }
+        .sheet(isPresented: $vaultOpen) { NSchatzView().environment(\.nPalette, palette).environment(\.nMotion, motion) }
+        .sheet(item: $review) { ref in NReviewView(weekDate: ref.date).environment(\.nPalette, .night).environment(\.nMotion, motion) }
+        .onReceive(state.$tasks) { tasks in
+            // Alle Schritte erledigt -> Aufgabe erledigt, egal wo der letzte Haken gesetzt wurde.
+            let now = NTaskRules.finishedButOpen(tasks)
+            let fresh = now.subtracting(openIDs)
+            openIDs = now
+            guard !fresh.isEmpty else { return }
+            DispatchQueue.main.async { NTaskRules.closeIfFinished(state, ids: fresh) }
+        }
+        .onReceive(NotificationCenter.default.publisher(for: KQuickAction.note)) { note in
+            if let url = note.object as? URL { _ = KQuickAction.take(); handle(url) }
+        }
+        .onReceive(NotificationCenter.default.publisher(for: .nOpenVault)) { _ in vaultOpen = true }
+        .onReceive(NotificationCenter.default.publisher(for: .nOpenReview)) { _ in review = NReviewRef(date: Date()) }
         .fullScreenCover(item: $legacyShot) { item in NLegacyShotView(name: item.id).environment(\.nPalette, palette) }
         .fullScreenCover(item: $session) { item in
-            NSessionView(session: item).environment(\.nMotion, motion)
+            NSessionView(session: item).environment(\.nMotion, motion).nZoomTarget("hero", motion.any ? zoomNS : nil)
         }
         .fullScreenCover(item: $scanPopup) { scan in KApplianceScanView(scan: scan) { scanPopup = nil } }
         .onChange(of: session) { _, value in
@@ -162,6 +187,9 @@ struct NRoot: View {
         .onOpenURL { handle($0) }
         .onChange(of: scenePhase) { _, phase in
             guard phase == .active else { return }
+            for id in KStepIntentHook.drain() { NWidgetSteps.complete(id) }
+            if let url = KQuickAction.take() { handle(url) }
+            checkReview()
             publishWidgets()
             KApplianceMirror.publish()
             if let scan = KApplianceScan.takePending() { scanPopup = scan }
@@ -171,6 +199,12 @@ struct NRoot: View {
         .onAppear {
             KWidgetRuntimeState.current = state
             NAppearance.apply()
+            NLoot.applyLook()
+            NTaskRules.repairOnce(state)
+            openIDs = NTaskRules.finishedButOpen(state.tasks)
+            for id in KStepIntentHook.drain() { NWidgetSteps.complete(id) }
+            if let url = KQuickAction.take() { handle(url) }
+            if shot == nil { DispatchQueue.main.asyncAfter(deadline: .now() + 3.5) { checkReview() } }
             publishWidgets()
             applyShot()
         }
@@ -195,7 +229,8 @@ struct NRoot: View {
         switch tab {
         case .jetzt:
             NNowScreen(open: { session = $0 }, showSearch: { showSearch = true }, showMe: { showMe = true },
-                       capture: { capture = NCaptureRequest() }, openTask: { taskPage = NTaskRef(id: $0) }, shotDate: shotDate)
+                       capture: { capture = NCaptureRequest() }, openTask: { taskPage = NTaskRef(id: $0) }, shotDate: shotDate,
+                       openVault: { vaultOpen = true }, zoom: zoomNS)
         case .machen:
             NMachenScreen(open: { session = $0 }, showMe: { showMe = true }, openTask: { taskPage = NTaskRef(id: $0) })
         case .plan:
@@ -208,10 +243,15 @@ struct NRoot: View {
     }
 
     private func select(_ item: NTab) {
-        guard item != tab else { return }
+        guard item != tab else {
+            // Nochmal auf den Reiter: alles schliessen, zurueck nach oben.
+            if item == .jetzt { NotificationCenter.default.post(name: .nScrollTop, object: nil) }
+            return
+        }
         NHaptic.tap()
         if item == .zentrale && zentraleIntro && motion.any { intro = true }
-        withAnimation(motion.any ? .easeOut(duration: 0.18) : nil) { tab = item }
+        sparks = Date()
+        withAnimation(motion.any ? .spring(response: 0.42, dampingFraction: 0.82) : nil) { tab = item }
     }
 
     private var tabBar: some View {
@@ -220,16 +260,24 @@ struct NRoot: View {
         let activeInk: Color = zentrale ? .white : palette.selectedInk
         let idle: Color = zentrale ? nColor(0x9A9AA6) : palette.sub
         return HStack(spacing: 2) {
-            ForEach(NTab.allCases) { item in
+            ForEach(NTab.allCases.filter { $0 != .machen }) { item in
                 Button { select(item) } label: {
                     VStack(spacing: 3) {
                         Image(systemName: item.symbol).font(.system(size: 17, weight: .semibold))
+                            .symbolEffect(.bounce, value: tab == item)
                         Text(item.rawValue).font(.system(size: 10.5, weight: tab == item ? .bold : .medium, design: .rounded))
                             .lineLimit(1).minimumScaleFactor(0.8)
                     }
                     .frame(maxWidth: .infinity).frame(height: 52)
                     .foregroundStyle(tab == item ? activeInk : idle)
-                    .background(tab == item ? activeBg : .clear, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+                    .background {
+                        if tab == item {
+                            RoundedRectangle(cornerRadius: 18, style: .continuous).fill(activeBg)
+                                .shadow(color: activeBg.opacity(0.5), radius: 10, y: 2)
+                                .matchedGeometryEffect(id: "tabPill", in: tabNS)
+                                .overlay { NPixelSparks(trigger: sparks).allowsHitTesting(false) }
+                        }
+                    }
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
@@ -237,7 +285,8 @@ struct NRoot: View {
             }
         }
         .padding(6)
-        .background(zentrale ? nColor(0x14141A, 0.96) : palette.tabBar, in: RoundedRectangle(cornerRadius: 26, style: .continuous))
+        .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 26, style: .continuous))
+        .background((zentrale ? nColor(0x14141A, 0.9) : palette.tabBar.opacity(0.72)), in: RoundedRectangle(cornerRadius: 26, style: .continuous))
         .overlay(RoundedRectangle(cornerRadius: 26, style: .continuous).strokeBorder(zentrale ? nColor(0x26262E) : palette.cardBorder))
         .shadow(color: .black.opacity(palette.dark ? 0.35 : 0.1), radius: 16, y: 6)
     }
@@ -267,14 +316,24 @@ struct NRoot: View {
         guard let task = state.tasks.filter({ ($0.lastCompletedDate.map { now.timeIntervalSince($0) < 5 } ?? false) })
             .max(by: { ($0.lastCompletedDate ?? .distantPast) < ($1.lastCompletedDate ?? .distantPast) }) else { return }
         let minutes = NStats.finish(task.id, at: now)
-        guard rewards else { NHaptic.success(); return }
+        let loot = NLoot.reward(steps: task.steps.count)
+        NWeekLog.add(NLogEntry(date: now.timeIntervalSince1970, title: task.title, minutes: minutes, estimate: NStats.estimate(task.id), gems: loot.gems))
         let done = NToday.lapsDone(state.tasks)
-        let result = NFinish(title: task.title, lap: done, total: done + NToday.available(state.tasks).count,
-                             minutes: minutes, estimate: NStats.estimate(task.id))
+        let total = done + NToday.available(state.tasks).count
+        if done >= total { NWeekLog.bossDay(now) }
+        guard rewards else { NHaptic.success(); return }
+        let result = NFinish(title: task.title, lap: done, total: total,
+                             minutes: minutes, estimate: NStats.estimate(task.id), gems: loot.gems, chest: loot.chest)
         if session != nil { pendingFinish = result; return }
         // Auf "Jetzt" erst das Zieltor bzw. den Boss auf der Buehne zeigen, dann den Jubel.
         let delay: Double = tab == .jetzt && motion.any ? (result.lap >= result.total ? 2.4 : 1.7) : 0
         DispatchQueue.main.asyncAfter(deadline: .now() + delay) { withAnimation { finish = result } }
+    }
+
+    private func checkReview() {
+        guard shot == nil, review == nil, session == nil, finish == nil, let week = NWeekLog.dueReview() else { return }
+        NWeekLog.markShown(week)
+        review = NReviewRef(date: week)
     }
 
     private func show(_ message: String) {
@@ -294,6 +353,8 @@ struct NRoot: View {
         splash = false
         switch url.host?.lowercased() {
         case "now": tab = .jetzt
+        case "timers": timersOpen = true
+        case "schatz": vaultOpen = true
         case "thought": tab = .jetzt; capture = NCaptureRequest(preset: .gedanke)
         case "capture": capture = NCaptureRequest()
         case "calendar": tab = .plan; planSegment = .kalender
@@ -322,7 +383,7 @@ struct NRoot: View {
         if shot != "splash" { splash = false }
         NDemoData.seed(state)
         switch shot {
-        case "machen": tab = .machen
+        case "machen": tab = .jetzt
         case "plan": tab = .plan
         case "woche": tab = .plan; planSegment = .woche
         case "kopf": tab = .kopf
@@ -340,8 +401,26 @@ struct NRoot: View {
                 if open < keep && state.tasks[i].title.hasPrefix("Bad") { open += 1; continue }
                 state.tasks[i].done = true; state.tasks[i].lastCompletedDate = Date()
             }
+        case "schatz-shot": UserDefaults.standard.set(140, forKey: NLoot.gemsKey); UserDefaults.standard.set(1, forKey: NLoot.chestsKey); vaultOpen = true
+        case "review-shot":
+            for (i, t) in state.tasks.prefix(5).enumerated() {
+                NWeekLog.add(NLogEntry(date: Date().addingTimeInterval(Double(-i) * 86400 * 0.6).timeIntervalSince1970, title: t.title, minutes: 8 + i * 3, estimate: 15, gems: 9))
+            }
+            review = NReviewRef(date: Date())
+        case "fokus-neu": if let task = state.tasks.first(where: { $0.steps.count > 2 }) { session = .focus(task.id) }
         case "zwei": if let task = NToday.available(state.tasks).first { session = .twoMinutes(task.id) }
         case "szene": if let task = NToday.available(state.tasks).first { session = .scene(task.id) }
+        case "auto-einzeln", "auto-schritte":
+            let want = shot == "auto-einzeln" ? "Steuer" : "Bad"
+            if let task = state.tasks.first(where: { $0.title.hasPrefix(want) }) {
+                NSLog("KTEST oeffne \(task.title) laps=\(NToday.lapsDone(state.tasks))")
+                session = .scene(task.id)
+                Task {
+                    try? await Task.sleep(for: .seconds(25))
+                    let t = state.tasks.first(where: { $0.id == task.id })
+                    NSLog("KTEST danach \(task.title) done=\(t?.done ?? false) last=\(String(describing: t?.lastCompletedDate)) laps=\(NToday.lapsDone(state.tasks)) session=\(session == nil ? "zu" : "offen")")
+                }
+            }
         default:
             if shot.hasPrefix("alt-") { legacyShot = NLegacyShot(id: String(shot.dropFirst(4))) }
         }

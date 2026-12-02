@@ -313,22 +313,62 @@ private struct KTrackView: View {
         let total = max(entry.snapshot?.lapsTotal ?? 0, done)
         let small = family == .systemSmall
         let mode = KJumpTheme.mode(level: done, total: total)
+        let next = mode == .rest ? nil : entry.snapshot?.nextTask(at: entry.date)
         let title = mode == .rest ? "Feierabend" : (mode == .boss ? "Endboss" : "Level \(done + 1)/\(total)")
-        let sub = mode == .rest ? (total == 0 ? "Nichts offen" : "Alles erledigt") : (entry.snapshot?.nextTask(at: entry.date)?.title ?? KJumpTheme.theme(level: done, total: total).name)
-        ZStack(alignment: .bottomLeading) {
-            if let image = KJumpDraw.still(level: done, total: total, hour: KJumpLight.hour(entry.date), w: small ? 72 : 150, h: small ? 72 : 70, groundInset: small ? 22 : 18) {
-                Image(decorative: image, scale: 1).resizable().interpolation(.none).scaledToFill()
+        let sub = mode == .rest ? (total == 0 ? "Nichts offen" : "Alles erledigt") : (next.map { $0.nextStep ?? $0.title } ?? KJumpTheme.theme(level: done, total: total).name)
+        if family == .accessoryRectangular {
+            HStack(spacing: 6) {
+                VStack(alignment: .leading, spacing: 0) {
+                    Text(title).font(.system(size: 13, weight: .heavy, design: .rounded))
+                    Text(sub).font(.system(size: 12, weight: .semibold, design: .rounded)).lineLimit(2)
+                }
+                Spacer(minLength: 0)
+                if let next {
+                    Button(intent: KCompleteStepIntent(taskID: next.id.uuidString)) {
+                        Image(systemName: "checkmark").font(.system(size: 16, weight: .heavy))
+                    }
+                    .buttonStyle(.plain)
+                    .frame(width: 34, height: 34)
+                    .background(.white.opacity(0.25), in: Circle())
+                }
             }
-            LinearGradient(colors: [.clear, .black.opacity(0.55)], startPoint: .center, endPoint: .bottom)
-            VStack(alignment: .leading, spacing: 1) {
-                Text(title).font(.system(size: small ? 15 : 18, weight: .heavy, design: .rounded)).monospacedDigit()
-                Text(sub).font(.system(size: 12, weight: .semibold, design: .rounded)).opacity(0.85).lineLimit(1)
+            .widgetURL(KWidgetLink.now)
+        } else {
+            ZStack(alignment: .bottomLeading) {
+                if let image = still(done: done, total: total, small: small) {
+                    Image(decorative: image, scale: 1).resizable().interpolation(.none).scaledToFill()
+                }
+                LinearGradient(colors: [.clear, .black.opacity(0.6)], startPoint: .center, endPoint: .bottom)
+                HStack(alignment: .bottom, spacing: 8) {
+                    VStack(alignment: .leading, spacing: 1) {
+                        Text(title).font(.system(size: small ? 14 : 18, weight: .heavy, design: .rounded)).monospacedDigit()
+                        Text(sub).font(.system(size: small ? 11 : 13, weight: .semibold, design: .rounded)).opacity(0.9).lineLimit(2)
+                    }
+                    Spacer(minLength: 0)
+                    if let next {
+                        Button(intent: KCompleteStepIntent(taskID: next.id.uuidString)) {
+                            Label(small ? "" : "Erledigt", systemImage: "checkmark")
+                                .labelStyle(.titleAndIcon)
+                                .font(.system(size: 13, weight: .heavy, design: .rounded))
+                                .foregroundStyle(Color(red: 0.1, green: 0.17, blue: 0.62))
+                                .padding(.horizontal, small ? 9 : 12).padding(.vertical, 8)
+                                .background(.white, in: Capsule())
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
+                .foregroundStyle(.white)
+                .shadow(color: .black.opacity(0.5), radius: 2, y: 1)
+                .padding(12)
             }
-            .foregroundStyle(.white)
-            .shadow(color: .black.opacity(0.5), radius: 2, y: 1)
-            .padding(12)
+            .widgetURL(KWidgetLink.now)
         }
-        .widgetURL(KWidgetLink.now)
+    }
+
+    private func still(done: Int, total: Int, small: Bool) -> CGImage? {
+        let month = Calendar.current.component(.month, from: entry.date)
+        KJumpTheme.rotation = (month == 12 || month == 1) ? [KJumpTheme.snow] + KJumpTheme.levels : KJumpTheme.levels
+        return KJumpDraw.still(level: done, total: total, hour: KJumpLight.hour(entry.date), w: small ? 72 : 150, h: small ? 72 : 70, groundInset: small ? 22 : 18)
     }
 }
 
@@ -340,8 +380,8 @@ struct KTrackWidget: Widget {
         }
         .contentMarginsDisabled()
         .configurationDisplayName("Jump'n'Run")
-        .description("Dein Level von heute. Schön im StandBy-Modus.")
-        .supportedFamilies([.systemSmall, .systemMedium])
+        .description("Dein Level und der nächste Schritt zum Abhaken. Auch für Sperrbildschirm und StandBy.")
+        .supportedFamilies([.systemSmall, .systemMedium, .accessoryRectangular])
     }
 }
 

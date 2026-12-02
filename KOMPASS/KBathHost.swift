@@ -144,7 +144,7 @@ struct KSceneHost: View {
         Group {
             if let item = selection {
                 KBathPreview(title: item.title, steps: item.steps, isSample: item.isSample, room: item.room,
-                             sync: sync(for: item),
+                             sync: sync(for: item), autoLive: startTaskID != nil,
                              animationsAllowed: !reduceMotion && nMotion != "aus",
                              hapticsAllowed: haptics) {
                     if startTaskID != nil { dismiss() } else { selection = nil }

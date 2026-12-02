@@ -50,6 +50,8 @@ final class NGameEngine {
     private var bossX = 93.0, bossHP = 1, bossMax = 1, bossFlash = 0, bossDying = 0, bossKnock = 0.0, bossCool = 120, bossBob = 0.0
 
     var motion: Motion = .full
+    /// 2.3: Schalfarbe aus der Schatzkammer.
+    static var scarfColors: (UInt32, UInt32) = (0xFF3B5C, 0xC8264A)
     private var speed: Double { motion == .off ? 0 : (motion == .soft ? 0.35 : 0.75) }
     private var fancy: Bool { motion == .full }
 
@@ -566,7 +568,7 @@ final class NGameEngine {
     private func drawScarf(_ b: inout KPixelBuffer) {
         for i in 1..<scarf.count {
             let a = scarf[i - 1], c = scarf[i]
-            let col: UInt32 = i < 3 ? 0xFF3B5C : 0xC8264A
+            let col: UInt32 = i < 3 ? Self.scarfColors.0 : Self.scarfColors.1
             b.dot(c.x, c.y, col)
             b.dot((a.x + c.x) / 2, (a.y + c.y) / 2, col)
             if i == scarf.count - 1 { b.dot(c.x - 1, c.y + 1, col) }
@@ -604,6 +606,8 @@ struct NGameStage: View {
         }
         .frame(height: height)
         .clipped()
+        .onAppear { if parallaxOn && motion.full { parallax.start() } }
+        .onDisappear { if parallaxOn && motion.full { parallax.stop() } }
         .accessibilityElement()
         .accessibilityLabel(accessibilityText)
     }

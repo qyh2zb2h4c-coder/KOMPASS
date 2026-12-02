@@ -26,6 +26,7 @@ struct NTaskPage: View {
     @Environment(\.nPalette) private var p
     let taskID: UUID
     let open: (NSession) -> Void
+    @State private var dayPartRevision = 0
     @State private var expanded: UUID?
     @State private var newStep = ""
     @State private var reminders = false
@@ -95,6 +96,12 @@ struct NTaskPage: View {
                         } label: { chip(task.repeatEveryDays.map { $0 == 1 ? "Täglich" : "Alle \($0) Tage" } ?? "Einmalig", "repeat") }
                         Button { reminders = true } label: { chip(reminderText(task), "bell") }
                         Button { estimate = true } label: { chip(durationText(task), "hourglass") }
+                        Menu {
+                            Button("Egal wann") { NDayPart.set(taskID, nil); dayPartRevision += 1 }
+                            ForEach(NDayPart.allCases) { part in
+                                Button(part.label) { NDayPart.set(taskID, part); dayPartRevision += 1; NHaptic.tap() }
+                            }
+                        } label: { let _ = dayPartRevision; chip(NDayPart.of(taskID)?.label ?? "Egal wann", "sun.horizon") }
                     }
                 }
                 .buttonStyle(.plain)

@@ -32,7 +32,7 @@ struct NLegacyShotView: View {
         case "sicherung": NavigationStack { BackupView() }.nSkin()
         case "einstellungen": NavigationStack { NDatenView() }.nSkin()
         case "nfc": NavigationStack { NNfcInfo() }.nSkin()
-        case "fokus": if let task { KImmersiveFocusView(taskID: task.id) {} }
+        case "fokus": if let task { NFocusView(taskID: task.id) {} }
         default: Text(name)
         }
     }

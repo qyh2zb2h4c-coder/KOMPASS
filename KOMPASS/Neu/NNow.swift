@@ -28,7 +28,14 @@ struct NNowScreen: View {
     let capture: () -> Void
     let openTask: (UUID) -> Void
     var shotDate: Date? = nil
+    var openVault: () -> Void = {}
+    var zoom: Namespace.ID? = nil
     @State private var showTimers = false
+    @State private var rolling = false
+    @State private var pickRevision = 0
+    @State private var toast: String?
+    @State private var sweep: Date?
+    @AppStorage(NLoot.gemsKey) private var gems = 0
     @State private var confirmMed = false
     @State private var estimateTask: TaskItem?
     @State private var appointment: KAppointment?
@@ -54,8 +61,10 @@ struct NNowScreen: View {
     }
 
     var body: some View {
+        ScrollViewReader { proxy in
         ScrollView {
             VStack(spacing: 0) {
+                Color.clear.frame(height: 0).id("top")
                 ZStack(alignment: .top) {
                     NGameStage(done: laps.done, total: laps.total, boosts: boosts, bossHP: bossHealth.hp, bossMax: bossHealth.max, fixedDate: shotDate, height: 360)
                     stageHeader
@@ -64,6 +73,7 @@ struct NNowScreen: View {
                     hero.padding(.top, -40).nEntrance(0)
                     transitionCard.nEntrance(1)
                     infoRow.nEntrance(2)
+                    alsoToday.nEntrance(3)
                 }
                 .padding(.horizontal, 16)
             }
@@ -71,6 +81,18 @@ struct NNowScreen: View {
         }
         .scrollIndicators(.hidden)
         .ignoresSafeArea(edges: .top)
+        .onReceive(NotificationCenter.default.publisher(for: .nScrollTop)) { _ in
+            withAnimation(motion.spring) { proxy.scrollTo("top", anchor: .top) }
+        }
+        }
+        .overlay(alignment: .top) {
+            if let toast {
+                Text(toast).font(.system(size: 14, weight: .bold, design: .rounded))
+                    .foregroundStyle(p.selectedInk).padding(.horizontal, 16).padding(.vertical, 10)
+                    .background(p.selected, in: Capsule()).shadow(radius: 8, y: 3)
+                    .padding(.top, 54).transition(.move(edge: .top).combined(with: .opacity))
+            }
+        }
         .sheet(isPresented: $showTimers) { NHaushaltView().nSkin() }
         .sheet(item: $estimateTask) { task in NEstimateSheet(task: task) }
         .sheet(item: $appointment) { item in NavigationStack { AppointmentDetailView(id: item.id) } }
@@ -116,6 +138,7 @@ struct NNowScreen: View {
                     roundButton("magnifyingglass", "Suchen", showSearch)
                     roundButton("person.crop.circle", "Ich: Einstellungen", showMe)
                 }
+                Button(action: openVault) {
                 VStack(alignment: .trailing, spacing: 0) {
                     Text(KJumpTheme.mode(level: laps.done, total: laps.total) == .boss ? "Endboss" : "Level").font(.system(size: 11, weight: .bold, design: .rounded)).foregroundStyle(nColor(0xDCE5FF))
                     HStack(alignment: .firstTextBaseline, spacing: 1) {
@@ -125,8 +148,13 @@ struct NNowScreen: View {
                         Text("/\(max(laps.total, laps.done))").font(.system(size: 18, weight: .bold, design: .rounded)).opacity(0.7)
                     }
                     .foregroundStyle(.white).monospacedDigit()
+                    Text("◆ \(gems)").font(.system(size: 13, weight: .black, design: .monospaced)).foregroundStyle(nColor(0xFFD25E))
+                        .contentTransition(.numericText())
                 }
                 .shadow(color: .black.opacity(0.35), radius: 6, y: 2)
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Schatzkammer, \(gems) Diamanten")
             }
         }
         .padding(.horizontal, 18)
@@ -176,14 +204,20 @@ struct NNowScreen: View {
 
     @ViewBuilder private var hero: some View {
         if let task = NToday.next(state.tasks, energy: activeEnergy) {
-            NHeroCard(task: task, lap: laps.done + 1, burst: burst,
+            NHeroCard(task: task, lap: laps.done + 1, burst: burst, sweep: sweep, rolling: rolling,
                       complete: { completeStep(task) },
                       skip: { skipStep(task) },
+                      roll: { roll(task) },
+                      later: { later(task) },
                       start: { NStats.markStarted(task.id); open(.scene(task.id)) },
                       twoMinutes: { NStats.markStarted(task.id); open(.twoMinutes(task.id)) },
                       focus: { NStats.markStarted(task.id); open(.focus(task.id)) },
                       details: { openTask(task.id) },
                       estimate: { estimateTask = task })
+                .id(task.id.uuidString + "\(pickRevision)")
+                .transition(.asymmetric(insertion: .scale(scale: 0.92).combined(with: .opacity), removal: .opacity))
+                .nTilt()
+                .nZoomSource("hero", zoom)
         } else {
             VStack(alignment: .leading, spacing: 10) {
                 Text("Gerade ist nichts offen.").font(.system(size: 22, weight: .bold, design: .rounded)).foregroundStyle(p.ink)
@@ -192,6 +226,97 @@ struct NNowScreen: View {
             }
             .nCard(radius: 26, padding: 20)
         }
+    }
+
+    private func say(_ text: String) {
+        withAnimation(.spring(response: 0.35, dampingFraction: 0.8)) { toast = text }
+        Task { try? await Task.sleep(for: .seconds(2.2)); withAnimation { if toast == text { toast = nil } } }
+    }
+
+    private func roll(_ task: TaskItem) {
+        guard let pick = NTaskActions.roll(NToday.available(state.tasks), current: task.id, energy: activeEnergy) else {
+            say("Gerade gibt es nichts anderes."); return
+        }
+        NHaptic.tap()
+        NSound.shared.play(.light)
+        withAnimation(.spring(response: 0.3, dampingFraction: 0.6)) { rolling = true }
+        Task {
+            try? await Task.sleep(for: .milliseconds(motion.any ? 650 : 0))
+            NTaskActions.pick(pick.id)
+            withAnimation(motion.spring) { rolling = false; pickRevision += 1 }
+            say("Gewürfelt: \(pick.title)")
+        }
+    }
+
+    private func later(_ task: TaskItem) {
+        NHaptic.tap()
+        withAnimation(motion.spring) { NTaskActions.later(state, task.id); pickRevision += 1 }
+        say("Ok, morgen wieder. Kein Problem.")
+    }
+
+    // MARK: Auch heute dran, Morgen
+
+    @ViewBuilder private var alsoToday: some View {
+        let current = NToday.next(state.tasks, energy: activeEnergy)
+        let others = NToday.available(state.tasks).filter { $0.id != current?.id }
+        let tomorrow = state.tasks.filter { NTaskActions.laterToday().contains($0.id) && !$0.done }
+        if !others.isEmpty || !tomorrow.isEmpty {
+            VStack(alignment: .leading, spacing: 0) {
+                if !others.isEmpty {
+                    Text("Auch heute dran, \(others.count)").font(.system(size: 13, weight: .bold, design: .rounded)).foregroundStyle(p.sub)
+                        .padding(.bottom, 6)
+                    ForEach(others) { task in
+                        HStack(spacing: 8) {
+                            Button { openTask(task.id) } label: {
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text(task.title).font(.system(size: 15, weight: .bold, design: .rounded)).foregroundStyle(p.ink).lineLimit(1)
+                                    Text(subline(task)).font(.system(size: 12, design: .rounded)).foregroundStyle(p.sub).lineLimit(1)
+                                }
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                            }
+                            .buttonStyle(.plain)
+                            smallButton("Jetzt") { NTaskActions.pick(task.id); withAnimation(motion.spring) { pickRevision += 1 }; NHaptic.tap() }
+                            smallButton("8 Bit") { NStats.markStarted(task.id); open(.scene(task.id)) }
+                            smallButton("Fokus") { NStats.markStarted(task.id); open(.focus(task.id)) }
+                        }
+                        .padding(.vertical, 9)
+                        if task.id != others.last?.id { Divider().overlay(p.line) }
+                    }
+                }
+                if !tomorrow.isEmpty {
+                    Text("Morgen").font(.system(size: 13, weight: .bold, design: .rounded)).foregroundStyle(p.sub)
+                        .padding(.top, others.isEmpty ? 0 : 12).padding(.bottom, 6)
+                    ForEach(tomorrow) { task in
+                        HStack {
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(task.title).font(.system(size: 15, weight: .semibold, design: .rounded)).foregroundStyle(p.sub)
+                                Text("Heute nicht, kein Problem").font(.system(size: 12, design: .rounded)).foregroundStyle(p.faint)
+                            }
+                            Spacer()
+                            smallButton("Doch heute") { withAnimation(motion.spring) { NTaskActions.backToday(state, task.id); pickRevision += 1 } }
+                        }
+                        .padding(.vertical, 8)
+                    }
+                }
+            }
+            .nCard(radius: 22, padding: 16)
+        }
+    }
+
+    private func subline(_ task: TaskItem) -> String {
+        var parts: [String] = []
+        if let part = NDayPart.of(task.id) { parts.append(part.label) }
+        parts.append(task.steps.isEmpty ? "Ein Schritt" : "\(task.steps.filter(\.done).count) von \(task.steps.count) Schritten")
+        return parts.joined(separator: ", ")
+    }
+
+    private func smallButton(_ title: String, _ action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Text(title).font(.system(size: 12, weight: .heavy, design: .rounded)).foregroundStyle(p.chipInk)
+                .padding(.horizontal, 10).padding(.vertical, 8)
+                .background(p.chip, in: Capsule())
+        }
+        .buttonStyle(.plain)
     }
 
     private func skipStep(_ task: TaskItem) {
@@ -205,6 +330,7 @@ struct NNowScreen: View {
     private func completeStep(_ task: TaskItem) {
         NStats.markStarted(task.id)
         let finished = NStepActions.completeNext(state, taskID: task.id)
+        sweep = Date()
         if !finished {
             boosts = Array((boosts + [Date()]).suffix(24))
             burst = Date()
@@ -260,8 +386,12 @@ struct NHeroCard: View {
     let task: TaskItem
     let lap: Int
     var burst: Date? = nil
+    var sweep: Date? = nil
+    var rolling = false
     let complete: () -> Void
     var skip: () -> Void = {}
+    var roll: () -> Void = {}
+    var later: () -> Void = {}
     let start: () -> Void
     let twoMinutes: () -> Void
     let focus: () -> Void
@@ -287,6 +417,7 @@ struct NHeroCard: View {
                 .buttonStyle(.plain)
                 Menu {
                     Button { focus() } label: { Label("Im Fokus öffnen", systemImage: "scope") }
+                    Button { twoMinutes() } label: { Label("Nur 2 Minuten", systemImage: "timer") }
                     Button { estimate() } label: { Label("Dauer schätzen", systemImage: "hourglass") }
                 } label: {
                     Image(systemName: "ellipsis").font(.system(size: 16, weight: .bold))
@@ -327,13 +458,33 @@ struct NHeroCard: View {
                 .padding(.top, 10)
             }
             HStack(spacing: 8) {
-                Button("Nur 2 Min.", action: twoMinutes).buttonStyle(NQuietButtonStyle(height: 44, onHero: true))
+                Button(action: roll) {
+                    Label("Würfeln", systemImage: "dice.fill")
+                        .symbolEffect(.bounce, value: rolling)
+                }
+                .buttonStyle(NQuietButtonStyle(height: 44, onHero: true))
+                Button("Heute nicht", action: later).buttonStyle(NQuietButtonStyle(height: 44, onHero: true))
                 Button("In 8 Bit", action: start).buttonStyle(NQuietButtonStyle(height: 44, onHero: true))
             }
+            .font(.system(size: 14, weight: .bold, design: .rounded))
+            .lineLimit(1).minimumScaleFactor(0.8)
             .padding(.top, 10)
         }
         .padding(20)
         .background { NHeroBackground() }
+        .overlay { NLightSweep(trigger: sweep).clipShape(RoundedRectangle(cornerRadius: 28, style: .continuous)) }
+        .overlay {
+            if rolling {
+                ZStack {
+                    RoundedRectangle(cornerRadius: 28, style: .continuous).fill(.ultraThinMaterial)
+                    Image(systemName: "dice.fill").font(.system(size: 56, weight: .bold)).foregroundStyle(.white)
+                        .rotationEffect(.degrees(rolling ? 360 : 0))
+                        .animation(.easeInOut(duration: 0.6), value: rolling)
+                        .symbolEffect(.bounce, options: .repeating, value: rolling)
+                }
+                .transition(.opacity)
+            }
+        }
         .clipShape(RoundedRectangle(cornerRadius: 28, style: .continuous))
         .overlay(RoundedRectangle(cornerRadius: 28, style: .continuous).strokeBorder(Color.white.opacity(0.16)))
         .shadow(color: .black.opacity(0.3), radius: 18, y: 8)
@@ -346,7 +497,7 @@ struct NHeroCard: View {
     }
 
     private var timeLine: String? {
-        if !canComplete { return "Einwirkzeit läuft. Du musst nicht warten, schau in die Aufgabe." }
+        if !canComplete && task.steps.contains(where: { !$0.done }) { return "Einwirkzeit läuft. Du musst nicht warten, schau in die Aufgabe." }
         if let last = NStats.lastDuration(task.id) { return "Letztes Mal \(last) Min." }
         if let guess = NStats.estimate(task.id) { return "Geschätzt \(guess) Min." }
         return nil

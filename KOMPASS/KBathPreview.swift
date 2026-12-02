@@ -145,6 +145,8 @@ struct KBathPreview: View {
     let isSample: Bool
     var room: KBathRoomKind = .bad
     var sync: KSceneSync? = nil
+    /// 2.3: Echte Aufgaben starten direkt in echter Zeit. "Nur ansehen" schaltet auf Zeitraffer.
+    var autoLive: Bool = false
     var animationsAllowed: Bool
     var hapticsAllowed: Bool
     var onClose: () -> Void
@@ -154,7 +156,7 @@ struct KBathPreview: View {
     @State private var stage: KBathStage
 
     init(title: String, steps: [KBathStep], isSample: Bool, room: KBathRoomKind = .bad, sync: KSceneSync? = nil,
-         animationsAllowed: Bool = true,
+         autoLive: Bool = false, animationsAllowed: Bool = true,
          hapticsAllowed: Bool = true, run: KBathRun? = nil, stage: KBathStage? = nil,
          fixedNow: Date? = nil, onClose: @escaping () -> Void) {
         self.title = title
@@ -162,6 +164,7 @@ struct KBathPreview: View {
         self.isSample = isSample
         self.room = room
         self.sync = sync
+        self.autoLive = autoLive
         self.animationsAllowed = animationsAllowed
         self.hapticsAllowed = hapticsAllowed
         self.onClose = onClose
@@ -186,8 +189,36 @@ struct KBathPreview: View {
             .frame(maxWidth: 520)
         }
         .environment(\.colorScheme, .dark)
-        .onAppear { keepAwake(run?.speed == 1) }
+        .onAppear {
+            if run == nil, autoLive, !isSample, sync != nil, fixedNow == nil { start(speed: 1) }
+            keepAwake(run?.speed == 1)
+        }
         .onDisappear { keepAwake(false) }
+        .task { await autopilot() }
+    }
+
+    /// Nur im Simulator fuer die Pruefung: spielt die Szene in echter Zeit selbst durch.
+    private func autopilot() async {
+        #if targetEnvironment(simulator)
+        guard UserDefaults.standard.bool(forKey: "NAuto"), !isSample else { return }
+        try? await Task.sleep(for: .seconds(1.5))
+        start(speed: 1)
+        for _ in 0..<40 {
+            try? await Task.sleep(for: .seconds(1.0))
+            guard let r = run else { continue }
+            if r.isFinished {
+                if writes { sync?.complete() }
+                onClose()
+                return
+            } else if r.currentID != nil {
+                change { $0.finishCurrent(now: $1) }
+            } else if !r.availableSteps(now: Date()).isEmpty {
+                change { $0.pick(now: $1) }
+            } else {
+                change { $0.releaseNext(now: $1) }
+            }
+        }
+        #endif
     }
 
     private var header: some View {
@@ -408,7 +439,7 @@ struct KBathPreview: View {
                 Button {
                     if writes { sync?.complete() }
                     onClose()
-                } label: { KBathPixelText(text: writes ? "Abschließen" : "Fertig", scale: 3) }
+                } label: { KBathPixelText(text: "Fertig", scale: 3) }
                     .buttonStyle(KBathButtonStyle(kind: .primary))
             } else if run.currentID != nil {
                 Button { change { $0.finishCurrent(now: $1) } } label: { KBathPixelText(text: "Erledigt", scale: 3) }
@@ -433,9 +464,16 @@ struct KBathPreview: View {
             }
             HStack(spacing: 12) {
                 if run.isFinished {
-                    Button { self.run = nil; restStage() } label: { KBathPixelText(text: "Nochmal", scale: 2, color: KPix.q) }
-                        .buttonStyle(KBathButtonStyle(kind: .quiet, height: 42))
+                    if !writes {
+                        Button { self.run = nil; restStage() } label: { KBathPixelText(text: "Nochmal", scale: 2, color: KPix.q) }
+                            .buttonStyle(KBathButtonStyle(kind: .quiet, height: 42))
+                    }
                 } else {
+                    if writes && run.doneOrder.isEmpty {
+                        Button { start(speed: 30) } label: { KBathPixelText(text: "Nur ansehen", scale: 2, color: KPix.q) }
+                            .buttonStyle(KBathButtonStyle(kind: .quiet, height: 42))
+                            .accessibilityHint("Zeitraffer, nichts wird abgehakt")
+                    }
                     Button { change { $0.postpone(now: $1) } } label: { KBathPixelText(text: "Später", scale: 2, color: KPix.q) }
                         .buttonStyle(KBathButtonStyle(kind: .quiet, height: 42))
                         .disabled(run.currentID == nil || !run.canPostpone(now: now))
@@ -483,6 +521,7 @@ struct KBathPreview: View {
         stage = KBathStage(from: stage.position(now), to: destination(fresh), start: now, animated: animationsAllowed)
         run = fresh
         keepAwake(speed == 1)
+        if speed == 1, sync != nil, fresh.isFinished, !fresh.steps.isEmpty { sync?.complete() }
     }
 
     // NFC-Schritt: wartet auf den Scan. Im Zeitraffer wird er nach ein paar Sekunden gespielt.
@@ -519,9 +558,13 @@ struct KBathPreview: View {
             for id in updated.released.subtracting(releasedBefore) { sync.release(id) }
             for id in releasedBefore.subtracting(updated.released) { sync.unrelease(id) }
         }
+        let wasFinished = run?.isFinished == true
         stage = KBathStage(from: stage.position(now), to: destination(updated), start: now, animated: animationsAllowed)
         run = updated
         if hapticsAllowed && updated.doneOrder.count > before { buzz(finished: updated.isFinished) }
+        // 2.3: In echter Zeit gilt die Aufgabe sofort als erledigt, sobald der letzte Schritt fertig ist.
+        // Schliessen mit X verliert so nichts mehr.
+        if writes, updated.isFinished, !wasFinished { sync?.complete() }
     }
 
     private func buzz(finished: Bool) {

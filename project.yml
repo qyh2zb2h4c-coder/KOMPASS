@@ -41,6 +41,19 @@ targets:
         NSSpeechRecognitionUsageDescription: 'KOMPASS wandelt deine Sprache auf deinen Wunsch in bearbeitbaren Text um.'
         NSCalendarsFullAccessUsageDescription: 'KOMPASS zeigt Apple-Kalendertermine nur zur manuellen Auswahl an. Die Originaltermine bleiben unverändert.'
         NSUserNotificationsUsageDescription: 'KOMPASS erinnert dich an Medikamente und wichtige Aufgaben.'
+        UIApplicationShortcutItems:
+          - UIApplicationShortcutItemType: de.kompass.capture
+            UIApplicationShortcutItemTitle: Festhalten
+            UIApplicationShortcutItemIconType: UIApplicationShortcutIconTypeAdd
+          - UIApplicationShortcutItemType: de.kompass.next
+            UIApplicationShortcutItemTitle: Nächster Schritt
+            UIApplicationShortcutItemIconType: UIApplicationShortcutIconTypePlay
+          - UIApplicationShortcutItemType: de.kompass.timers
+            UIApplicationShortcutItemTitle: Haushaltstimer
+            UIApplicationShortcutItemIconType: UIApplicationShortcutIconTypeTime
+          - UIApplicationShortcutItemType: de.kompass.medication
+            UIApplicationShortcutItemTitle: Medikation
+            UIApplicationShortcutItemIconType: UIApplicationShortcutIconTypeConfirmation
         CFBundleURLTypes:
           - CFBundleURLName: de.kompass.privat.app
             CFBundleURLSchemes:
@@ -53,8 +66,8 @@ targets:
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: de.kompass.privat.app
-        CURRENT_PROJECT_VERSION: 232
-        MARKETING_VERSION: 2.2.0
+        CURRENT_PROJECT_VERSION: 233
+        MARKETING_VERSION: 2.3.0
         GENERATE_INFOPLIST_FILE: YES
   KOMPASSWidgets:
     type: app-extension
@@ -76,8 +89,8 @@ targets:
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: de.kompass.privat.app.widgets
-        CURRENT_PROJECT_VERSION: 232
-        MARKETING_VERSION: 2.2.0
+        CURRENT_PROJECT_VERSION: 233
+        MARKETING_VERSION: 2.3.0
         GENERATE_INFOPLIST_FILE: YES
         APPLICATION_EXTENSION_API_ONLY: YES
         SKIP_INSTALL: YES

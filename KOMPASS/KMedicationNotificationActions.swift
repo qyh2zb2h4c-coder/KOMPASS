@@ -37,7 +37,20 @@ final class KOMPASSNotificationAppDelegate: NSObject, UIApplicationDelegate, UNU
     ) -> Bool {
         UNUserNotificationCenter.current().delegate = self
         KMedicationNotificationAction.register()
+        // 2.3: Knoepfe in Aufgaben-Mitteilungen und "Erledigt" aus dem Widget.
+        KTaskNotificationAction.register()
+        KStepIntentHook.handler = { id in
+            await MainActor.run { NWidgetSteps.complete(id) }
+        }
         return true
+    }
+
+    // 2.3: Schnellaktionen am App-Icon laufen ueber eine eigene Szenen-Hilfe.
+    func application(_ application: UIApplication, configurationForConnecting connectingSceneSession: UISceneSession,
+                     options: UIScene.ConnectionOptions) -> UISceneConfiguration {
+        let config = UISceneConfiguration(name: nil, sessionRole: connectingSceneSession.role)
+        config.delegateClass = KSceneDelegate.self
+        return config
     }
 
     func userNotificationCenter(
@@ -46,6 +59,16 @@ final class KOMPASSNotificationAppDelegate: NSObject, UIApplicationDelegate, UNU
         withCompletionHandler completionHandler: @escaping () -> Void
     ) {
         let request = response.notification.request
+        if KTaskNotificationAction.isTaskRequest(request.identifier),
+           [KTaskNotificationAction.done, KTaskNotificationAction.snooze, KTaskNotificationAction.later].contains(response.actionIdentifier),
+           let id = KTaskNotificationAction.taskID(from: request.identifier) {
+            let action = response.actionIdentifier
+            Task { @MainActor in
+                KTaskNotificationAction.handle(action, id: id)
+                completionHandler()
+            }
+            return
+        }
         guard response.actionIdentifier == KMedicationNotificationAction.snooze15Identifier,
               request.content.categoryIdentifier == KMedicationNotificationAction.categoryIdentifier,
               KMedicationQuickSnoozePolicy.isMedicationRequest(request.identifier) else {
