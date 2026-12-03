@@ -77,6 +77,7 @@ struct NIchScreen: View {
                     NavigationLink { NCalendarSettings().nSkin() } label: { row("Apple-Kalender", "Live, Kalenderauswahl, Wegzeit", "calendar") }
                 }
                 Section("Daten") {
+                    NavigationLink { NAutoBackupView().nSkin() } label: { row("Automatische Sicherung", NAutoBackup.folderName.map { "Ordner: \($0)" } ?? "Noch keinen sicheren Ordner gewählt", "clock.arrow.circlepath") }
                     NavigationLink { BackupView().nSkin() } label: { row("Sicherung", "A2 exportieren und einlesen", "externaldrive") }
                     NavigationLink { NDatenView().nSkin() } label: { row("Datenschutz und Export", "Alles bleibt auf dem iPhone", "lock.shield") }
                 }

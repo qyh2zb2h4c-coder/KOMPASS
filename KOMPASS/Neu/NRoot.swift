@@ -189,6 +189,7 @@ struct NRoot: View {
             for id in KStepIntentHook.drain() { NWidgetSteps.complete(id) }
             if let url = KQuickAction.take() { handle(url) }
             checkReview()
+            if shot == nil { NAutoBackup.runIfDue(state) }
             NAppleCalendar.shared.reload()
             publishWidgets()
             KApplianceMirror.publish()
@@ -220,6 +221,7 @@ struct NRoot: View {
             guard shot == nil else { return }
             await KOMPASSReminders.syncAllAppointments(CalendarStore.shared.entries)
             await KOMPASSReminders.syncAllTasks(state.tasks)
+            NAutoBackup.runIfDue(state)
             await NAppleCalendar.shared.start()
             await NNotify.syncTransitions(NCalendarMerge.entries)
             NTravel.scheduleAll()
@@ -397,6 +399,13 @@ struct NRoot: View {
         case "plan": tab = .plan
         case "woche": tab = .plan; planSegment = .woche
         case "kalender": tab = .plan; planSegment = .kalender
+        case "sicherung":
+            let msg = NAutoBackup.run(state)
+            let docs = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0].appendingPathComponent("Sicherungen")
+            let files = (try? FileManager.default.contentsOfDirectory(atPath: docs.path)) ?? []
+            let sizes = files.map { f in "\(f)=\((try? FileManager.default.attributesOfItem(atPath: docs.appendingPathComponent(f).path)[.size] as? Int) ?? 0)" }
+            NSLog("KTEST sicherung \(msg) \(sizes.joined(separator: ", "))")
+            showMe = true
         case "kopf": tab = .kopf
         case "zentrale", "f1", "fcn", "tor": tab = .zentrale
         case "zeit":
