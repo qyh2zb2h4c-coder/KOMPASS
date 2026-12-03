@@ -1,0 +1,30 @@
+    t =    21.92s     Synthesize event
+    t =    21.92s         Find the "handCanvas" ScrollView
+    t =    22.24s         Find the "handCanvas" ScrollView
+    t =    22.66s         Find the "handCanvas" ScrollView
+    t =    22.87s         Find the "handCanvas" ScrollView
+    t =    23.03s         Find the "handCanvas" ScrollView
+    t =    24.05s     Wait for de.kompass.privat.app to idle
+    t =    25.09s Checking existence of `"strokeCount" StaticText`
+    t =    25.37s Find the "strokeCount" StaticText
+    t =    25.58s Checking existence of `"handCanvas" Any`
+HANDTEST legacy=schlicht Striche: 3 blattNochOffen=true
+    t =    26.37s Added attachment named 'hand-schlicht'
+    t =    26.38s Tear Down
+Test Case '-[KOMPASSUITests.HandschriftTests testSchlicht]' passed (38.114 seconds).
+Test Suite 'HandschriftTests' passed at 2026-12-03 16:04:56.993.
+	 Executed 3 tests, with 0 failures (0 unexpected) in 180.783 (180.912) seconds
+Test Suite 'KOMPASSUITests.xctest' passed at 2026-12-03 16:04:56.995.
+	 Executed 3 tests, with 0 failures (0 unexpected) in 180.783 (180.914) seconds
+Test Suite 'All tests' passed at 2026-12-03 16:04:56.996.
+	 Executed 3 tests, with 0 failures (0 unexpected) in 180.783 (180.916) seconds
+2026-12-03 16:04:58.986 xcodebuild[26137:76560] [MT] IDETestOperationsObserverDebug: 328.027 elapsed -- Testing started completed.
+2026-12-03 16:04:58.987 xcodebuild[26137:76560] [MT] IDETestOperationsObserverDebug: 0.000 sec, +0.000 sec -- start
+2026-12-03 16:04:58.987 xcodebuild[26137:76560] [MT] IDETestOperationsObserverDebug: 328.027 sec, +328.027 sec -- end
+
+Test session results, code coverage, and logs:
+	/Users/runner/work/KOMPASS/KOMPASS/build/Logs/Test/Test-KOMPASS-2026.12.03_15-58-20-+0000.xcresult
+
+** TEST SUCCEEDED **
+
+Testing started
