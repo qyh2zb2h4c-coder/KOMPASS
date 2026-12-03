@@ -56,6 +56,7 @@ struct NRoot: View {
     @State private var medicationOpen = false
     @State private var clock = Date()
     @State private var legacyShot: NLegacyShot?
+    @State private var handTest = false
     // 2.3
     @State private var doneCounts: [UUID: Int] = [:]
     @State private var timersOpen = false
@@ -175,6 +176,7 @@ struct NRoot: View {
         .onReceive(NotificationCenter.default.publisher(for: .nOpenVault)) { _ in vaultOpen = true }
         .onReceive(NotificationCenter.default.publisher(for: .nOpenReview)) { _ in review = NReviewRef(date: Date()) }
         .fullScreenCover(item: $legacyShot) { item in NLegacyShotView(name: item.id).environment(\.nPalette, palette) }
+        .sheet(isPresented: $handTest) { NDiaryEditor(startHandwriting: true).environment(\.nPalette, palette).nSkin() }
         .fullScreenCover(item: $session) { item in
             NSessionView(session: item).environment(\.nMotion, motion).nZoomTarget("hero", motion.any ? zoomNS : nil)
         }
@@ -420,6 +422,7 @@ struct NRoot: View {
             NSLog("KTEST sicherung \(msg) \(sizes.joined(separator: ", "))")
             showMe = true
         case "kopf": tab = .kopf
+        case "hand-test": tab = .kopf; handTest = true
         case "zentrale", "f1", "fcn", "tor": tab = .zentrale
         case "zeit":
             let item = KAppointment(title: "Zahnarzt", start: Date().addingTimeInterval(50 * 60))

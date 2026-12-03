@@ -194,41 +194,7 @@ struct NAISortSheet: View {
     }
 }
 
-/// Kopf leeren: alles raus, die KI sortiert.
-struct NBrainDumpView: View {
-    @Environment(\.nPalette) private var p
-    @State private var text = ""
-    @State private var sorting = false
-    @State private var result: Int?
-    @FocusState private var focus: Bool
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            Text("Schreib alles raus, was dir im Kopf herumschwirrt. Durcheinander ist erlaubt. Die KI macht daraus Aufgaben, Termine, Sorgen und Ideen.")
-                .font(.system(size: 15, design: .rounded)).foregroundStyle(p.sub)
-            ZStack(alignment: .topLeading) {
-                if text.isEmpty {
-                    Text("Zum Beispiel: Steuer noch machen, Mama zurückrufen, Freitag 10 Uhr Zahnarzt, mir fällt die Decke auf den Kopf …")
-                        .font(.system(size: 17, design: .serif)).foregroundStyle(p.faint).padding(14).allowsHitTesting(false)
-                }
-                TextEditor(text: $text).focused($focus).font(.system(size: 17, design: .serif))
-                    .scrollContentBackground(.hidden).padding(8)
-            }
-            .frame(maxHeight: .infinity)
-            .background(p.card, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
-            if let result { Text("\(result) Punkte übernommen. Dein Kopf darf jetzt leichter sein.").font(.system(size: 14, weight: .semibold, design: .rounded)).foregroundStyle(p.good) }
-            Button { focus = false; sorting = true } label: { Label("Sortieren", systemImage: "sparkles") }
-                .buttonStyle(NPrimaryButtonStyle(height: 54))
-                .disabled(text.trimmingCharacters(in: .whitespacesAndNewlines).count < 3 || !NAI.ready)
-            if !NAI.ready { Text("Lade zuerst die KI unter Ich → KI auf dem iPhone.").font(.caption).foregroundStyle(p.sub) }
-        }
-        .padding(16)
-        .background(p.bg.ignoresSafeArea())
-        .navigationTitle("Kopf leeren")
-        .toolbar { ToolbarItemGroup(placement: .keyboard) { Spacer(); Button("Fertig") { focus = false } } }
-        .sheet(isPresented: $sorting) { NAISortSheet(text: text) { n in result = n; if n > 0 { text = "" } }.nSkin() }
-    }
-}
+// 2.8: Kopf leeren ist nach NKopfLeeren.swift umgezogen (Schreiben, Sprechen, Gespraech).
 
 // MARK: - Was jetzt?
 
