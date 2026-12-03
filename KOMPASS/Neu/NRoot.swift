@@ -201,6 +201,7 @@ struct NRoot: View {
             if let url = KQuickAction.take() { handle(url) }
             checkReview()
             if shot == nil { NAutoBackup.runIfDue(state) }
+            if shot == nil { pullIPad() }
             NAppleCalendar.shared.reload()
             publishWidgets()
             KApplianceMirror.publish()
@@ -233,6 +234,7 @@ struct NRoot: View {
             await KOMPASSReminders.syncAllAppointments(CalendarStore.shared.entries)
             await KOMPASSReminders.syncAllTasks(state.tasks)
             NAutoBackup.runIfDue(state)
+            pullIPad()
             await NAppleCalendar.shared.start()
             await NNotify.syncTransitions(NCalendarMerge.entries)
             NTravel.scheduleAll()
@@ -356,6 +358,14 @@ struct NRoot: View {
         review = NReviewRef(date: week)
     }
 
+    /// 2.9: Neue Tagebuch-Seiten vom iPad abholen.
+    private func pullIPad() {
+        Task {
+            let n = await NIPadImport.run(state)
+            if n > 0 { show(n == 1 ? "Tagebuch-Eintrag vom iPad übernommen" : "\(n) Tagebuch-Einträge vom iPad übernommen") }
+        }
+    }
+
     private func show(_ message: String) {
         withAnimation(.spring(response: 0.35, dampingFraction: 0.8)) { toast = message }
         Task {
@@ -423,6 +433,14 @@ struct NRoot: View {
             showMe = true
         case "kopf": tab = .kopf
         case "hand-test": tab = .kopf; handTest = true
+        case "ipad-import":
+            NSLog("KTEST tagesindex \(NSWContent.dayIndex()) impuls=\(NSWContent.diaryPrompt())")
+            Task {
+                let n = await NIPadImport.run(state)
+                let e = state.journal.first { NJournalMeta.hasHandwriting($0.id) }
+                NSLog("KTEST ipad-import n=\(n) body=\(e?.body.replacingOccurrences(of: "\n", with: " | ") ?? "-") info=\(NIPadImport.lastInfo)")
+                UserDefaults.standard.set(0, forKey: "kompass.n.journalTab.v1"); journalOpen = true
+            }
         case "zentrale", "f1", "fcn", "tor": tab = .zentrale
         case "zeit":
             let item = KAppointment(title: "Zahnarzt", start: Date().addingTimeInterval(50 * 60))
