@@ -191,8 +191,8 @@ struct NJerseyDuel: View {
             TimelineView(.animation(minimumInterval: 1 / 30, paused: !motion.any)) { ctx in
                 let t = ctx.date.timeIntervalSinceReferenceDate
                 NJersey(kit: NKits.kit(team), number: NClub.isFCN(team) ? "1" : "")
-                    .rotationEffect(.degrees(motion.any ? sin(t * 1.3 + dir) * 3 : 0))
-                    .offset(y: motion.any ? sin(t * 1.7 + dir * 2) * 3 : 0)
+                    .rotationEffect(.degrees(motion.any ? sin(t * 1.3 + Double(dir)) * 3 : 0))
+                    .offset(y: motion.any ? sin(t * 1.7 + Double(dir) * 2) * 3 : 0)
             }
             .frame(height: compact ? 64 : 120)
             if !compact {

@@ -9,8 +9,14 @@ import Foundation
 enum NSiriState {
     static var state: AppState { KWidgetRuntimeState.current ?? AppState() }
 
+    /// Energie von heute, wie auf Jetzt gewaehlt (sonst neutral).
+    static var energy: String {
+        let d = UserDefaults.standard
+        return d.string(forKey: "kompass.today.energyDay.v1") == AppState.dayString(Date()) ? (d.string(forKey: "kompass.today.energy.v1") ?? "") : ""
+    }
+
     static func current(_ state: AppState) -> TaskItem? {
-        NToday.next(state.tasks, energy: state.settings.energy)
+        NToday.next(state.tasks, energy: NSiriState.energy)
     }
 }
 

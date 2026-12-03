@@ -370,7 +370,7 @@ struct NRoot: View {
             }
         case "fokus":
             tab = .jetzt
-            if let task = NToday.next(state.tasks, energy: state.settings.energy) { session = .focus(task.id) }
+            if let task = NToday.next(state.tasks, energy: NSiriState.energy) { session = .focus(task.id) }
         case "focus":
             tab = .jetzt
             if let raw = url.pathComponents.dropFirst().first, let id = UUID(uuidString: raw),
