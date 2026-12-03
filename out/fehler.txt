@@ -1,0 +1,9 @@
+status=0
+    cd /Users/runner/work/KOMPASS/KOMPASS
+    /usr/bin/touch -c /Users/runner/work/KOMPASS/KOMPASS/build/Build/Products/Debug-iphonesimulator/KOMPASS.app
+
+** BUILD SUCCEEDED **
+
+Geraet 40A21894-B2EA-46E8-86C3-96B6C28B749F
+2026-12-03 01:42:52.612 Df KOMPASS[13457:a6a9] (Foundation) KTEST oeffne Steuerunterlagen sortieren laps=2
+2026-12-03 01:43:18.393 Df KOMPASS[13457:a6a9] (Foundation) KTEST danach Steuerunterlagen sortieren done=true last=Optional(2026-12-03 01:42:55 +0000) laps=3 session=zu
