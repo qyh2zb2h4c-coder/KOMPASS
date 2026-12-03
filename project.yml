@@ -93,8 +93,8 @@ targets:
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: de.kompass.privat.app
-        CURRENT_PROJECT_VERSION: 280
-        MARKETING_VERSION: 2.8.0
+        CURRENT_PROJECT_VERSION: 290
+        MARKETING_VERSION: 2.9.0
         GENERATE_INFOPLIST_FILE: YES
         OTHER_LDFLAGS: ["$(inherited)", "-weak_framework", "FoundationModels"]
   KOMPASSWidgets:
@@ -117,8 +117,8 @@ targets:
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: de.kompass.privat.app.widgets
-        CURRENT_PROJECT_VERSION: 280
-        MARKETING_VERSION: 2.8.0
+        CURRENT_PROJECT_VERSION: 290
+        MARKETING_VERSION: 2.9.0
         GENERATE_INFOPLIST_FILE: YES
         APPLICATION_EXTENSION_API_ONLY: YES
         SKIP_INSTALL: YES

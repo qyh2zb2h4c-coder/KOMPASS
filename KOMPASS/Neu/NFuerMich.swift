@@ -45,7 +45,7 @@ struct NForMeView: View {
             }
             .buttonStyle(.plain)
             NavigationLink { NJournalSettingsView().nSkin() } label: {
-                row("Abend-Impuls und Schutz", "Sanfte Erinnerung, Journal mit Face ID sperren", "moon.stars.fill")
+                row("Einstellungen und iPad", "Abend-Impuls, Face ID, Tagebuch vom iPad", "gearshape.fill")
             }
             .buttonStyle(.plain)
             helpLine
@@ -392,6 +392,7 @@ struct NJournalSettingsView: View {
 
     var body: some View {
         List {
+            NIPadSettingsSection()
             Section {
                 Toggle("Abend-Impuls", isOn: $evening)
                 if evening { DatePicker("Uhrzeit", selection: time, displayedComponents: .hourAndMinute) }
@@ -408,7 +409,7 @@ struct NJournalSettingsView: View {
                     .font(.footnote).foregroundStyle(.secondary)
             }
         }
-        .navigationTitle("Abend-Impuls und Schutz")
+        .navigationTitle("Journal-Einstellungen")
         .onChange(of: evening) { _, _ in Task { await NJournalSettings.scheduleEvening() } }
         .onChange(of: minutes) { _, _ in Task { await NJournalSettings.scheduleEvening() } }
     }

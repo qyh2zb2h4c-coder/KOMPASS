@@ -1,0 +1,442 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex">
+<meta name="theme-color" content="#F2F5FF" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#070D24" media="(prefers-color-scheme: dark)">
+<meta name="apple-mobile-web-app-title" content="Tagebuch">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-180.png">
+<title>KOMPASS Tagebuch</title>
+<style>
+  :root {
+    --bg: #F2F5FF; --card: #FFFFFF; --border: rgba(11,20,64,.08); --ink: #0B1440; --sub: #4A5A8E; --faint: #7A86B0;
+    --accent: #FF8A2B; --accent2: #FF5E14; --hero: #2747FF; --hero2: #1530B8; --chip: #E4E9FA; --good: #1F9D7A;
+    --paper: #FFFFFF; --rule: #DCE3F5; --margin: #FFC9A8;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg: #070D24; --card: rgba(255,255,255,.06); --border: rgba(255,255,255,.09); --ink: #EEF2FF; --sub: #A9B6E6;
+            --faint: #7F8DC0; --chip: rgba(255,255,255,.09); --hero: #3D6BFF; --hero2: #1A2E86; --good: #7FE0D0; }
+  }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  [hidden] { display: none !important; }
+  html, body { margin: 0; background: var(--bg); color: var(--ink);
+    font-family: ui-rounded, -apple-system, "SF Pro Rounded", system-ui, sans-serif; }
+  body { padding: max(16px, env(safe-area-inset-top)) max(16px, env(safe-area-inset-right)) 140px max(16px, env(safe-area-inset-left)); }
+  .wrap { max-width: 1000px; margin: 0 auto; }
+  button { font: inherit; color: inherit; border: 0; background: none; cursor: pointer; }
+  header { display: flex; align-items: flex-end; justify-content: space-between; gap: 12px; margin: 8px 0 14px; }
+  header .date { color: var(--sub); font-weight: 600; font-size: 15px; }
+  header h1 { margin: 2px 0 0; font-size: 34px; font-weight: 900; letter-spacing: -.5px; }
+  .seg { display: inline-flex; background: var(--chip); border-radius: 14px; padding: 4px; gap: 2px; }
+  .seg button { padding: 9px 16px; border-radius: 11px; font-weight: 700; font-size: 15px; color: var(--sub); }
+  .seg button[aria-pressed="true"] { background: var(--accent2); color: #fff; box-shadow: 0 2px 10px rgba(255,94,20,.35); }
+  .card { background: var(--card); border: 1px solid var(--border); border-radius: 22px; padding: 16px 18px; }
+  .reminder { display: flex; gap: 10px; align-items: center; color: var(--sub); font-size: 15px; margin-bottom: 12px; }
+  .reminder b { color: var(--ink); font-weight: 600; }
+  .prompt { display: flex; gap: 12px; align-items: flex-start; margin-bottom: 12px; }
+  .prompt .spark { color: var(--accent2); font-size: 22px; line-height: 1.2; }
+  .prompt .text { flex: 1; font-family: ui-serif, Georgia, serif; font-style: italic; font-weight: 600; font-size: 21px; line-height: 1.35; }
+  .prompt .area { display: block; font-family: ui-rounded, -apple-system, sans-serif; font-style: normal; font-size: 13px; color: var(--accent2); font-weight: 700; margin-bottom: 4px; }
+  .round { width: 40px; height: 40px; border-radius: 50%; background: var(--chip); display: grid; place-items: center; color: var(--sub); flex: none; }
+  .round svg { width: 18px; height: 18px; }
+  select { font: inherit; font-size: 16px; font-weight: 600; color: var(--ink); background: var(--chip); border: 0; border-radius: 12px; padding: 10px 12px; max-width: 100%; }
+  .intro { color: var(--sub); font-size: 15px; line-height: 1.45; margin: 10px 0 0; }
+  .row { display: flex; align-items: center; gap: 8px; margin: 12px 0; flex-wrap: wrap; }
+  .moods { display: flex; gap: 6px; }
+  .moods button { width: 52px; height: 46px; border-radius: 13px; background: var(--chip); font-size: 24px; }
+  .moods button[aria-pressed="true"] { background: rgba(39,71,255,.22); outline: 2px solid var(--hero); }
+  .spacer { flex: 1; }
+  .hint { font-size: 13px; color: var(--faint); }
+  .pages { display: flex; flex-direction: column; gap: 18px; }
+  .page { position: relative; width: 100%; border-radius: 20px; overflow: hidden; background: var(--paper);
+    box-shadow: 0 1px 0 var(--border), 0 10px 30px rgba(11,20,64,.08); }
+  .page .head { position: absolute; left: 0; right: 0; top: 0; padding: 18px 22px 0 calc(8.5% + 14px); font-family: ui-serif, Georgia, serif;
+    font-style: italic; font-weight: 600; color: #0B1440; font-size: 19px; line-height: 1.3; pointer-events: none; }
+  .page .num { position: absolute; right: 16px; bottom: 10px; font-size: 12px; color: #9AA5C8; pointer-events: none; }
+  .page canvas { position: absolute; inset: 0; width: 100%; height: 100%; touch-action: none; }
+  .tools { position: fixed; left: 50%; transform: translateX(-50%); bottom: max(14px, env(safe-area-inset-bottom)); z-index: 5;
+    display: flex; align-items: center; gap: 8px; padding: 8px; border-radius: 26px; background: rgba(255,255,255,.86);
+    -webkit-backdrop-filter: blur(18px); backdrop-filter: blur(18px); box-shadow: 0 12px 40px rgba(11,20,64,.18); border: 1px solid var(--border); }
+  @media (prefers-color-scheme: dark) { .tools { background: rgba(12,20,52,.88); } }
+  .tools .ink { width: 38px; height: 38px; border-radius: 50%; border: 3px solid transparent; outline: 0; }
+  .tools .ink[aria-pressed="true"] { border-color: var(--bg); box-shadow: 0 0 0 3px var(--accent2); }
+  .tools .tool { height: 44px; min-width: 44px; padding: 0 12px; border-radius: 15px; background: var(--chip); color: var(--ink); font-weight: 700; font-size: 14px; display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
+  .tools .tool[aria-pressed="true"] { background: var(--ink); color: var(--bg); }
+  .tools .tool svg { width: 20px; height: 20px; }
+  .tools .save { height: 48px; padding: 0 22px; border-radius: 17px; color: #fff; font-weight: 800; font-size: 17px;
+    background: linear-gradient(135deg, var(--accent), var(--accent2)); box-shadow: 0 6px 18px rgba(255,94,20,.4); }
+  .tools .sep { width: 1px; height: 30px; background: var(--border); margin: 0 2px; }
+  .closing { margin-top: 18px; }
+  .draft { display: none; margin-bottom: 12px; background: rgba(255,138,43,.14); border: 1px solid rgba(255,138,43,.4); border-radius: 16px; padding: 12px 14px; font-size: 14px; }
+  .overlay { position: fixed; inset: 0; background: rgba(7,13,36,.45); display: none; place-items: center; z-index: 10; padding: 20px; }
+  .overlay.show { display: grid; }
+  .sheet { background: var(--bg); color: var(--ink); border-radius: 26px; padding: 26px; max-width: 460px; width: 100%; box-shadow: 0 30px 80px rgba(0,0,0,.3); }
+  .sheet h2 { margin: 0 0 8px; font-size: 24px; }
+  .sheet p { color: var(--sub); line-height: 1.45; margin: 0 0 16px; }
+  .sheet .btns { display: flex; flex-direction: column; gap: 10px; }
+  .sheet .primary { height: 52px; border-radius: 16px; color: #fff; font-weight: 800; font-size: 17px; background: linear-gradient(135deg, var(--accent), var(--accent2)); }
+  .sheet .quiet { height: 48px; border-radius: 15px; background: var(--chip); font-weight: 700; }
+  .check { width: 56px; height: 56px; border-radius: 50%; background: rgba(31,157,122,.15); color: var(--good); display: grid; place-items: center; font-size: 30px; margin-bottom: 12px; }
+  @media (max-width: 700px) { .tools .label { display: none; } header h1 { font-size: 28px; } }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div>
+      <div class="date" id="date"></div>
+      <h1>Tagebuch</h1>
+    </div>
+    <div class="seg" role="group" aria-label="Art">
+      <button data-mode="tagebuch">Tagebuch</button>
+      <button data-mode="frage">Frage</button>
+      <button data-mode="uebung">Übung</button>
+    </div>
+  </header>
+
+  <div class="draft" id="draft"></div>
+
+  <div class="card reminder" id="reminder"></div>
+
+  <div class="card" id="promptCard">
+    <div class="prompt">
+      <div class="spark">✦</div>
+      <div class="text" id="promptText"></div>
+      <button class="round" id="shuffle" aria-label="Anderer Impuls">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M16 3h5v5"/><path d="M4 20 21 3"/><path d="M21 16v5h-5"/><path d="m15 15 6 6"/><path d="M4 4l5 5"/></svg>
+      </button>
+    </div>
+    <div id="exercisePick" hidden>
+      <select id="exerciseSelect" aria-label="Übung wählen"></select>
+      <p class="intro" id="exerciseIntro"></p>
+    </div>
+  </div>
+
+  <div class="row">
+    <div class="moods" id="moods" role="group" aria-label="Stimmung"></div>
+    <div class="spacer"></div>
+    <span class="hint" id="inputHint"></span>
+  </div>
+
+  <div class="pages" id="pages"></div>
+  <div class="card closing" id="closing" hidden></div>
+</div>
+
+<div class="tools" role="toolbar" aria-label="Stift">
+  <button class="ink" data-ink="#0B1440" style="background:#0B1440" aria-label="Dunkelblau"></button>
+  <button class="ink" data-ink="#1A4DD8" style="background:#1A4DD8" aria-label="Blau"></button>
+  <button class="ink" data-ink="#D9590D" style="background:#D9590D" aria-label="Orange"></button>
+  <div class="sep"></div>
+  <button class="tool" id="eraser" aria-label="Radierer">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="m7 21-4-4a2 2 0 0 1 0-2.8L13.2 4a2 2 0 0 1 2.8 0l4 4a2 2 0 0 1 0 2.8L10 21z"/><path d="M22 21H7"/><path d="m5 11 9 9"/></svg>
+  </button>
+  <button class="tool" id="undo" aria-label="Rückgängig">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 14 4 9l5-5"/><path d="M4 9h11a5 5 0 0 1 0 10h-3"/></svg>
+  </button>
+  <button class="tool" id="addPage" aria-label="Neue Seite">+ <span class="label">Seite</span></button>
+  <button class="tool" id="penOnly" aria-label="Nur mit dem Pencil schreiben">✎ <span class="label">Nur Pencil</span></button>
+  <div class="sep"></div>
+  <button class="save" id="save">Speichern</button>
+</div>
+
+<div class="overlay" id="overlay">
+  <div class="sheet">
+    <div class="check">✓</div>
+    <h2 id="sheetTitle">Gespeichert</h2>
+    <p id="sheetText"></p>
+    <div class="btns">
+      <button class="primary" id="newEntry">Neuer Eintrag</button>
+      <button class="quiet" id="shareAgain">Über Teilen sichern</button>
+      <button class="quiet" id="keepWriting">Weiter schreiben</button>
+    </div>
+  </div>
+</div>
+
+<script src="inhalte.js"></script>
+<script>
+(() => {
+  "use strict";
+  const C = window.KOMPASS_INHALTE;
+  const LW = 1000, LH = 1250, RULE = 46, TOP = 120, MARGIN = 85; // logische Masse einer Seite
+  // Gleiche Tageszahl wie in KOMPASS (Calendar.ordinality(of: .day, in: .era)). Wird beim Test abgeglichen.
+  const ORD_1970 = 719163;
+  const DRAFT_KEY = "kompass.tagebuch.entwurf.v1", PEN_KEY = "kompass.tagebuch.nurPencil.v1";
+  const $ = (id) => document.getElementById(id);
+
+  // ---------- Tagesauswahl wie in der App ----------
+  function ordinal(d) { return Math.floor((Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()) - Date.UTC(1970, 0, 1)) / 86400000) + ORD_1970; }
+  function dayIndex(d, salt = 0) { return ordinal(d) * 31 + salt; }
+  const allQuestions = C.areas.flatMap(a => (C.questions[a.id] || []).map(t => ({ area: a.id, text: t })));
+  const areaName = (id) => (C.areas.find(a => a.id === id) || {}).name || "";
+  const today = new Date();
+  const pick = {
+    reminder: (s = 0) => C.reminders[Math.abs(dayIndex(today) + s) % C.reminders.length],
+    question: (s = 0) => allQuestions[Math.abs(dayIndex(today, 7) * 13 + s) % allQuestions.length],
+    exercise: () => C.exercises[Math.abs(dayIndex(today, 3)) % C.exercises.length],
+    diary: (s = 0) => C.diaryPrompts[Math.abs(dayIndex(today, 11) + s) % C.diaryPrompts.length],
+  };
+
+  // ---------- Zustand ----------
+  let st = freshState();
+  function freshState(mode = "tagebuch") {
+    return { id: uuid(), created: new Date().toISOString(), mode, shift: 0, exerciseId: pick.exercise().id, mood: null,
+             pages: [{ title: null, strokes: [] }] };
+  }
+  let ink = "#0B1440", erasing = false, penOnly = localStorage.getItem(PEN_KEY) === "1";
+  const undoStack = [];
+
+  function uuid() {
+    if (crypto.randomUUID) return crypto.randomUUID().toUpperCase();
+    const b = crypto.getRandomValues(new Uint8Array(16)); b[6] = (b[6] & 15) | 64; b[8] = (b[8] & 63) | 128;
+    const h = [...b].map(x => x.toString(16).padStart(2, "0")).join("");
+    return `${h.slice(0,8)}-${h.slice(8,12)}-${h.slice(12,16)}-${h.slice(16,20)}-${h.slice(20)}`.toUpperCase();
+  }
+  const exercise = () => C.exercises.find(e => e.id === st.exerciseId) || pick.exercise();
+  function currentPrompt() {
+    if (st.mode === "frage") { const q = pick.question(st.shift); return { text: q.text, area: q.area }; }
+    if (st.mode === "uebung") { const e = exercise(); return { text: e.title, area: e.area }; }
+    return { text: pick.diary(st.shift), area: null };
+  }
+  const hasInk = () => st.pages.some(p => p.strokes.length);
+
+  // ---------- Oberflaeche ----------
+  $("date").textContent = today.toLocaleDateString("de-DE", { weekday: "long", day: "numeric", month: "long" });
+  $("reminder").innerHTML = `<span style="color:var(--accent2);font-size:18px">♥</span><span><b>Für heute:</b> ${esc(pick.reminder())}</span>`;
+  const faces = ["😞", "😕", "😐", "🙂", "😊"];
+  faces.forEach((f, i) => {
+    const b = document.createElement("button"); b.textContent = f; b.setAttribute("aria-label", `Stimmung ${i + 1} von 5`);
+    b.onclick = () => { st.mood = st.mood === i + 1 ? null : i + 1; renderMoods(); saveDraft(); };
+    $("moods").appendChild(b);
+  });
+  C.exercises.forEach(e => {
+    const o = document.createElement("option"); o.value = e.id; o.textContent = `${e.title} (${areaName(e.area)}, ${e.minutes} Min.)`;
+    $("exerciseSelect").appendChild(o);
+  });
+  function esc(s) { return String(s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c])); }
+  function renderMoods() { [...$("moods").children].forEach((b, i) => b.setAttribute("aria-pressed", String(st.mood === i + 1))); }
+
+  function renderHeader() {
+    document.querySelectorAll(".seg button").forEach(b => b.setAttribute("aria-pressed", String(b.dataset.mode === st.mode)));
+    const p = currentPrompt();
+    $("promptText").innerHTML = (p.area ? `<span class="area">${esc(areaName(p.area))}</span>` : "") + esc(p.text);
+    $("shuffle").hidden = st.mode === "uebung";
+    $("exercisePick").hidden = st.mode !== "uebung";
+    if (st.mode === "uebung") {
+      const e = exercise();
+      $("exerciseSelect").value = e.id;
+      $("exerciseIntro").textContent = e.intro;
+      $("closing").hidden = false;
+      $("closing").innerHTML = `<div class="hint" style="margin-bottom:6px">Zum Abschluss</div><div style="font-size:16px;line-height:1.45">${esc(e.closing)}</div>`;
+    } else { $("closing").hidden = true; }
+    renderMoods();
+    $("penOnly").setAttribute("aria-pressed", String(penOnly));
+    $("inputHint").textContent = penOnly ? "Pencil schreibt, Finger scrollen" : "Finger und Pencil schreiben";
+  }
+
+  // ---------- Seiten und Zeichnen ----------
+  const pagesEl = $("pages");
+  let views = [];
+  function buildPages() {
+    pagesEl.innerHTML = ""; views = [];
+    st.pages.forEach((pg, i) => {
+      const el = document.createElement("div"); el.className = "page";
+      const cv = document.createElement("canvas");
+      const head = document.createElement("div"); head.className = "head"; head.textContent = pg.title || "";
+      const num = document.createElement("div"); num.className = "num"; num.textContent = `Seite ${i + 1}`;
+      el.append(cv, head, num); pagesEl.appendChild(el);
+      const v = { el, cv, ctx: cv.getContext("2d"), page: pg, index: i, scale: 1 };
+      views.push(v); attach(v);
+    });
+    layout();
+  }
+  function layout() {
+    const dpr = window.devicePixelRatio || 1;
+    views.forEach(v => {
+      const w = v.el.clientWidth; const h = Math.round(w * LH / LW);
+      v.el.style.height = h + "px"; v.scale = w / LW;
+      v.cv.width = Math.round(w * dpr); v.cv.height = Math.round(h * dpr);
+      v.ctx.setTransform(dpr * v.scale, 0, 0, dpr * v.scale, 0, 0);
+      v.el.querySelector(".head").style.fontSize = Math.max(15, 22 * v.scale) + "px";
+      redraw(v);
+    });
+  }
+  function paper(v) {
+    const c = v.ctx; c.clearRect(0, 0, LW, LH);
+    c.lineWidth = 1.2; c.strokeStyle = "#DCE3F5";
+    for (let y = TOP; y < LH - 20; y += RULE) { c.beginPath(); c.moveTo(0, y); c.lineTo(LW, y); c.stroke(); }
+    c.strokeStyle = "#FFC9A8"; c.beginPath(); c.moveTo(MARGIN, 0); c.lineTo(MARGIN, LH); c.stroke();
+  }
+  const widthAt = (s, p) => s.w * (s.pen ? (0.55 + 0.9 * p) : 1);
+  function drawStroke(c, s) {
+    c.strokeStyle = s.c; c.fillStyle = s.c; c.lineCap = "round"; c.lineJoin = "round";
+    const P = s.p;
+    if (P.length === 1) { c.beginPath(); c.arc(P[0][0], P[0][1], widthAt(s, P[0][2]) / 2, 0, Math.PI * 2); c.fill(); return; }
+    for (let i = 1; i < P.length; i++) drawSeg(c, s, i);
+  }
+  function drawSeg(c, s, i) {
+    const P = s.p, a = P[i - 1], b = P[i], z = P[i - 2];
+    c.lineWidth = widthAt(s, (a[2] + b[2]) / 2);
+    c.beginPath();
+    const m0 = z ? [(z[0] + a[0]) / 2, (z[1] + a[1]) / 2] : a;
+    const m1 = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
+    c.moveTo(m0[0], m0[1]); c.quadraticCurveTo(a[0], a[1], m1[0], m1[1]);
+    if (i === P.length - 1) c.lineTo(b[0], b[1]);
+    c.stroke();
+  }
+  function redraw(v) { paper(v); v.page.strokes.forEach(s => drawStroke(v.ctx, s)); }
+
+  function attach(v) {
+    let cur = null, scrollY = null, pid = null;
+    const pt = (e) => { const r = v.cv.getBoundingClientRect(); return [round1((e.clientX - r.left) / v.scale), round1((e.clientY - r.top) / v.scale)]; };
+    v.cv.addEventListener("pointerdown", (e) => {
+      if (pid !== null) return;
+      if (e.pointerType === "pen" && !penOnly) { penOnly = true; localStorage.setItem(PEN_KEY, "1"); renderHeader(); }
+      if (penOnly && e.pointerType === "touch") { scrollY = e.clientY; pid = e.pointerId; v.cv.setPointerCapture(e.pointerId); return; }
+      e.preventDefault(); pid = e.pointerId; v.cv.setPointerCapture(e.pointerId);
+      const [x, y] = pt(e);
+      if (erasing) { eraseAt(v, x, y); return; }
+      cur = { c: ink, w: 3.4, pen: e.pointerType === "pen", p: [[x, y, pressure(e)]] };
+      v.page.strokes.push(cur); drawStroke(v.ctx, cur);
+    });
+    v.cv.addEventListener("pointermove", (e) => {
+      if (e.pointerId !== pid) return;
+      if (scrollY !== null) { window.scrollBy(0, scrollY - e.clientY); scrollY = e.clientY; return; }
+      const evs = e.getCoalescedEvents ? e.getCoalescedEvents() : [e];
+      for (const ev of (evs.length ? evs : [e])) {
+        const [x, y] = pt(ev);
+        if (erasing) { eraseAt(v, x, y); continue; }
+        if (!cur) continue;
+        const last = cur.p[cur.p.length - 1];
+        if (Math.hypot(x - last[0], y - last[1]) < 0.8) continue;
+        cur.p.push([x, y, pressure(ev)]); drawSeg(v.ctx, cur, cur.p.length - 1);
+      }
+    });
+    const end = (e) => {
+      if (e.pointerId !== pid) return;
+      if (cur) { undoStack.push({ t: "add", v: v.index, s: cur }); saveDraft(); }
+      if (erasing) saveDraft();
+      cur = null; scrollY = null; pid = null;
+    };
+    v.cv.addEventListener("pointerup", end); v.cv.addEventListener("pointercancel", end);
+  }
+  const round1 = (n) => Math.round(n * 10) / 10;
+  const pressure = (e) => (e.pointerType === "pen" && e.pressure > 0) ? Math.round(e.pressure * 100) / 100 : 0.5;
+  function eraseAt(v, x, y) {
+    const R = 16, keep = [], gone = [];
+    v.page.strokes.forEach((s, i) => (s.p.some(q => Math.hypot(q[0] - x, q[1] - y) < R) ? gone : keep).push({ i, s }));
+    if (!gone.length) return;
+    v.page.strokes = keep.map(k => k.s);
+    undoStack.push({ t: "erase", v: v.index, items: gone });
+    redraw(v);
+  }
+  function undo() {
+    const a = undoStack.pop(); if (!a) return;
+    const v = views[a.v]; if (!v) return;
+    if (a.t === "add") { const i = v.page.strokes.lastIndexOf(a.s); if (i >= 0) v.page.strokes.splice(i, 1); }
+    else { a.items.sort((x, y) => x.i - y.i).forEach(it => v.page.strokes.splice(it.i, 0, it.s)); }
+    redraw(v); saveDraft();
+  }
+
+  // ---------- Modus ----------
+  function setMode(mode) {
+    if (mode === st.mode) return;
+    if (hasInk() && !confirm("Die aktuelle Seite wird dabei geleert. Trotzdem wechseln?")) return;
+    st = freshState(mode); undoStack.length = 0;
+    if (mode === "uebung") applyExercise();
+    renderHeader(); buildPages(); saveDraft();
+  }
+  function applyExercise() { st.pages = exercise().steps.map(t => ({ title: t, strokes: [] })); }
+
+  document.querySelectorAll(".seg button").forEach(b => b.onclick = () => setMode(b.dataset.mode));
+  $("shuffle").onclick = () => { st.shift += 1; renderHeader(); saveDraft(); };
+  $("exerciseSelect").onchange = (e) => {
+    if (hasInk() && !confirm("Die Seiten werden dabei geleert. Trotzdem wechseln?")) { e.target.value = st.exerciseId; return; }
+    st.exerciseId = e.target.value; applyExercise(); undoStack.length = 0; renderHeader(); buildPages(); saveDraft();
+  };
+  document.querySelectorAll(".ink").forEach(b => b.onclick = () => { ink = b.dataset.ink; erasing = false; tools(); });
+  $("eraser").onclick = () => { erasing = !erasing; tools(); };
+  $("undo").onclick = undo;
+  $("addPage").onclick = () => {
+    st.pages.push({ title: null, strokes: [] }); buildPages(); saveDraft();
+    views[views.length - 1].el.scrollIntoView({ behavior: "smooth", block: "start" });
+  };
+  $("penOnly").onclick = () => { penOnly = !penOnly; localStorage.setItem(PEN_KEY, penOnly ? "1" : "0"); renderHeader(); };
+  function tools() {
+    document.querySelectorAll(".ink").forEach(b => b.setAttribute("aria-pressed", String(!erasing && b.dataset.ink === ink)));
+    $("eraser").setAttribute("aria-pressed", String(erasing));
+  }
+
+  // ---------- Entwurf ----------
+  function saveDraft() { try { localStorage.setItem(DRAFT_KEY, JSON.stringify(st)); } catch (_) {} }
+  function loadDraft() {
+    try {
+      const d = JSON.parse(localStorage.getItem(DRAFT_KEY) || "null");
+      if (d && d.pages && d.pages.some(p => p.strokes && p.strokes.length)) {
+        st = d;
+        const when = new Date(d.created);
+        if (when.toDateString() !== today.toDateString()) {
+          $("draft").style.display = "block";
+          $("draft").innerHTML = `Dein angefangener Eintrag vom ${esc(when.toLocaleDateString("de-DE", { weekday: "long", day: "numeric", month: "long" }))} ist noch da. Speichern oder über „Neuer Eintrag“ nach dem Speichern leeren.`;
+        }
+      } else if (d && d.mode) { st = freshState(d.mode); if (st.mode === "uebung") applyExercise(); }
+    } catch (_) {}
+  }
+
+  // ---------- Speichern ----------
+  function fileFor() {
+    const p = currentPrompt();
+    const data = {
+      format: "kompass-tagebuch", version: 1, id: st.id, created: st.created, saved: new Date().toISOString(),
+      kind: st.mode === "uebung" ? "exercise" : (st.mode === "frage" ? "question" : "diary"),
+      prompt: st.mode === "uebung" ? null : p.text, area: p.area, exerciseID: st.mode === "uebung" ? st.exerciseId : null,
+      exerciseTitle: st.mode === "uebung" ? exercise().title : null,
+      mood: st.mood, pageWidth: LW, pageHeight: LH,
+      pages: st.pages.map(pg => ({ title: pg.title, strokes: pg.strokes.map(s => ({ c: s.c, w: s.w, pen: s.pen, p: s.p })) })),
+    };
+    const d = new Date(st.created), two = (n) => String(n).padStart(2, "0");
+    const name = `KOMPASS-Tagebuch-${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())}-${two(d.getHours())}${two(d.getMinutes())}-${st.id.slice(0, 4)}.json`;
+    return new File([JSON.stringify(data)], name, { type: "application/json" });
+  }
+  async function share(file) {
+    if (navigator.canShare && navigator.canShare({ files: [file] })) {
+      try { await navigator.share({ files: [file], title: "KOMPASS Tagebuch" }); return true; } catch (_) { return false; }
+    }
+    return false;
+  }
+  function download(file) {
+    const url = URL.createObjectURL(file); const a = document.createElement("a");
+    a.href = url; a.download = file.name; document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 30000);
+  }
+  const standalone = window.navigator.standalone === true || matchMedia("(display-mode: standalone)").matches;
+  $("save").onclick = async () => {
+    if (!hasInk()) { alert("Die Seite ist noch leer."); return; }
+    const file = fileFor();
+    if (standalone) { await share(file); } else { download(file); }
+    $("sheetText").textContent = standalone
+      ? "Sichere die Datei im Ordner „KOMPASS-Tagebuch“ in iCloud Drive. KOMPASS holt den Eintrag beim nächsten Öffnen."
+      : "Die Datei liegt jetzt in deinem Download-Ordner. Ist das „KOMPASS-Tagebuch“ in iCloud Drive, holt KOMPASS den Eintrag beim nächsten Öffnen.";
+    $("overlay").classList.add("show");
+  };
+  $("shareAgain").onclick = async () => { await share(fileFor()); };
+  $("keepWriting").onclick = () => $("overlay").classList.remove("show");
+  $("newEntry").onclick = () => {
+    const mode = st.mode; st = freshState(mode); if (mode === "uebung") applyExercise();
+    undoStack.length = 0; $("draft").style.display = "none"; $("overlay").classList.remove("show");
+    renderHeader(); buildPages(); saveDraft(); window.scrollTo({ top: 0, behavior: "smooth" });
+  };
+
+  // ---------- Start ----------
+  loadDraft();
+  tools(); renderHeader(); buildPages();
+  let rt; addEventListener("resize", () => { clearTimeout(rt); rt = setTimeout(layout, 120); });
+  if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(() => {});
+  window.__tagebuch = { state: () => st, dayIndex: (s) => dayIndex(today, s), ordinal: () => ordinal(today), fileFor };
+})();
+</script>
+</body>
+</html>

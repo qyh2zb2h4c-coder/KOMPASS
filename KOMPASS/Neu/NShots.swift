@@ -40,6 +40,7 @@ struct NLegacyShotView: View {
         case "haushalt-tipp": NavigationStack { NHouseTipView(tip: NHouseContent.tips[0]) }.nSkin()
         case "haushalt-frage": NavigationStack { NHouseAskView(tip: NHouseContent.tips[0]) }.nSkin()
         case "stimme": NavigationStack { NVoicePickerView() }.nSkin()
+        case "journal-einstellungen": NavigationStack { NJournalSettingsView() }.nSkin()
         default: Text(name)
         }
     }
