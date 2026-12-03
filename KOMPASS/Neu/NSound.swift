@@ -1,13 +1,18 @@
 import AVFoundation
 import Foundation
 
-// 2.0: Eigene 8-Bit-Toene, zur Laufzeit als Rechteckwelle erzeugt. Keine fremden
-// Klangdateien. Die Kategorie "ambient" respektiert den Stummschalter des iPhones
+// 2.0: Eigene 8-Bit-Toene, zur Laufzeit als Rechteckwelle erzeugt.
+// 2.6: Dazu moderne Klaenge (Glocke, Marimba, Klangschale, Startampel-Piep), selbst erzeugt mit
+// tools/klaenge.py und als WAV mitgeliefert. Keine fremden Aufnahmen. Stil unter Ich > Bewegung und Toene. Die Kategorie "ambient" respektiert den Stummschalter des iPhones
 // und unterbricht keine Musik. Abschaltbar unter Ich > Bewegung und Toene.
 @MainActor final class NSound {
     static let shared = NSound()
 
-    enum Cue { case tick, lap, light, go, done, save }
+    enum Cue: String { case tick, lap, light, go, done, save, calm }
+
+    static let styleKey = "kompass.n.soundStyle.v1"   // modern oder retro
+    var modern: Bool { (UserDefaults.standard.string(forKey: Self.styleKey) ?? "modern") != "retro" }
+    private var files: [Cue: AVAudioPCMBuffer] = [:]
 
     private let engine = AVAudioEngine()
     private let player = AVAudioPlayerNode()
@@ -17,7 +22,10 @@ import Foundation
     var enabled: Bool { NPrefs.bool(NPrefs.sounds, default: true) }
 
     func play(_ cue: Cue) {
-        guard enabled, prepare(), let buffer = buffer(for: notes(cue)) else { return }
+        guard enabled, prepare() else { return }
+        let modernBuffer = modern ? file(cue) : nil
+        guard let buffer = modernBuffer ?? buffer(for: notes(cue)) else { return }
+        player.volume = modernBuffer != nil ? 1 : 0.58
         player.scheduleBuffer(buffer, at: nil, options: [], completionHandler: nil)
         if !player.isPlaying { player.play() }
     }
@@ -30,7 +38,20 @@ import Foundation
         case .go: return [(880, 0.32)]
         case .done: return [(659.3, 0.09), (0, 0.03), (659.3, 0.09), (0, 0.03), (987.8, 0.22)]
         case .lap: return [(523.3, 0.08), (659.3, 0.08), (784, 0.08), (1046.5, 0.12), (0, 0.04), (784, 0.07), (1046.5, 0.28)]
+        case .calm: return [(392, 0.3), (587.3, 0.4)]
         }
+    }
+
+    /// Moderner Klang aus dem App-Paket, einmal geladen und dann wiederverwendet.
+    private func file(_ cue: Cue) -> AVAudioPCMBuffer? {
+        if let b = files[cue] { return b }
+        guard let format, let url = Bundle.main.url(forResource: cue.rawValue, withExtension: "wav"),
+              let f = try? AVAudioFile(forReading: url, commonFormat: .pcmFormatFloat32, interleaved: false),
+              f.processingFormat.sampleRate == format.sampleRate, f.processingFormat.channelCount == format.channelCount,
+              let b = AVAudioPCMBuffer(pcmFormat: f.processingFormat, frameCapacity: AVAudioFrameCount(f.length)),
+              (try? f.read(into: b)) != nil else { return nil }
+        files[cue] = b
+        return b
     }
 
     private func prepare() -> Bool {
@@ -42,7 +63,7 @@ import Foundation
             if !attached {
                 engine.attach(player)
                 engine.connect(player, to: engine.mainMixerNode, format: format)
-                engine.mainMixerNode.outputVolume = 0.32
+                engine.mainMixerNode.outputVolume = 0.55
                 attached = true
             }
             if !engine.isRunning { try engine.start() }

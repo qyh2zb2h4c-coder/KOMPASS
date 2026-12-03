@@ -78,10 +78,12 @@ enum NAutoBackup {
         var wroteLocal = false, wroteFolder = false, folderProblem = false
         if let local = localFolder {
             wroteLocal = write(files, to: local)
+            copyHandwriting(to: local)
         }
         if let folder = resolveFolder() {
             let access = folder.startAccessingSecurityScopedResource()
             wroteFolder = write(files, to: folder)
+            if wroteFolder { copyHandwriting(to: folder) }
             folderProblem = !wroteFolder
             if access { folder.stopAccessingSecurityScopedResource() }
         }
@@ -97,6 +99,24 @@ enum NAutoBackup {
     private static func fail(_ text: String) -> String {
         UserDefaults.standard.set(text, forKey: errorKey)
         return text
+    }
+
+    /// 2.6: Handschriftliche Tagebuchseiten als eigene Dateien mitsichern (werden nie geloescht).
+    private static func copyHandwriting(to folder: URL) {
+        guard let source = NHandwriting.folder,
+              let names = try? FileManager.default.contentsOfDirectory(atPath: source.path), !names.isEmpty else { return }
+        let target = folder.appendingPathComponent("KOMPASS-Handschrift", isDirectory: true)
+        try? FileManager.default.createDirectory(at: target, withIntermediateDirectories: true)
+        for name in names where name.hasSuffix(".drawing") {
+            let dest = target.appendingPathComponent(name)
+            guard !FileManager.default.fileExists(atPath: dest.path) || modified(source.appendingPathComponent(name)) > modified(dest) else { continue }
+            try? FileManager.default.removeItem(at: dest)
+            try? FileManager.default.copyItem(at: source.appendingPathComponent(name), to: dest)
+        }
+    }
+
+    private static func modified(_ url: URL) -> Date {
+        ((try? FileManager.default.attributesOfItem(atPath: url.path))?[.modificationDate] as? Date) ?? .distantPast
     }
 
     private static func write(_ files: [(String, Data)], to folder: URL) -> Bool {

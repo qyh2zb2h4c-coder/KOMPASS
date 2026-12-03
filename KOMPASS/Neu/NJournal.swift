@@ -20,6 +20,13 @@ struct NJournalView: View {
     @State private var calm = false
     @State private var expanded: Set<UUID> = []
     @FocusState private var writing: Bool
+    // 2.6
+    @AppStorage("kompass.n.journalTab.v1") private var tab = 0
+    @AppStorage(NJournalSettings.lockKey) private var lockOn = false
+    @State private var unlocked = false
+    @State private var diary: NWriteRequest?
+    @State private var diaryHand = false
+    @State private var promptShift = 0
 
     static let faces = ["😞", "😕", "😐", "🙂", "😊"]
 
@@ -30,6 +37,15 @@ struct NJournalView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 14) {
+                Picker("", selection: $tab) {
+                    Text("Tagebuch").tag(0)
+                    Text("Für mich").tag(1)
+                }
+                .pickerStyle(.segmented)
+                if tab == 1 {
+                    NForMeView()
+                } else {
+                diaryCard
                 writeCard
                 Button { calm = true } label: {
                     HStack(spacing: 12) {
@@ -46,6 +62,7 @@ struct NJournalView: View {
                 .buttonStyle(.plain)
                 if !state.journal.isEmpty { week }
                 entries
+                }
             }
             .padding(16)
             .padding(.bottom, 40)
@@ -61,6 +78,9 @@ struct NJournalView: View {
             ToolbarItemGroup(placement: .keyboard) { Spacer(); Button("Fertig") { writing = false } }
         }
         .fullScreenCover(isPresented: $calm) { NCalmView() }
+        .sheet(item: $diary) { r in NDiaryEditor(prompt: r.prompt, kind: .diary, startHandwriting: diaryHand).nSkin() }
+        .overlay { if lockOn && !unlocked { lockScreen } }
+        .task { if lockOn && !unlocked { unlocked = await NJournalSettings.unlock() } }
         .sheet(item: $adviceEntry) { entry in JournalAIAdviceView(entryID: entry.id).nSkin() }
         .sheet(item: $editEntry) { entry in
             JournalEditSheet(entry: entry) { updated in
@@ -71,7 +91,7 @@ struct NJournalView: View {
         .sheet(isPresented: Binding(get: { linkEntry != nil }, set: { if !$0 { linkEntry = nil } })) { linkSheet.nSkin() }
         .alert("Eintrag löschen?", isPresented: Binding(get: { deleteEntry != nil }, set: { if !$0 { deleteEntry = nil } })) {
             Button("Löschen", role: .destructive) {
-                if let id = deleteEntry?.id { state.journal.removeAll { $0.id == id } }
+                if let id = deleteEntry?.id { state.journal.removeAll { $0.id == id }; NJournalMeta.remove(id) }
                 deleteEntry = nil
             }
             Button("Abbrechen", role: .cancel) { deleteEntry = nil }
@@ -80,11 +100,72 @@ struct NJournalView: View {
         }
     }
 
+    // MARK: Tagebuch (2.6)
+
+    private var diaryCard: some View {
+        let prompt = NSWContent.diaryPrompt(shift: promptShift)
+        return VStack(alignment: .leading, spacing: 12) {
+            HStack(alignment: .firstTextBaseline) {
+                Text("Liebes Tagebuch").font(.system(size: 26, weight: .bold, design: .serif)).foregroundStyle(p.ink)
+                Spacer()
+                Text(Date().formatted(.dateTime.day().month(.abbreviated).locale(Locale(identifier: "de_DE"))))
+                    .font(.system(size: 13, weight: .semibold, design: .rounded)).foregroundStyle(p.sub)
+            }
+            Button { withAnimation(.spring(response: 0.35)) { promptShift += 1 }; NHaptic.tap() } label: {
+                HStack(alignment: .top, spacing: 8) {
+                    Image(systemName: "sparkles").foregroundStyle(p.accent2)
+                    Text(prompt).font(.system(size: 16, design: .serif)).italic().foregroundStyle(p.ink)
+                        .multilineTextAlignment(.leading).id(prompt).transition(.opacity)
+                    Spacer(minLength: 0)
+                    Image(systemName: "shuffle").font(.system(size: 12, weight: .bold)).foregroundStyle(p.faint)
+                }
+            }
+            .buttonStyle(.plain)
+            .accessibilityHint("Zeigt einen anderen Impuls")
+            HStack(spacing: 10) {
+                Button { diaryHand = false; diary = NWriteRequest(prompt: prompt, kind: .diary, ref: "") } label: {
+                    Label("Schreiben", systemImage: "square.and.pencil")
+                }
+                .buttonStyle(NPrimaryButtonStyle(height: 50))
+                Button { diaryHand = true; diary = NWriteRequest(prompt: nil, kind: .diary, ref: "") } label: {
+                    Image(systemName: "pencil.and.scribble").font(.system(size: 20, weight: .semibold))
+                        .foregroundStyle(p.ink).frame(width: 58, height: 50)
+                        .background(p.chip, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+                }
+                .accessibilityLabel("Mit der Hand schreiben")
+            }
+            Button { diaryHand = false; diary = NWriteRequest(prompt: nil, kind: .diary, ref: "") } label: {
+                Text("Ohne Impuls frei schreiben").font(.system(size: 13, weight: .semibold, design: .rounded)).foregroundStyle(p.sub)
+            }
+            .buttonStyle(.plain)
+        }
+        .padding(18)
+        .background(
+            ZStack(alignment: .topTrailing) {
+                p.card
+                Image(systemName: "book.closed.fill").font(.system(size: 90)).foregroundStyle(p.accent.opacity(0.08)).offset(x: 14, y: -10)
+            },
+            in: RoundedRectangle(cornerRadius: 24, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: 24, style: .continuous).strokeBorder(p.cardBorder))
+    }
+
+    private var lockScreen: some View {
+        ZStack {
+            Rectangle().fill(.ultraThickMaterial).ignoresSafeArea()
+            VStack(spacing: 16) {
+                Image(systemName: "lock.fill").font(.system(size: 40)).foregroundStyle(p.accent2)
+                Text("Dein Journal ist geschützt").font(.system(size: 20, weight: .bold, design: .rounded)).foregroundStyle(p.ink)
+                Button("Entsperren") { Task { unlocked = await NJournalSettings.unlock() } }
+                    .buttonStyle(NPrimaryButtonStyle(height: 50)).frame(maxWidth: 240)
+            }
+        }
+    }
+
     // MARK: Schreiben
 
     private var writeCard: some View {
         VStack(alignment: .leading, spacing: 12) {
-            Text("Wie geht's dir gerade?").font(.system(size: 22, weight: .heavy, design: .rounded)).foregroundStyle(p.ink)
+            Text("Kurz festhalten: Wie geht's dir?").font(.system(size: 18, weight: .heavy, design: .rounded)).foregroundStyle(p.ink)
             HStack(spacing: 6) {
                 ForEach(1...5, id: \.self) { n in
                     Button {
@@ -207,7 +288,14 @@ struct NJournalView: View {
                 }
                 .accessibilityLabel("Optionen für diesen Eintrag")
             }
-            if !entry.title.isEmpty { Text(entry.title).font(.system(size: 17, weight: .bold, design: .rounded)).foregroundStyle(p.ink) }
+            if !entry.title.isEmpty { Text(entry.title).font(.system(size: 17, weight: .bold, design: .serif)).foregroundStyle(p.ink) }
+            if NJournalMeta.hasHandwriting(entry.id), let img = NHandwriting.image(entry.id, width: 340) {
+                Image(uiImage: img).resizable().scaledToFit()
+                    .frame(maxHeight: open ? nil : 160, alignment: .top).clipped()
+                    .background(Color.white.opacity(p.dark ? 0.04 : 1), in: RoundedRectangle(cornerRadius: 12))
+                    .onTapGesture { withAnimation { if open { expanded.remove(entry.id) } else { expanded.insert(entry.id) } } }
+                    .accessibilityLabel("Handschriftliche Seite")
+            }
             if !entry.body.isEmpty {
                 Text(entry.body).font(.system(size: 15, design: .rounded)).foregroundStyle(p.ink.opacity(0.9))
                     .lineLimit(open ? nil : 4)
@@ -223,6 +311,7 @@ struct NJournalView: View {
 
     private func tags(_ entry: JournalEntry) -> [String] {
         var out: [String] = []
+        if let label = NJournalMeta.label(entry.id) { out.append(label) }
         if entry.markedForDoctor { out.append("Für den Arzt") }
         if let id = entry.linkedAppointmentID {
             out.append(calendarStore.entries.first(where: { $0.id == id }).map { "Termin: \($0.title)" } ?? "Termin entfernt")
