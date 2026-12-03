@@ -93,9 +93,11 @@ struct KAppointment: Identifiable, Codable {
 
 struct CalendarView: View {
     @ObservedObject private var calendar = CalendarStore.shared
+    @ObservedObject private var apple = NAppleCalendar.shared
     @State private var adding = false
     @State private var importingApple = false
-    private var sorted: [KAppointment] { calendar.entries.sorted { $0.displayedStart < $1.displayedStart } }
+    @State private var appleItem: KAppointment?
+    private var sorted: [KAppointment] { NCalendarMerge.entries.sorted { $0.displayedStart < $1.displayedStart } }
     var body: some View {
         List {
             Section {
@@ -117,27 +119,36 @@ struct CalendarView: View {
             }
             Section {
                 Button { adding = true } label: { Label("Termin hinzufügen", systemImage: "plus.circle.fill") }
-                Button { importingApple = true } label: { Label("Aus Apple-Kalender auswählen", systemImage: "calendar.badge.plus") }
-            } footer: { Text("Nur ausdrücklich ausgewählte Apple-Termine werden einmalig kopiert. Dein Apple-Kalender wird nicht verändert.") }
+                if !apple.ready { Button { importingApple = true } label: { Label("Aus Apple-Kalender auswählen", systemImage: "calendar.badge.plus") } }
+            } footer: { Text(apple.ready ? "Deine Apple-Termine erscheinen hier live. Neue Termine landen im Apple-Kalender." : "Nur ausdrücklich ausgewählte Apple-Termine werden einmalig kopiert.") }
             Section("Anstehende Termine") {
                 let upcoming = sorted.filter { $0.displayedStart >= Calendar.current.startOfDay(for: Date()) }
                 if upcoming.isEmpty { Text("Noch keine anstehenden Termine.").foregroundStyle(.secondary) }
                 ForEach(upcoming) { item in
-                    NavigationLink { KConstellationAppointmentDetail(id: item.id) } label: { appointmentRow(item) }
+                    if apple.isLive(item.id) {
+                        Button { appleItem = item } label: { appointmentRow(item) }.foregroundStyle(.primary)
+                    } else {
+                        NavigationLink { KConstellationAppointmentDetail(id: item.id) } label: { appointmentRow(item) }
+                    }
                 }
             }
             let past = sorted.filter { $0.displayedStart < Calendar.current.startOfDay(for: Date()) }
             if !past.isEmpty {
                 Section("Vergangene Termine") {
                     ForEach(past) { item in
-                        NavigationLink { KConstellationAppointmentDetail(id: item.id) } label: { appointmentRow(item) }
+                        if apple.isLive(item.id) {
+                            Button { appleItem = item } label: { appointmentRow(item) }.foregroundStyle(.primary)
+                        } else {
+                            NavigationLink { KConstellationAppointmentDetail(id: item.id) } label: { appointmentRow(item) }
+                        }
                     }
                 }
             }
         }
         .navigationTitle("Termine")
         .kompassCanvas()
-        .sheet(isPresented: $adding) { AppointmentEditSheet(existing: nil) }
+        .sheet(isPresented: $adding) { NNewAppointmentSheet { adding = false } }
+        .sheet(item: $appleItem) { item in NAppointmentSheet(item: item) { appleItem = nil } }
         .sheet(isPresented: $importingApple) { AppleCalendarImportView() }
     }
     private func appointmentRow(_ item: KAppointment) -> some View {

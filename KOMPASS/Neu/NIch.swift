@@ -73,6 +73,9 @@ struct NIchScreen: View {
                 } header: { Text("Mitteilungen") } footer: {
                     Text("Deine eigenen Erinnerungen (Medikation, Aufgaben, Termine) laufen wie eingestellt weiter.")
                 }
+                Section("Kalender") {
+                    NavigationLink { NCalendarSettings().nSkin() } label: { row("Apple-Kalender", "Live, Kalenderauswahl, Wegzeit", "calendar") }
+                }
                 Section("Daten") {
                     NavigationLink { BackupView().nSkin() } label: { row("Sicherung", "A2 exportieren und einlesen", "externaldrive") }
                     NavigationLink { NDatenView().nSkin() } label: { row("Datenschutz und Export", "Alles bleibt auf dem iPhone", "lock.shield") }
