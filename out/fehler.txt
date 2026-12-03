@@ -1,0 +1,15 @@
+status=0
+    cd /Users/runner/work/KOMPASS/KOMPASS
+    /usr/bin/touch -c /Users/runner/work/KOMPASS/KOMPASS/build/Build/Products/Debug-iphonesimulator/KOMPASS.app
+
+** BUILD SUCCEEDED **
+
+Geraet 8670E6AF-5319-4748-8377-A0562972F623
+--- Absturz-Spuren ---
+--- iPad-Import ---
+2026-12-03 17:06:32.911 Df KOMPASS[28950:14215] (Foundation) KTEST tagesindex 22938543 impuls=Was ging mir heute nicht aus dem Kopf?
+2026-12-03 17:06:40.804 Df KOMPASS[28950:14215] (Foundation) KTEST ipad-import n=1 body=» Was mag ich an mir, das nichts mit Leistung zu tun hat? |  | Heute war ein guter Vag. | Ich bin stolz auf mich. |  | (Handschrift vom iPad) info=3. Dez., 17:06: 1 Eintrag übernommen.
+Übernommen
+
+/Users/runner/Library/Developer/CoreSimulator/Devices/8670E6AF-5319-4748-8377-A0562972F623/data/Containers/Data/Application/9F196221-1582-4DF9-BF54-AF84A35BC75F/Documents/iPadTest/Übernommen:
+KOMPASS-Tagebuch-2026-12-03-1741-5A1E.json
