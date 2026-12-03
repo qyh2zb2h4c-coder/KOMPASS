@@ -36,12 +36,20 @@ final class NLocalAI: ObservableObject {
     private var loadTask: Task<ModelContainer, Error>?
 
     var model: NLocalModel { NLocalModel(rawValue: UserDefaults.standard.string(forKey: Self.modelKey) ?? "") ?? .gross }
-    var isDownloaded: Bool { UserDefaults.standard.string(forKey: Self.readyKey) == model.rawValue }
+    /// Nur ein Blick in die Einstellungen. Beruehrt MLX nicht, damit der App-Start sicher bleibt.
+    nonisolated static var downloadedFlag: Bool {
+        #if targetEnvironment(simulator)
+        return false
+        #else
+        let model = UserDefaults.standard.string(forKey: modelKey) ?? NLocalModel.gross.rawValue
+        return UserDefaults.standard.string(forKey: readyKey) == model
+        #endif
+    }
+    var isDownloaded: Bool { Self.downloadedFlag }
+    private var mlxConfigured = false
 
     private init() {
-        // Wenig GPU-Zwischenspeicher, damit das iPhone genug Arbeitsspeicher behaelt
-        Memory.cacheLimit = 20 * 1024 * 1024
-        phase = isDownloaded ? .ready : .missing
+        phase = Self.downloadedFlag ? .ready : .missing
     }
 
     func select(_ m: NLocalModel) {
@@ -53,6 +61,14 @@ final class NLocalAI: ObservableObject {
 
     /// Laedt das Modell herunter (nur auf ausdruecklichen Wunsch) bzw. in den Speicher.
     func prepare() async throws -> ModelContainer {
+        #if targetEnvironment(simulator)
+        throw NLocalAIError.simulator
+        #else
+        if !mlxConfigured {
+            // Wenig GPU-Zwischenspeicher, damit das iPhone genug Arbeitsspeicher behaelt
+            Memory.cacheLimit = 20 * 1024 * 1024
+            mlxConfigured = true
+        }
         if let container, loadedID == model.rawValue { return container }
         if let loadTask { return try await loadTask.value }
         let m = model
@@ -78,6 +94,7 @@ final class NLocalAI: ObservableObject {
             phase = .failed(error.localizedDescription)
             throw error
         }
+        #endif
     }
 
     /// Gibt den Arbeitsspeicher wieder frei (z. B. beim Wechsel in den Hintergrund).
@@ -162,11 +179,13 @@ struct NTokenizerBridge: MLXLMCommon.Tokenizer {
 
 enum NLocalAIError: LocalizedError {
     case badModel
+    case simulator
     case notDownloaded
     var errorDescription: String? {
         switch self {
         case .notDownloaded: return "Die KI auf dem iPhone ist noch nicht geladen. Lade sie unter Ich → KI auf dem iPhone herunter."
         case .badModel: return "Unbekanntes Modell."
+        case .simulator: return "Im Simulator nicht verfügbar."
         }
     }
 }
