@@ -1,0 +1,31 @@
+status=0
+    cd /Users/runner/work/KOMPASS/KOMPASS
+    /usr/bin/touch -c /Users/runner/work/KOMPASS/KOMPASS/build/Build/Products/Debug-iphonesimulator/KOMPASS.app
+
+** BUILD SUCCEEDED **
+
+Geraet 40A21894-B2EA-46E8-86C3-96B6C28B749F
+--- Sicherungsdateien ---
+total 24
+drwxr-xr-x  4 runner  staff   128 Dec  3 07:11 .
+drwxr-xr-x  3 runner  staff    96 Dec  3 07:11 ..
+-rw-r--r--  1 runner  staff  6144 Dec  3 07:11 KOMPASS-A2-2026-12-03.json
+-rw-r--r--  1 runner  staff   862 Dec  3 07:11 KOMPASS-Zusatz-2026-12-03.json
+{
+  "erstellt" : "2026-12-03T07:11:43Z",
+  "kompass.n.calDefaultsApplied.v1" : [
+    "73DE86D4-5DD0-4D3C-8146-E0D790CC3BE8",
+    "A6911900-60DA-4309-87A1-82CD71E05DD0"
+  ],
+  "kompass.n.calExcluded.v1" : [
+
+  ],
+  "kompass.n.estimates.v1" : {
+    "DD2E0BB1-6228-453A-9A87-4629E8E82904" : 30
+  },
+  "kompass.n.medHours.v1" : 10,
+  "kompass.n.medTakenAt.v1" : 1796271010.6339312,
+  "kompass.n.repair23.2026-12-03 07:11:43.759 Df KOMPASS[10011:817b] (Foundation) KTEST sicherung Gesichert auf dem iPhone. KOMPASS-A2-2026-12-03.json=6144, KOMPASS-Zusatz-2026-12-03.json=862
+2026-12-03 07:11:43.759 Df KOMPASS[10011:817b] (Foundation) KTEST sicherung Gesichert auf dem iPhone. KOMPASS-A2-2026-12-03.json=6144, KOMPASS-Zusatz-2026-12-03.json=862
+2026-12-03 07:12:25.117 Df KOMPASS[10721:893c] (Foundation) KTEST oeffne Steuerunterlagen sortieren laps=3
+2026-12-03 07:12:50.758 Df KOMPASS[10721:893c] (Foundation) KTEST danach Steuerunterlagen sortieren done=true last=Optional(2026-12-03 07:12:28 +0000) laps=4 session=zu
