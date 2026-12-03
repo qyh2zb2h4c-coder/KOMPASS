@@ -193,6 +193,7 @@ struct NRoot: View {
         .onReceive(Timer.publish(every: 60, on: .main, in: .common).autoconnect()) { clock = $0 }
         .onOpenURL { handle($0) }
         .onChange(of: scenePhase) { _, phase in
+            if phase == .background { NLocalAI.shared.unload() }
             guard phase == .active else { return }
             for id in KStepIntentHook.drain() { NWidgetSteps.complete(id) }
             if let url = KQuickAction.take() { handle(url) }

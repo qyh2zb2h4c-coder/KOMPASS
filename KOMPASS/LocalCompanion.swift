@@ -36,7 +36,7 @@ enum AIProvider: String, CaseIterable, Identifiable {
         case .gemini:
             return "Cloud-KI von Google"
         case .local:
-            return "Apple-KI auf deinem iPhone"
+            return "KI auf deinem iPhone, privat"
         }
     }
 }
@@ -660,6 +660,19 @@ enum AIService {
         history: [Message],
         systemInstructions: String
     ) async throws -> String {
+        // 2.7: Wenn die KI auf dem iPhone (MLX) geladen ist, die nehmen. Sonst wie bisher Apple.
+        if await NLocalAI.shared.isDownloaded {
+            let cleaned = clean(history, limit: 24)
+            let messages = cleaned.suffix(16).map { (user: $0.user, text: String($0.text.prefix(6000))) }
+            do {
+                return try await NLocalAI.shared.answer(
+                    instructions: systemInstructions + "\nAntworte immer auf Deutsch.",
+                    messages: Array(messages)
+                )
+            } catch {
+                throw AIError.message("KI auf dem iPhone: \(error.localizedDescription)")
+            }
+        }
         #if canImport(FoundationModels)
         if #available(iOS 26.0, *) {
             let model = SystemLanguageModel.default

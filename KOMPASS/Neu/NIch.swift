@@ -32,6 +32,9 @@ struct NIchScreen: View {
                     Button { showReview = true } label: { row("Wochenrückblick", "Was diese Woche geschafft ist", "chart.bar") }
                         .foregroundStyle(.primary)
                 }
+                Section("KI") {
+                    NavigationLink { NLocalAIView().nSkin() } label: { row("KI auf dem iPhone", NLocalAI.shared.isDownloaded ? "Geladen, privat auf dem Gerät" : "Einmal herunterladen, dann privat", "cpu") }
+                }
                 Section("Gesundheit") {
                     NavigationLink { NMedikationView().nSkin() } label: { row("Medikation", "Einnahme, Vorrat, Uhrzeiten", "pills") }
                     NavigationLink { NJournalView().nSkin() } label: { row("Journal", "Tagebuch, Selbstwert und Gefühle", "heart.text.square") }

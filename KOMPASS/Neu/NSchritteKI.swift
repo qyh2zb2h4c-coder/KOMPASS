@@ -37,7 +37,23 @@ enum NStepIdeas {
     }
 
     /// Liefert 3 bis 7 Schritte. Erst Apple Intelligence, dann Vorlage, dann ein allgemeiner Ablauf.
+    @MainActor
     static func suggest(for title: String, notes: String = "") async -> (steps: [String], source: String) {
+        // 2.7: Zuerst die KI auf dem iPhone (MLX), wenn geladen
+        if NLocalAI.shared.isDownloaded,
+           let raw = try? await NLocalAI.shared.answer(
+               instructions: """
+               Du hilfst einem Menschen mit ADHS, eine Alltagsaufgabe in kleine, machbare Schritte zu zerlegen.
+               Antworte nur mit 3 bis 7 Schritten, jeder in einer eigenen Zeile, ohne Nummern, ohne Erklärungen, auf Deutsch.
+               Jeder Schritt höchstens 6 Wörter und eine sichtbare Handlung. Der erste Schritt dauert höchstens 2 Minuten.
+               """,
+               messages: [(true, notes.isEmpty ? "Aufgabe: \(title)" : "Aufgabe: \(title)\nHinweis: \(notes)")],
+               maxTokens: 200) {
+            let steps = raw.split(whereSeparator: \.isNewline)
+                .map { $0.trimmingCharacters(in: .whitespaces.union(CharacterSet(charactersIn: "-•*0123456789.)"))) }
+                .filter { !$0.isEmpty && $0.count < 80 }
+            if steps.count >= 2 { return (Array(steps.prefix(7)), "KI auf dem iPhone") }
+        }
         #if canImport(FoundationModels)
         if #available(iOS 26.0, *), aiAvailable, let steps = try? await NStepAI.ask(title: title, notes: notes), steps.count >= 2 {
             return (steps, "Apple Intelligence")
@@ -118,7 +134,7 @@ struct NStepIdeasSheet: View {
                     Text(title)
                 } footer: {
                     if !loading {
-                        Text(source == "Apple Intelligence" ? "Vorschlag von Apple Intelligence, direkt auf deinem iPhone. Nichts verlässt das Gerät."
+                        Text(source == "KI auf dem iPhone" || source == "Apple Intelligence" ? "Vorschlag der KI auf deinem iPhone. Nichts verlässt das Gerät."
                              : (source == "Vorlage" ? "Vorschlag aus einer Vorlage." : "Allgemeiner Ablauf. Mit Apple Intelligence werden die Vorschläge genauer."))
                     }
                 }

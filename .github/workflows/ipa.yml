@@ -42,6 +42,9 @@ jobs:
           fi
           xcodegen --version
 
+      - name: Metal-Toolchain sicherstellen (lokale KI)
+        run: xcodebuild -downloadComponent MetalToolchain || echo 'bereits vorhanden'
+
       - name: Xcode Projekt erstellen
         run: xcodegen generate
 
@@ -51,6 +54,7 @@ jobs:
           set -euo pipefail
 
           xcodebuild \
+            -skipMacroValidation -skipPackagePluginValidation \
             -project KOMPASS.xcodeproj \
             -scheme KOMPASS \
             -configuration Release \

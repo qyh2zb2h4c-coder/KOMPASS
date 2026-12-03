@@ -269,7 +269,7 @@ struct JournalAIAdviceView: View {
         pendingQuestion = nil
         let chosenProvider = provider
         let key = chosenProvider == .groq ? AIKeychain.read(for: .groq) : ""
-        let bodyLimit = chosenProvider == .local ? 950 : 8000
+        let bodyLimit = chosenProvider == .local && !NLocalAI.shared.isDownloaded ? 950 : 8000
         let body = String(current.body.prefix(bodyLimit))
         let title = String(current.title.prefix(200))
         let context = """
