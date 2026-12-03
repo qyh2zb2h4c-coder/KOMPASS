@@ -18,6 +18,7 @@ private struct NTaskSheet: Identifiable {
 struct NPlanScreen: View {
     @EnvironmentObject private var state: AppState
     @ObservedObject private var calendar = CalendarStore.shared
+    @ObservedObject private var appleCalendar = NAppleCalendar.shared
     @Environment(\.nPalette) private var p
     @Binding var segment: NPlanSegment
     let open: (NSession) -> Void
@@ -69,8 +70,8 @@ struct NPlanScreen: View {
             }
         }
         .sheet(isPresented: $addTask) { AddTaskSheet().nSkin() }
-        .sheet(isPresented: $addAppointment) { AppointmentEditSheet(existing: nil).nSkin() }
-        .sheet(item: $appointment) { item in NavigationStack { AppointmentDetailView(id: item.id) } }
+        .sheet(isPresented: $addAppointment) { NNewAppointmentSheet { addAppointment = false }.nSkin() }
+        .sheet(item: $appointment) { item in NAppointmentSheet(item: item) { appointment = nil } }
     }
 
     private var segments: some View {
@@ -107,7 +108,7 @@ struct NPlanScreen: View {
     private func hasSomething(_ date: Date) -> Bool {
         let cal = Calendar.current
         return state.tasks.contains { !$0.done && ($0.nextDueDate.map { cal.isDate($0, inSameDayAs: date) } ?? false) }
-            || calendar.entries.contains { cal.isDate($0.displayedStart, inSameDayAs: date) }
+            || NCalendarMerge.entries.contains { cal.isDate($0.displayedStart, inSameDayAs: date) }
     }
 
     private var weekStrip: some View {
@@ -153,7 +154,7 @@ struct NPlanScreen: View {
         let tasks: [TaskItem] = isToday ? NToday.available(state.tasks)
             : state.tasks.filter { !$0.done && ($0.nextDueDate.map { cal.isDate($0, inSameDayAs: date) } ?? false) }
         let doneToday = isToday ? state.tasks.filter { $0.lastCompletedDate.map { cal.isDateInToday($0) } ?? false } : []
-        let dates = calendar.entries.filter { cal.isDate($0.displayedStart, inSameDayAs: date) }.sorted { $0.displayedStart < $1.displayedStart }
+        let dates = NCalendarMerge.entries.filter { cal.isDate($0.displayedStart, inSameDayAs: date) }.sorted { $0.displayedStart < $1.displayedStart }
         return VStack(spacing: 12) {
             NSectionLabel(text: isToday ? "Heute" : NFormat.relativeDay(date))
             if tasks.isEmpty && dates.isEmpty && doneToday.isEmpty {
@@ -199,7 +200,7 @@ struct NPlanScreen: View {
                 Image(systemName: item.isAnnualBirthday ? "gift" : "calendar").foregroundStyle(p.heroTop).frame(width: 26)
                 VStack(alignment: .leading, spacing: 2) {
                     Text(item.title).font(.system(size: 15, weight: .semibold, design: .rounded)).foregroundStyle(p.ink)
-                    Text(item.isAnnualBirthday ? "Geburtstag" : NFormat.time(item.displayedStart))
+                    Text(item.isAnnualBirthday ? "Geburtstag" : (NCalendarMerge.isAllDay(item) ? "Ganztägig" : NFormat.time(item.displayedStart)))
                         .font(.system(size: 12, design: .rounded)).foregroundStyle(p.sub)
                 }
                 Spacer()

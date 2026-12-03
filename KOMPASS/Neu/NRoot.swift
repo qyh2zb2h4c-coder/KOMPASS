@@ -189,6 +189,7 @@ struct NRoot: View {
             for id in KStepIntentHook.drain() { NWidgetSteps.complete(id) }
             if let url = KQuickAction.take() { handle(url) }
             checkReview()
+            NAppleCalendar.shared.reload()
             publishWidgets()
             KApplianceMirror.publish()
             if let scan = KApplianceScan.takePending() { scanPopup = scan }
@@ -219,7 +220,10 @@ struct NRoot: View {
             guard shot == nil else { return }
             await KOMPASSReminders.syncAllAppointments(CalendarStore.shared.entries)
             await KOMPASSReminders.syncAllTasks(state.tasks)
-            await NNotify.syncTransitions(CalendarStore.shared.entries)
+            await NAppleCalendar.shared.start()
+            await NNotify.syncTransitions(NCalendarMerge.entries)
+            NTravel.scheduleAll()
+            publishWidgets()
         }
     }
 
@@ -348,7 +352,7 @@ struct NRoot: View {
     }
 
     private func publishWidgets() {
-        KWidgetBridge.publish(tasks: state.tasks, settings: state.settings, appointments: CalendarStore.shared.entries)
+        KWidgetBridge.publish(tasks: state.tasks, settings: state.settings, appointments: NCalendarMerge.entries)
     }
 
     private func handle(_ url: URL) {
@@ -392,6 +396,7 @@ struct NRoot: View {
         case "machen": tab = .jetzt
         case "plan": tab = .plan
         case "woche": tab = .plan; planSegment = .woche
+        case "kalender": tab = .plan; planSegment = .kalender
         case "kopf": tab = .kopf
         case "zentrale", "f1", "fcn", "tor": tab = .zentrale
         case "zeit":

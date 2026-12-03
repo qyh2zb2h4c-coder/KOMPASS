@@ -317,6 +317,10 @@ enum NCaptureParser {
         switch kind {
         case .termin:
             let start = guess.date ?? Calendar.current.date(byAdding: .hour, value: 1, to: Date()) ?? Date()
+            // 2.5: Mit Apple-Kalender direkt dort speichern
+            if NAppleCalendar.shared.create(title: guess.kind == .termin ? guess.title : text, start: start) != nil {
+                return ("Im Apple-Kalender: " + NFormat.relativeDay(start) + ", " + NFormat.time(start), nil)
+            }
             var item = KAppointment(title: guess.kind == .termin ? guess.title : text, start: start)
             item.reminderMinutesBefore = 60
             CalendarStore.shared.save(item)

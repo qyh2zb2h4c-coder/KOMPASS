@@ -18,6 +18,7 @@ enum NSession: Identifiable, Equatable {
 struct NNowScreen: View {
     @EnvironmentObject private var state: AppState
     @ObservedObject private var calendar = CalendarStore.shared
+    @ObservedObject private var appleCalendar = NAppleCalendar.shared
     @Environment(\.nPalette) private var p
     @Environment(\.nMotion) private var motion
     @AppStorage("kompass.today.energy.v1") private var energy = ""
@@ -97,7 +98,7 @@ struct NNowScreen: View {
         }
         .sheet(isPresented: $showTimers) { NHaushaltView().nSkin() }
         .sheet(item: $estimateTask) { task in NEstimateSheet(task: task) }
-        .sheet(item: $appointment) { item in NavigationStack { AppointmentDetailView(id: item.id) } }
+        .sheet(item: $appointment) { item in NAppointmentSheet(item: item) { appointment = nil } }
         .onReceive(NotificationCenter.default.publisher(for: KTimerStore.didChange)) { _ in timerRevision += 1 }
         .onReceive(NotificationCenter.default.publisher(for: NZentraleCache.changed)) { _ in zentraleSoon = NZentraleCache.soon() }
         .task {
@@ -199,7 +200,7 @@ struct NNowScreen: View {
     private var soon: KAppointment? {
         let now = Date()
         // 2.4: Sechs Stunden voraus, damit die Zeit sichtbar wird, bevor es knapp ist
-        return calendar.entries.filter { !$0.isAnnualBirthday && $0.displayedStart > now.addingTimeInterval(-10 * 60) && $0.displayedStart < now.addingTimeInterval(6 * 3600) }
+        return NCalendarMerge.entries.filter { !$0.isAnnualBirthday && !NCalendarMerge.isAllDay($0) && $0.displayedStart > now.addingTimeInterval(-10 * 60) && $0.displayedStart < now.addingTimeInterval(6 * 3600) }
             .min { $0.displayedStart < $1.displayedStart }
     }
 
@@ -383,7 +384,7 @@ struct NNowScreen: View {
 
     private var nextAppointment: KAppointment? {
         let start = Calendar.current.startOfDay(for: Date())
-        return calendar.entries.filter { $0.isAnnualBirthday ? $0.displayedStart >= start : $0.displayedStart >= Date() }
+        return NCalendarMerge.entries.filter { $0.isAnnualBirthday || NCalendarMerge.isAllDay($0) ? $0.displayedStart >= start : $0.displayedStart >= Date() }
             .min { $0.displayedStart < $1.displayedStart }
     }
 }
