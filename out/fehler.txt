@@ -1,0 +1,21 @@
+status=0
+    cd /Users/runner/work/KOMPASS/KOMPASS
+    /usr/bin/touch -c /Users/runner/work/KOMPASS/KOMPASS/build/Build/Products/Debug-iphonesimulator/KOMPASS.app
+
+** BUILD SUCCEEDED **
+
+Geraet 8670E6AF-5319-4748-8377-A0562972F623
+--- Absturz-Spuren ---
+--- Handschrift-Test ---
+test-status=0
+Ignoring --strip-bitcode because --sign was not passed
+Ignoring --strip-bitcode because --sign was not passed
+Test Case '-[KOMPASSUITests.HandschriftTests testAlterAufbau]' started.
+HANDTEST legacy=true Striche: 0 blattNochOffen=true
+Test Case '-[KOMPASSUITests.HandschriftTests testAlterAufbau]' passed (29.174 seconds).
+Test Case '-[KOMPASSUITests.HandschriftTests testNeuerAufbau]' started.
+HANDTEST legacy=false Striche: 0 blattNochOffen=true
+Test Case '-[KOMPASSUITests.HandschriftTests testNeuerAufbau]' passed (23.268 seconds).
+Test Suite 'HandschriftTests' passed at 2026-12-03 15:33:33.730.
+Test Suite 'KOMPASSUITests.xctest' passed at 2026-12-03 15:33:33.731.
+Test Suite 'All tests' passed at 2026-12-03 15:33:33.731.
