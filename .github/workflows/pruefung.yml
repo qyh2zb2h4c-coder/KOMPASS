@@ -9,7 +9,7 @@ permissions:
 
 jobs:
   simulator:
-    runs-on: macos-15
+    runs-on: macos-26
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
@@ -23,6 +23,7 @@ jobs:
           mkdir -p out
           command -v xcodegen >/dev/null 2>&1 || brew install xcodegen
           xcodegen generate
+          xcodebuild -version > out/xcode.txt
           xcodebuild -downloadComponent MetalToolchain || echo 'Metal-Toolchain: bereits da oder nicht noetig'
           xcodebuild -skipMacroValidation -skipPackagePluginValidation -project KOMPASS.xcodeproj -scheme KOMPASS -configuration Debug -sdk iphonesimulator \
             -destination 'generic/platform=iOS Simulator' -derivedDataPath build CODE_SIGNING_ALLOWED=NO build > out/build-log.txt 2>&1

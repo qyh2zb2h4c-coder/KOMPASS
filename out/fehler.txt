@@ -1,7 +1,0 @@
-xcodebuild: error: Could not resolve package dependencies:
-status=74
-
-2026-12-03 10:51:31.544 xcodebuild[1378:7562] Writing error result bundle to /var/folders/9d/l02zfgrs7c16twd3wbpdmhkc0000gn/T/ResultBundle_2026-03-12_10-51-0031.xcresult
-xcodebuild: error: Could not resolve package dependencies:
-  Failed to resolve dependencies Dependencies could not be resolved because 'mlx-swift' >= 0.31.5 contains incompatible tools version (6.3.0) and root depends on 'mlx-swift' 0.33.0..<0.34.0.
-
