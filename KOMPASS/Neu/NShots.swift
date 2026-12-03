@@ -33,6 +33,13 @@ struct NLegacyShotView: View {
         case "einstellungen": NavigationStack { NDatenView() }.nSkin()
         case "nfc": NavigationStack { NNfcInfo() }.nSkin()
         case "fokus": if let task { NFocusView(taskID: task.id) {} }
+        case "kopfleeren", "kopfleeren-sprechen", "kopfleeren-gespraech":
+            NavigationStack { NBrainDumpView() }.nSkin()
+                .onAppear { UserDefaults.standard.set(name == "kopfleeren" ? 0 : (name == "kopfleeren-sprechen" ? 1 : 2), forKey: "kompass.n.dumpMode.v1") }
+        case "haushalt": NavigationStack { NHouseTipsView() }.nSkin()
+        case "haushalt-tipp": NavigationStack { NHouseTipView(tip: NHouseContent.tips[0]) }.nSkin()
+        case "haushalt-frage": NavigationStack { NHouseAskView(tip: NHouseContent.tips[0]) }.nSkin()
+        case "stimme": NavigationStack { NVoicePickerView() }.nSkin()
         default: Text(name)
         }
     }

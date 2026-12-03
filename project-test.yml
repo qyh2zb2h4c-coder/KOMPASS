@@ -1,0 +1,22 @@
+include:
+  - project.yml
+targets:
+  KOMPASSUITests:
+    type: bundle.ui-testing
+    platform: iOS
+    sources: [UITests]
+    dependencies:
+      - target: KOMPASS
+    settings:
+      base:
+        GENERATE_INFOPLIST_FILE: YES
+        TEST_TARGET_NAME: KOMPASS
+        PRODUCT_BUNDLE_IDENTIFIER: de.kompass.privat.uitests
+schemes:
+  KOMPASS:
+    build:
+      targets:
+        KOMPASS: all
+    test:
+      targets:
+        - KOMPASSUITests

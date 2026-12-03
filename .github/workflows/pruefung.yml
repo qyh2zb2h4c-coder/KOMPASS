@@ -1,0 +1,88 @@
+name: Pruefung 2.0 Simulator (voruebergehend)
+
+on:
+  push:
+    branches: ['pruefung/**']
+
+permissions:
+  contents: write
+
+jobs:
+  simulator:
+    runs-on: macos-26
+    timeout-minutes: 70
+    steps:
+      - uses: actions/checkout@v4
+      - uses: maxim-lobanov/setup-xcode@v1
+        with:
+          xcode-version: latest-stable
+      - name: Bauen fuer den Simulator
+        shell: bash
+        run: |
+          set +e
+          mkdir -p out
+          command -v xcodegen >/dev/null 2>&1 || brew install xcodegen
+          xcodegen generate --spec project-test.yml
+          xcodebuild -version > out/xcode.txt
+          xcodebuild -downloadComponent MetalToolchain || echo 'Metal-Toolchain: bereits da oder nicht noetig'
+          xcodebuild -skipMacroValidation -skipPackagePluginValidation -project KOMPASS.xcodeproj -scheme KOMPASS -configuration Debug -sdk iphonesimulator \
+            -destination 'generic/platform=iOS Simulator' -derivedDataPath build CODE_SIGNING_ALLOWED=NO build > out/build-log.txt 2>&1
+          status=$?
+          grep -E "error:|warning: unre|fatal" out/build-log.txt | sort -u | head -150 > out/fehler.txt || true
+          echo "status=$status" >> out/fehler.txt
+          tail -5 out/build-log.txt >> out/fehler.txt
+          rm -f out/build-log.txt
+          echo "BUILD_STATUS=$status" >> $GITHUB_ENV
+      - name: Bildschirmfotos
+        if: env.BUILD_STATUS == '0'
+        shell: bash
+        run: |
+          set -uo pipefail
+          APP="$(find build/Build/Products/Debug-iphonesimulator -maxdepth 1 -name 'KOMPASS.app' -print -quit)"
+          UDID=$(xcrun simctl list devices available -j | python3 -c "import json,sys; d=json.load(sys.stdin)['devices']; print(next(x['udid'] for k in sorted(d, reverse=True) for x in d[k] if x['name'].startswith('iPhone 1') and 'Pro Max' not in x['name'] and 'Plus' not in x['name']))")
+          echo "Geraet $UDID" >> out/fehler.txt
+          xcrun simctl boot "$UDID"
+          xcrun simctl bootstatus "$UDID" -b
+          xcrun simctl status_bar "$UDID" override --time 9:41 --batteryState charged --batteryLevel 100 || true
+          xcrun simctl install "$UDID" "$APP"
+          BID=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$APP/Info.plist")
+          xcrun simctl privacy "$UDID" grant all "$BID" || true
+          xcrun simctl privacy "$UDID" grant calendar "$BID" || true
+          xcrun simctl privacy "$UDID" grant location "$BID" || true
+          shot() {
+            name=$1; shift
+            xcrun simctl terminate "$UDID" "$BID" >/dev/null 2>&1 || true
+            xcrun simctl launch "$UDID" "$BID" -NShot "$@" >/dev/null 2>&1 || echo "launch fail $name" >> out/fehler.txt
+            sleep ${WAIT:-7}
+            xcrun simctl io "$UDID" screenshot "out/$name.png" >/dev/null 2>&1 || echo "shot fail $name" >> out/fehler.txt
+          }
+          WAIT=12 shot jetzt now -NTime 10
+          echo "--- Absturz-Spuren ---" >> out/fehler.txt
+          xcrun simctl spawn "$UDID" log show --last 2m --predicate 'process == "KOMPASS"' --style compact 2>/dev/null | grep -iE "fatal|crash|terminat|exception|dyld|abort" | head -40 >> out/fehler.txt || true
+          WAIT=8 shot kopf kopf -NTime 10
+          WAIT=8 shot kopfleeren alt-kopfleeren -NTime 10
+          WAIT=8 shot kopfleeren-sprechen alt-kopfleeren-sprechen -NTime 10
+          WAIT=8 shot kopfleeren-gespraech alt-kopfleeren-gespraech -NTime 10
+          WAIT=8 shot haushalt alt-haushalt -NTime 10
+          WAIT=8 shot haushalt-tipp alt-haushalt-tipp -NTime 10
+          WAIT=8 shot haushalt-frage alt-haushalt-frage -NTime 10
+          WAIT=8 shot stimme alt-stimme -NTime 10
+          WAIT=8 shot ich ich -NTime 10
+          WAIT=10 shot hand hand-test -NTime 10
+          xcrun simctl spawn "$UDID" log show --last 3m --predicate 'process == "KOMPASS"' --style compact 2>/dev/null | grep -iE "fatal|crash" | head -40 >> out/fehler.txt || true
+          xcrun simctl shutdown "$UDID" || true
+          echo "--- Handschrift-Test ---" >> out/fehler.txt
+          TEST_RUNNER_SHOT_DIR="$PWD/out" xcodebuild -skipMacroValidation -skipPackagePluginValidation -project KOMPASS.xcodeproj -scheme KOMPASS -configuration Debug \
+            -destination "platform=iOS Simulator,id=$UDID" -derivedDataPath build CODE_SIGNING_ALLOWED=NO test > out/test-log.txt 2>&1
+          echo "test-status=$?" >> out/fehler.txt
+          grep -E "HANDTEST|error:|Test Case|failed|passed" out/test-log.txt | head -40 >> out/fehler.txt
+          tail -30 out/test-log.txt > out/test-tail.txt
+          rm -f out/test-log.txt
+      - name: Ergebnis ablegen
+        if: always()
+        run: |
+          git config user.name pruefung
+          git config user.email pruefung@users.noreply.github.com
+          git add -f out
+          git commit -qm "Pruefergebnis" || true
+          git push -q origin HEAD:${GITHUB_REF_NAME}

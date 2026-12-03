@@ -62,14 +62,43 @@ enum NHandwriting {
     }
 }
 
-/// Liniertes Papier mit PencilKit. Mit dem Finger oder Stift schreiben.
+/// Liniertes Papier mit PencilKit. Mit dem Finger schreiben (auf dem iPhone gibt es keinen Apple Pencil).
+/// 2.8: Damit Fingerstriche nicht vom Blatt-Fenster (Wischen zum Schliessen) geschluckt werden,
+/// warten fremde Wisch-Gesten jetzt auf die Zeichen-Geste. Gescrollt wird mit zwei Fingern.
 struct NHandCanvas: UIViewRepresentable {
     @Binding var drawing: PKDrawing
     var tool: PKTool
     let dark: Bool
 
+    /// Nur fuer den Test im Simulator: alter Aufbau ohne die Korrekturen aus 2.8.
+    static var legacy: Bool {
+        #if targetEnvironment(simulator)
+        return UserDefaults.standard.bool(forKey: "NHandLegacy")
+        #else
+        return false
+        #endif
+    }
+
+    final class Canvas: PKCanvasView {
+        var claimGestures = true
+        override func didMoveToWindow() {
+            super.didMoveToWindow()
+            guard claimGestures, window != nil else { return }
+            // Alle Wisch-Gesten der umgebenden Ansichten (z. B. das Blatt zum Schliessen) warten auf das Zeichnen.
+            var view = superview
+            while let v = view {
+                for g in v.gestureRecognizers ?? [] where g is UIPanGestureRecognizer && g !== drawingGestureRecognizer {
+                    g.require(toFail: drawingGestureRecognizer)
+                }
+                view = v.superview
+            }
+        }
+    }
+
     func makeUIView(context: Context) -> PKCanvasView {
-        let v = PKCanvasView()
+        let legacy = Self.legacy
+        let v = Canvas()
+        v.claimGestures = !legacy
         v.drawingPolicy = .anyInput
         v.backgroundColor = .clear
         v.isOpaque = false
@@ -77,17 +106,38 @@ struct NHandCanvas: UIViewRepresentable {
         v.tool = tool
         v.delegate = context.coordinator
         v.alwaysBounceVertical = true
-        v.contentSize = CGSize(width: 0, height: 3000)
+        if !legacy {
+            v.drawingGestureRecognizer.isEnabled = true
+            v.panGestureRecognizer.minimumNumberOfTouches = 2
+            v.contentSize = CGSize(width: 1, height: 3000)
+        } else {
+            v.contentSize = CGSize(width: 0, height: 3000)
+        }
         v.overrideUserInterfaceStyle = dark ? .dark : .light
+        v.accessibilityIdentifier = "handCanvas"
+        context.coordinator.lastTool = toolKey
         return v
     }
+
+    private var toolKey: String {
+        if let ink = tool as? PKInkingTool { return "ink-\(ink.color.description)-\(ink.width)" }
+        return "eraser"
+    }
+
     func updateUIView(_ v: PKCanvasView, context: Context) {
-        v.tool = tool
+        if Self.legacy {
+            v.tool = tool
+        } else if context.coordinator.lastTool != toolKey {
+            // Nur bei echtem Wechsel setzen, sonst wuerde ein laufender Strich abgebrochen.
+            v.tool = tool
+            context.coordinator.lastTool = toolKey
+        }
         if v.drawing != drawing { v.drawing = drawing }
     }
     func makeCoordinator() -> Coordinator { Coordinator(self) }
     final class Coordinator: NSObject, PKCanvasViewDelegate {
         let parent: NHandCanvas
+        var lastTool = ""
         init(_ p: NHandCanvas) { parent = p }
         func canvasViewDrawingDidChange(_ canvasView: PKCanvasView) { parent.drawing = canvasView.drawing }
     }
@@ -169,7 +219,7 @@ struct NDiaryEditor: View {
             hand = startHandwriting
             if !hand { DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { focus = true } }
         }
-        .interactiveDismissDisabled(hasContent)
+        .interactiveDismissDisabled(hasContent || (hand && !NHandCanvas.legacy))
     }
 
     private var header: some View {
@@ -269,6 +319,10 @@ struct NDiaryEditor: View {
             .background(p.card)
             .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
             .padding(.horizontal, 12)
+            #if targetEnvironment(simulator)
+            Text("Striche: \(drawing.strokes.count)").font(.caption2).foregroundStyle(p.faint)
+                .accessibilityIdentifier("strokeCount")
+            #endif
             HStack(spacing: 12) {
                 ForEach(0..<3, id: \.self) { i in
                     Button { penColor = i; eraser = false; NHaptic.tap() } label: {

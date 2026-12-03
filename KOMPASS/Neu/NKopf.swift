@@ -1,6 +1,6 @@
 import SwiftUI
 
-// 2.0: "Kopf" – der Eingang fuer Unsortiertes, Journal, Arztzettel, Begleiter und
+// 2.0: "Kopf" – der Eingang fuer Unsortiertes, Journal, Arztzettel, Haushalt-Tipps (2.8, statt Begleiter) und
 // der Notausgang "Zu viel gerade". Die bestehenden Ansichten bleiben dahinter erreichbar.
 
 struct NKopfScreen: View {
@@ -50,8 +50,8 @@ struct NKopfScreen: View {
                 LazyVGrid(columns: [GridItem(.flexible(), spacing: 10), GridItem(.flexible(), spacing: 10)], spacing: 10) {
                     NavigationLink { NJournalView().nSkin() } label: { tile("Journal", "Wie war dein Tag?", "book.closed") }
                     NavigationLink { NArztzettel().nSkin() } label: { tile("Arztzettel", doctorCount == 0 ? "Nichts offen" : "\(doctorCount) offene Punkte", "list.clipboard") }
-                    NavigationLink { LocalCompanionView().nSkin() } label: { tile("Begleiter", "Laut denken", "bubble.left.and.bubble.right") }
-                    NavigationLink { NBrainDumpView().nSkin() } label: { tile("Kopf leeren", "Die KI sortiert", "sparkles") }
+                    NavigationLink { NBrainDumpView().nSkin() } label: { tile("Kopf leeren", "Schreiben, sprechen, reden", "sparkles") }
+                    NavigationLink { NHouseTipsView().nSkin() } label: { tile("Haushalt-Tipps", "Anleitungen und Fragen", "house") }
                     NavigationLink { ThoughtsView().nSkin() } label: { tile("Alle Gedanken", "Nach Thema", "tray.full") }
                 }
                 .buttonStyle(.plain)
