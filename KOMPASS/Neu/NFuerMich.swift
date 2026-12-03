@@ -81,8 +81,8 @@ struct NForMeView: View {
             ZStack {
                 LinearGradient(colors: [nColor(0xFF6B8A), nColor(0xB57BFF), nColor(0x5B8CFF)], startPoint: .topLeading, endPoint: .bottomTrailing)
                 RadialGradient(colors: [.white.opacity(0.25), .clear], center: .topTrailing, startRadius: 0, endRadius: 220)
-            },
-            in: RoundedRectangle(cornerRadius: 26, style: .continuous))
+            }
+            .clipShape(RoundedRectangle(cornerRadius: 26, style: .continuous)))
         .shadow(color: nColor(0xB57BFF, 0.35), radius: 18, y: 8)
         .accessibilityElement(children: .contain)
     }

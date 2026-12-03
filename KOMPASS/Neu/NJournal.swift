@@ -144,8 +144,8 @@ struct NJournalView: View {
             ZStack(alignment: .topTrailing) {
                 p.card
                 Image(systemName: "book.closed.fill").font(.system(size: 90)).foregroundStyle(p.accent.opacity(0.08)).offset(x: 14, y: -10)
-            },
-            in: RoundedRectangle(cornerRadius: 24, style: .continuous))
+            }
+            .clipShape(RoundedRectangle(cornerRadius: 24, style: .continuous)))
         .overlay(RoundedRectangle(cornerRadius: 24, style: .continuous).strokeBorder(p.cardBorder))
     }
 
