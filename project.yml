@@ -41,8 +41,6 @@ targets:
         product: MLXLLM
       - package: MLXSwiftLM
         product: MLXLMCommon
-      - package: MLXSwiftLM
-        product: MLXHuggingFace
       - package: MLXSwift
         product: MLX
       - package: SwiftHuggingFace

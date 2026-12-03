@@ -2,7 +2,6 @@ import SwiftUI
 import MLX
 import MLXLLM
 import MLXLMCommon
-import MLXHuggingFace
 import HuggingFace
 import Tokenizers
 
@@ -60,7 +59,7 @@ final class NLocalAI: ObservableObject {
         let fresh = !isDownloaded
         phase = fresh ? .downloading(0) : .loading
         let task = Task { () throws -> ModelContainer in
-            try await #huggingFaceLoadModelContainer(configuration: m.configuration) { progress in
+            try await loadModelContainer(from: NHubDownloader(), using: NTokenizerLoader(), configuration: m.configuration) { progress in
                 let value = progress.fractionCompleted
                 Task { @MainActor in
                     if case .downloading = NLocalAI.shared.phase { NLocalAI.shared.phase = .downloading(value) }
@@ -123,9 +122,53 @@ final class NLocalAI: ObservableObject {
     }
 }
 
+// MARK: - Bruecken zu Hugging Face (ohne Makros, damit der Build ueberall klappt)
+
+struct NHubDownloader: MLXLMCommon.Downloader {
+    private let upstream = HubClient()
+
+    func download(id: String, revision: String?, matching patterns: [String], useLatest: Bool,
+                  progressHandler: @Sendable @escaping (Foundation.Progress) -> Void) async throws -> URL {
+        guard let repoID = Repo.ID(rawValue: id) else { throw NLocalAIError.badModel }
+        return try await upstream.downloadSnapshot(of: repoID, revision: revision ?? "main", matching: patterns,
+                                                   progressHandler: { @MainActor progress in progressHandler(progress) })
+    }
+}
+
+struct NTokenizerLoader: MLXLMCommon.TokenizerLoader {
+    func load(from directory: URL) async throws -> any MLXLMCommon.Tokenizer {
+        NTokenizerBridge(upstream: try await Tokenizers.AutoTokenizer.from(modelFolder: directory))
+    }
+}
+
+struct NTokenizerBridge: MLXLMCommon.Tokenizer {
+    let upstream: any Tokenizers.Tokenizer
+    func encode(text: String, addSpecialTokens: Bool) -> [Int] { upstream.encode(text: text, addSpecialTokens: addSpecialTokens) }
+    func decode(tokenIds: [Int], skipSpecialTokens: Bool) -> String { upstream.decode(tokens: tokenIds, skipSpecialTokens: skipSpecialTokens) }
+    func convertTokenToId(_ token: String) -> Int? { upstream.convertTokenToId(token) }
+    func convertIdToToken(_ id: Int) -> String? { upstream.convertIdToToken(id) }
+    var bosToken: String? { upstream.bosToken }
+    var eosToken: String? { upstream.eosToken }
+    var unknownToken: String? { upstream.unknownToken }
+    func applyChatTemplate(messages: [[String: any Sendable]], tools: [[String: any Sendable]]?,
+                           additionalContext: [String: any Sendable]?) throws -> [Int] {
+        do {
+            return try upstream.applyChatTemplate(messages: messages, tools: tools, additionalContext: additionalContext)
+        } catch Tokenizers.TokenizerError.missingChatTemplate {
+            throw MLXLMCommon.TokenizerError.missingChatTemplate
+        }
+    }
+}
+
 enum NLocalAIError: LocalizedError {
+    case badModel
     case notDownloaded
-    var errorDescription: String? { "Die KI auf dem iPhone ist noch nicht geladen. Lade sie unter Ich → KI auf dem iPhone herunter." }
+    var errorDescription: String? {
+        switch self {
+        case .notDownloaded: return "Die KI auf dem iPhone ist noch nicht geladen. Lade sie unter Ich → KI auf dem iPhone herunter."
+        case .badModel: return "Unbekanntes Modell."
+        }
+    }
 }
 
 // MARK: - Einstellungen
