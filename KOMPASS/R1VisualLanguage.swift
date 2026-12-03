@@ -236,47 +236,6 @@ struct KR1LiveSurface: View {
     }
 }
 
-struct KR1FluidField: View {
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @Environment(\.scenePhase) private var phase
-    @AppStorage(KR1Motion.key) private var motion = "lebendig"
-    @AppStorage("kompass.visuals.liveWorlds.v1") private var liveWorlds = true
-    @AppStorage("kompass.visuals.calm.v1") private var calm = false
-    @State private var drift = false
-    var body: some View {
-        GeometryReader { geometry in
-            let animated = motion == "wow" && KR1Motion.shouldAnimate(reduceMotion: reduceMotion, mode: motion) && liveWorlds && !calm && phase == .active
-            ZStack {
-                KR1Palette.night
-                LinearGradient(colors: [KR1Palette.midnight.opacity(0.7), KR1Palette.night, KR1Palette.midnight.opacity(0.9)], startPoint: .topLeading, endPoint: .bottomTrailing)
-                blob(KR1Palette.violet, w: geometry.size.width * 0.94, h: geometry.size.height * 0.48)
-                    .offset(x: animated && drift ? 145 : -85, y: animated && drift ? -135 : -245)
-                blob(KR1Palette.electric, w: geometry.size.width * 1.04, h: geometry.size.height * 0.43)
-                    .offset(x: animated && drift ? -135 : 90, y: animated && drift ? geometry.size.height * 0.21 : geometry.size.height * 0.45)
-                blob(KR1Palette.pink, w: geometry.size.width * 0.76, h: geometry.size.height * 0.34)
-                    .offset(x: animated && drift ? 95 : -110, y: geometry.size.height * 0.57)
-                LinearGradient(colors: [.clear, KR1Palette.night.opacity(0.45), KR1Palette.night.opacity(0.72)], startPoint: .top, endPoint: .bottom)
-            }
-            .frame(width: geometry.size.width, height: geometry.size.height)
-            .clipped()
-            .onAppear { startIfNeeded(animated) }
-            .onChange(of: animated) { _, newValue in startIfNeeded(newValue) }
-        }
-        .ignoresSafeArea()
-        .accessibilityHidden(true)
-        .allowsHitTesting(false)
-    }
-    private func startIfNeeded(_ animated: Bool) {
-        guard animated, !drift else { return }
-        withAnimation(.easeInOut(duration: 16).repeatForever(autoreverses: true)) { drift = true }
-    }
-    private func blob(_ color: Color, w: CGFloat, h: CGFloat) -> some View {
-        Ellipse()
-            .fill(RadialGradient(colors: [color.opacity(0.40), color.opacity(0.16), .clear], center: .center, startRadius: 0, endRadius: max(w, h) * 0.62))
-            .frame(width: w, height: h)
-            .blur(radius: 52)
-    }
-}
 
 // Ein wiedererkennbarer Bildanker statt austauschbarer To-do-Kacheln.
 struct KR1Emblem: View {
@@ -392,50 +351,6 @@ struct KR1Pulse: View {
     }
 }
 
-// Kompakter Bereichsanker: das Hub ist eine räumliche Auswahl, keine Linkliste.
-struct KR1AreaTile: View {
-    let icon: String
-    let title: String
-    let subtitle: String
-    let world: KWorld
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @Environment(\.scenePhase) private var phase
-    @AppStorage(KR1Motion.key) private var motion = "lebendig"
-    private var overdrive: Bool {
-        KR1Motion.shouldAnimate(reduceMotion: reduceMotion, mode: motion) && motion == "wow" && phase == .active
-    }
-    var body: some View {
-        VStack(alignment: .leading, spacing: 13) {
-            ZStack {
-                Image(systemName: icon)
-                    .font(.system(size: 25, weight: .regular))
-                    .foregroundStyle(world.accent)
-                    .frame(width: 54, height: 54)
-                    .background(world.accent.opacity(0.18), in: RoundedRectangle(cornerRadius: 18))
-                    .overlay(RoundedRectangle(cornerRadius: 18).strokeBorder(world.accent.opacity(0.24)))
-            }
-            VStack(alignment: .leading, spacing: 5) {
-                Text(title).font(.system(size: 16, weight: .bold, design: .rounded))
-                    .foregroundStyle(world.ink).lineLimit(2)
-                Text(subtitle).font(.caption).foregroundStyle(world.muted)
-                    .lineLimit(2).fixedSize(horizontal: false, vertical: true)
-            }
-            Spacer(minLength: 0)
-            Image(systemName: "arrow.up.right")
-                .font(.caption.weight(.semibold)).foregroundStyle(world.accent)
-                .frame(maxWidth: .infinity, alignment: .trailing)
-        }
-        .padding(17)
-        .frame(maxWidth: .infinity, minHeight: 177, alignment: .topLeading)
-        .background {
-            RoundedRectangle(cornerRadius: 26, style: .continuous)
-                .fill(world.surface)
-                .overlay(KR1LiveSurface(tint: world.accent, corner: 26, intensity: 0.65))
-                .overlay(KR1GradientBorder(corner: 26))
-        }
-        .shadow(color: world.accent.opacity(overdrive ? 0.14 : 0.05), radius: overdrive ? 18 : 10, y: 8)
-    }
-}
 
 // Kurze Auftrittschoreografie der großen Bereiche, ohne permanente Bewegung.
 private struct KR1Arrival: ViewModifier {

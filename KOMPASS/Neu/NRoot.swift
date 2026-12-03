@@ -368,6 +368,9 @@ struct NRoot: View {
             if let device = url.pathComponents.dropFirst().first, KTimerStore.appliances.contains(device) {
                 scanPopup = KApplianceScan(device: device)
             }
+        case "fokus":
+            tab = .jetzt
+            if let task = NToday.next(state.tasks, energy: state.settings.energy) { session = .focus(task.id) }
         case "focus":
             tab = .jetzt
             if let raw = url.pathComponents.dropFirst().first, let id = UUID(uuidString: raw),
@@ -390,7 +393,13 @@ struct NRoot: View {
         case "plan": tab = .plan
         case "woche": tab = .plan; planSegment = .woche
         case "kopf": tab = .kopf
-        case "zentrale", "f1", "fcn": tab = .zentrale
+        case "zentrale", "f1", "fcn", "tor": tab = .zentrale
+        case "zeit":
+            let item = KAppointment(title: "Zahnarzt", start: Date().addingTimeInterval(50 * 60))
+            CalendarStore.shared.save(item)
+            NTravel.set(item.id, 20, appointment: item)
+            NZentraleCache.store(fcn: FCNMatchResult(homeTeam: "1. FC Nürnberg", awayTeam: "SpVgg Greuther Fürth", homeGoals: 0, awayGoals: 0,
+                                                     date: Date().addingTimeInterval(20 * 3600), matchDay: 15, isFinished: false), f1: nil)
         case "lights": tab = .zentrale; intro = true
         case "festhalten": capture = NCaptureRequest()
         case "ich": showMe = true

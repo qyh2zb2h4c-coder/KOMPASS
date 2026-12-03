@@ -175,40 +175,6 @@ struct KActionTile: View {
     }
 }
 
-// Das kurz sichtbare Markenerlebnis ersetzt NICHT den statischen iOS-Launchscreen.
-struct KOpening: View {
-    let world: KWorld
-    let done: () -> Void
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @State private var appeared = false
-    var body: some View {
-        ZStack {
-            KWorldBackground(world: world)
-            VStack(spacing: 19) {
-                KR1Emblem(size: 125, progress: 0.84)
-                    .scaleEffect(appeared ? 1 : 0.82)
-                    .accessibilityHidden(true)
-                Text("KOMPASS").font(.system(size: 32, weight: .bold, design: .rounded))
-                    .tracking(6).foregroundStyle(world.ink)
-                Text("Ein Schritt reicht für den Anfang.")
-                    .font(.subheadline).foregroundStyle(world.muted)
-            }
-            .opacity(appeared ? 1 : 0)
-            VStack {
-                Spacer()
-                Button("Direkt loslegen") { done() }
-                    .font(.caption.weight(.medium)).foregroundStyle(world.muted)
-                    .padding(.bottom, 27)
-            }
-        }
-        .onAppear {
-            if reduceMotion { appeared = true } else {
-                withAnimation(.spring(response: 0.65, dampingFraction: 0.78)) { appeared = true }
-            }
-        }
-        .accessibilityElement(children: .contain)
-    }
-}
 
 // Die bestehenden detaillierten Editoren und Formulare werden ebenfalls in die
 // neue Farb- und Hintergrundwelt integriert. Ihre Fachlogik bleibt unangetastet.
