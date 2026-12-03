@@ -37,6 +37,7 @@ struct NReviewView: View {
                 } else if let day = bestDay(s.perDay) {
                     note("Dein stärkster Tag war \(day).")
                 }
+                NWeekStoryCard(weekDate: weekDate).environment(\.nPalette, .night)
                 Button("In die neue Woche") { dismiss() }
                     .buttonStyle(NPrimaryButtonStyle(height: 56))
                     .padding(.top, 6)

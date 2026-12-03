@@ -36,7 +36,7 @@ enum AIProvider: String, CaseIterable, Identifiable {
         case .gemini:
             return "Cloud-KI von Google"
         case .local:
-            return "Apple-KI auf deinem iPhone"
+            return "KI auf deinem iPhone, privat"
         }
     }
 }
@@ -344,6 +344,9 @@ enum AIService {
         instructionsOverride: String? = nil
     ) async throws -> String {
         let selectedInstructions = instructionsOverride ?? instructions
+        // 2.7: Online-KI ist abgeschaltet. Alles laeuft auf dem iPhone.
+        return try await localAnswer(history: history, systemInstructions: selectedInstructions)
+        #if false
         switch provider {
         case .groq:
             return try await groqAnswer(
@@ -362,6 +365,7 @@ enum AIService {
                 systemInstructions: selectedInstructions
             )
         }
+        #endif
     }
 
     static func checkConnection(
@@ -660,6 +664,19 @@ enum AIService {
         history: [Message],
         systemInstructions: String
     ) async throws -> String {
+        // 2.7: Wenn die KI auf dem iPhone (MLX) geladen ist, die nehmen. Sonst wie bisher Apple.
+        if await NLocalAI.shared.isDownloaded {
+            let cleaned = clean(history, limit: 24)
+            let messages = cleaned.suffix(16).map { (user: $0.user, text: String($0.text.prefix(6000))) }
+            do {
+                return try await NLocalAI.shared.answer(
+                    instructions: systemInstructions + "\nAntworte immer auf Deutsch.",
+                    messages: Array(messages)
+                )
+            } catch {
+                throw AIError.message("KI auf dem iPhone: \(error.localizedDescription)")
+            }
+        }
         #if canImport(FoundationModels)
         if #available(iOS 26.0, *) {
             let model = SystemLanguageModel.default
@@ -718,7 +735,7 @@ enum AIService {
 }
 
 struct LocalCompanionView: View {
-    @State private var provider: AIProvider = .groq
+    @State private var provider: AIProvider = .local
     @State private var input = ""
     @State private var messages: [AIService.Message] = []
     @State private var busy = false
@@ -751,7 +768,6 @@ struct LocalCompanionView: View {
     var body: some View {
         VStack(spacing: 0) {
             topPanel
-            providerPicker
             connectionPanel
             conversationPanel
             messageComposer
@@ -867,7 +883,7 @@ struct LocalCompanionView: View {
             }
             Text(provider.isCloud
                  ? "Modell: \(provider.modelName) · Nur der Chat dieses Anbieters wird an dessen API gesendet."
-                 : "Apple Foundation Models · Verarbeitung auf deinem Gerät, wenn verfügbar.")
+                 : (NLocalAI.shared.isDownloaded ? "Läuft komplett auf deinem iPhone. Nichts verlässt das Gerät." : "Lade die KI einmal unter Ich → KI auf dem iPhone herunter."))
                 .font(.caption2)
                 .foregroundStyle(world.muted)
                 .fixedSize(horizontal: false, vertical: true)
@@ -1108,14 +1124,8 @@ struct LocalCompanionView: View {
     }
 
     private func loadInitialState() {
-        if let saved = UserDefaults.standard.string(
-            forKey: providerKey
-        ),
-        let selected = AIProvider(
-            rawValue: saved
-        ) {
-            provider = selected
-        }
+        // 2.7: Nur noch die KI auf dem iPhone. Fruehere Cloud-Chats bleiben gespeichert (Archiv im Journal).
+        provider = .local
 
         hasKey = !AIKeychain.read(
             for: provider

@@ -101,17 +101,11 @@ struct JournalAIAdviceView: View {
 
     private var providerHeader: some View {
         VStack(alignment: .leading, spacing: 9) {
-            Picker("KI-Verarbeitung", selection: $provider) {
-                Text("Auf dem iPhone").tag(AIProvider.local)
-                Text("Groq (Cloud)").tag(AIProvider.groq)
-            }
-            .pickerStyle(.segmented)
-            .disabled(busy)
 
             HStack(spacing: 8) {
                 Image(systemName: provider == .local ? "iphone.gen3" : "cloud")
                 Text(provider == .local
-                     ? "Apple-KI: lokal, ohne API-Kosten – soweit verfügbar. Lange Texte werden gekürzt."
+                     ? (NLocalAI.shared.isDownloaded ? "KI auf deinem iPhone: Dein Eintrag verlässt das Gerät nicht." : "Lade die KI einmal unter Ich → KI auf dem iPhone herunter.")
                      : "Groq: freiwillige Übertragung nur nach Bestätigung; kostenloser Tarif mit Limits.")
                     .font(.caption)
                     .fixedSize(horizontal: false, vertical: true)
@@ -269,7 +263,7 @@ struct JournalAIAdviceView: View {
         pendingQuestion = nil
         let chosenProvider = provider
         let key = chosenProvider == .groq ? AIKeychain.read(for: .groq) : ""
-        let bodyLimit = chosenProvider == .local ? 950 : 8000
+        let bodyLimit = chosenProvider == .local && !NLocalAI.shared.isDownloaded ? 950 : 8000
         let body = String(current.body.prefix(bodyLimit))
         let title = String(current.title.prefix(200))
         let context = """

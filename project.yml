@@ -16,6 +16,19 @@ settings:
     ASSETCATALOG_COMPILER_GENERATE_SWIFT_ASSET_SYMBOL_EXTENSIONS: NO
     ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
     ASSETCATALOG_COMPILER_ALTERNATE_APPICON_NAMES: "AppIconZen AppIconNoir AppIconSunset AppIconForest AppIconLavender AppIconMono AppIconKlarNah"
+packages:
+  MLXSwiftLM:
+    url: https://github.com/ml-explore/mlx-swift-lm
+    minorVersion: 3.33.0
+  MLXSwift:
+    url: https://github.com/ml-explore/mlx-swift
+    minorVersion: 0.33.0
+  SwiftHuggingFace:
+    url: https://github.com/huggingface/swift-huggingface
+    from: 0.9.0
+  SwiftTransformers:
+    url: https://github.com/huggingface/swift-transformers
+    from: 1.3.0
 targets:
   KOMPASS:
     type: application
@@ -24,6 +37,16 @@ targets:
     dependencies:
       - target: KOMPASSWidgets
         embed: true
+      - package: MLXSwiftLM
+        product: MLXLLM
+      - package: MLXSwiftLM
+        product: MLXLMCommon
+      - package: MLXSwift
+        product: MLX
+      - package: SwiftHuggingFace
+        product: HuggingFace
+      - package: SwiftTransformers
+        product: Tokenizers
     info:
       path: KOMPASS/Info.plist
       properties:
@@ -70,8 +93,8 @@ targets:
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: de.kompass.privat.app
-        CURRENT_PROJECT_VERSION: 260
-        MARKETING_VERSION: 2.6.0
+        CURRENT_PROJECT_VERSION: 270
+        MARKETING_VERSION: 2.7.0
         GENERATE_INFOPLIST_FILE: YES
         OTHER_LDFLAGS: ["$(inherited)", "-weak_framework", "FoundationModels"]
   KOMPASSWidgets:
@@ -94,8 +117,8 @@ targets:
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: de.kompass.privat.app.widgets
-        CURRENT_PROJECT_VERSION: 260
-        MARKETING_VERSION: 2.6.0
+        CURRENT_PROJECT_VERSION: 270
+        MARKETING_VERSION: 2.7.0
         GENERATE_INFOPLIST_FILE: YES
         APPLICATION_EXTENSION_API_ONLY: YES
         SKIP_INSTALL: YES

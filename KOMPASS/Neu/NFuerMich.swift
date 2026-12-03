@@ -35,6 +35,11 @@ struct NForMeView: View {
             }
             .scrollIndicators(.hidden)
             NavigationLink { NJarView().nSkin() } label: { jarCard }.buttonStyle(.plain)
+            NavigationLink { NMessageHelperView().nSkin() } label: {
+                row("Nachricht formulieren", "Hilfe bei einem Nein, einer Grenze oder einer schwierigen Bitte", "envelope.badge.shield.half.filled")
+            }
+            .buttonStyle(.plain)
+            NWeekStoryCard()
             NavigationLink { NRemindersBrowser().nSkin() } label: {
                 row("Bewusstmachungen", "\(NSWContent.reminders.count) Sätze zum Blättern, Favoriten merken", "text.quote")
             }

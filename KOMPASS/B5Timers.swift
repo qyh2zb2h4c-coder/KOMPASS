@@ -238,6 +238,9 @@ struct KHouseholdShortcuts: AppShortcutsProvider {
         AppShortcut(intent: KCaptureIntent(),
                     phrases: ["Halte in \(.applicationName) fest", "\(.applicationName) festhalten", "Notiere in \(.applicationName)"],
                     shortTitle: "Festhalten", systemImageName: "plus.bubble.fill")
+        AppShortcut(intent: KAskIntent(),
+                    phrases: ["Frag \(.applicationName)", "\(.applicationName) fragen", "Frage an \(.applicationName)"],
+                    shortTitle: "KOMPASS fragen", systemImageName: "sparkles")
         AppShortcut(intent: KStartFocusIntent(),
                     phrases: ["Starte Fokus in \(.applicationName)", "\(.applicationName) Fokus"],
                     shortTitle: "Fokus starten", systemImageName: "scope")
