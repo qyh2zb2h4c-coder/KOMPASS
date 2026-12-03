@@ -108,7 +108,14 @@ struct NZentraleHub: View {
     @State private var links = false
     @State private var showF1 = false
     @State private var showFCN = false
+    @State private var goal: NGoalRef?
     private let darkStyle = K2Style(dark: true, theme: "Mitternacht")
+
+    /// Tore des FCN im laufenden Spiel, sonst nil.
+    private var fcnGoals: Int? {
+        guard let live = vm.fcnLiveMatch, live.isLive else { return nil }
+        return NClub.isFCN(live.homeTeam) ? live.homeGoals : live.awayGoals
+    }
 
     var body: some View {
         ScrollView {
@@ -140,7 +147,16 @@ struct NZentraleHub: View {
         .environment(\.colorScheme, .dark)
         .task {
             await vm.load()
+            NZentraleCache.store(fcn: vm.nextFCNMatch, f1: vm.f1CircuitInfo)
             if !Task.isCancelled { vm.startLivePolling() }
+        }
+        .onChange(of: fcnGoals) { old, new in
+            // 2.4: Torjubel nur bei einem neuen FCN-Tor waehrend des Spiels
+            guard let old, let new, new > old, let live = vm.fcnLiveMatch else { return }
+            goal = NGoalRef(score: "\(NClub.short(live.homeTeam)) \(live.homeGoals):\(live.awayGoals) \(NClub.short(live.awayTeam))")
+        }
+        .fullScreenCover(item: $goal) { ref in
+            NGoalCelebration(score: ref.score) { goal = nil }
         }
         .onDisappear { vm.stopLivePolling() }
         .onChange(of: scenePhase) { _, phase in
@@ -151,6 +167,7 @@ struct NZentraleHub: View {
         .onAppear {
             if startPage == "f1" { showF1 = true }
             if startPage == "fcn" { showFCN = true }
+            if startPage == "tor" { DispatchQueue.main.asyncAfter(deadline: .now() + 1) { goal = NGoalRef(score: "FCN 2:1 Fürth") } }
         }
         .fullScreenCover(isPresented: $reaction) { KReaktionsTestScreen() }
         .sheet(isPresented: $links) {
@@ -203,6 +220,15 @@ struct NZentraleHub: View {
         ZStack(alignment: .topLeading) {
             LinearGradient(colors: [clubRed, nColor(0x5A0E1B), nColor(0x1A0508)], startPoint: .topLeading, endPoint: .bottomTrailing)
             NClubStripes().frame(height: 6).frame(maxHeight: .infinity, alignment: .top)
+            if let match = vm.nextFCNMatch, !(vm.fcnLiveMatch?.isLive ?? false) {
+                // 2.4: Die beiden Trikots schweben rechts in der Karte
+                NJerseyDuel(home: match.homeTeam, away: match.awayTeam, kickoff: nil, compact: true)
+                    .frame(width: 170)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .trailing)
+                    .padding(.trailing, 10)
+                    .opacity(0.95)
+                    .allowsHitTesting(false)
+            }
             VStack(alignment: .leading, spacing: 6) {
                 Text("DER CLUB").font(.system(size: 14, weight: .bold).width(.condensed)).tracking(2).foregroundStyle(nColor(0xF2D9DD))
                 Text(fcnHeadline).font(.system(size: 34, weight: .heavy).width(.compressed)).foregroundStyle(.white)
@@ -213,6 +239,7 @@ struct NZentraleHub: View {
                     .font(.system(size: 17, weight: .bold).width(.condensed)).foregroundStyle(.white)
             }
             .padding(20)
+            .padding(.trailing, vm.nextFCNMatch != nil && !(vm.fcnLiveMatch?.isLive ?? false) ? 130 : 0)
         }
         .frame(height: 206)
         .clipShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
@@ -419,8 +446,14 @@ struct NFCNScreen: View {
                         .font(.system(size: 48, weight: .heavy).width(.compressed)).foregroundStyle(.white)
                 } else {
                     Text("NÄCHSTES SPIEL").font(.system(size: 15, weight: .bold).width(.condensed)).tracking(2).foregroundStyle(clubPink)
-                    Text(nextTitle).font(.system(size: 48, weight: .heavy).width(.compressed)).foregroundStyle(.white)
-                        .lineLimit(3).minimumScaleFactor(0.5)
+                    if let match = vm.nextFCNMatch {
+                        // 2.4: Trikot-Duell mit Countdown bis Anpfiff
+                        NJerseyDuel(home: match.homeTeam, away: match.awayTeam, kickoff: match.date)
+                            .padding(.vertical, 6)
+                    } else {
+                        Text(nextTitle).font(.system(size: 48, weight: .heavy).width(.compressed)).foregroundStyle(.white)
+                            .lineLimit(3).minimumScaleFactor(0.5)
+                    }
                     Text(nextLine).font(.system(size: 20, weight: .semibold).width(.condensed)).foregroundStyle(nColor(0xF2D9DD))
                 }
                 HStack(spacing: 8) {

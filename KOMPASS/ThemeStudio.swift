@@ -22,69 +22,6 @@ struct KOMPASSTheme: Identifiable {
     }
 }
 
-struct KOMPASSHero: View {
-    let themeName: String
-    let focusCount: Int
-    let routineCount: Int
-    @Environment(\.colorScheme) private var scheme
-    private var theme: KOMPASSTheme { KOMPASSTheme.named(themeName) }
-    private var colors: KDesignPalette { KDesignPalette(theme: theme.id, dark: scheme == .dark) }
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 18) {
-            HStack(alignment: .top) {
-                VStack(alignment: .leading, spacing: 6) {
-                    Text(Date.now.formatted(.dateTime.weekday(.wide).day().month(.wide)).uppercased())
-                        .font(.caption2.bold()).tracking(2).opacity(0.78)
-                    Text("Dein Raum.\nDein Tempo.")
-                        .font(.system(size: 38, weight: .bold, design: .rounded))
-                        .fixedSize(horizontal: false, vertical: true)
-                    Text("Du musst heute nicht alles schaffen.")
-                        .font(.subheadline).opacity(0.84)
-                }
-                Spacer(minLength: 4)
-                Image(systemName: theme.symbol)
-                    .font(.system(size: 27, weight: .medium))
-                    .frame(width: 59, height: 59)
-                    .background(colors.primary.opacity(0.16), in: RoundedRectangle(cornerRadius: 19))
-                    .accessibilityHidden(true)
-            }
-            HStack(spacing: 10) {
-                heroStat(value: "\(focusCount)", label: "im Fokus", symbol: "scope")
-                heroStat(value: "\(routineCount)", label: "Routinen", symbol: "arrow.triangle.2.circlepath")
-                Spacer(minLength: 0)
-                Image(systemName: "safari.fill")
-                    .font(.title2).rotationEffect(.degrees(-25)).opacity(0.75)
-            }
-        }
-        .foregroundStyle(colors.text)
-        .padding(24)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background {
-            RoundedRectangle(cornerRadius: 29)
-                .fill(LinearGradient(colors: [colors.surface, colors.raised, colors.primarySoft],
-                                     startPoint: .topLeading, endPoint: .bottomTrailing))
-                .overlay(alignment: .topTrailing) {
-                    Circle().fill(colors.secondary.opacity(0.14)).frame(width: 180)
-                        .blur(radius: 32).offset(x: 70, y: -75)
-                }
-                .clipShape(RoundedRectangle(cornerRadius: 29))
-        }
-        .overlay(RoundedRectangle(cornerRadius: 29).strokeBorder(colors.line.opacity(0.65), lineWidth: 1))
-        .accessibilityElement(children: .contain)
-    }
-
-    private func heroStat(value: String, label: String, symbol: String) -> some View {
-        HStack(spacing: 6) {
-            Image(systemName: symbol)
-            Text(value).fontWeight(.bold)
-            Text(label)
-        }
-        .font(.caption)
-        .padding(.horizontal, 10).padding(.vertical, 8)
-        .background(colors.primary.opacity(0.12), in: Capsule())
-    }
-}
 
 struct KOMPASSThemeGallery: View {
     @EnvironmentObject private var state: AppState

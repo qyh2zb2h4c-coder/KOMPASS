@@ -36,6 +36,8 @@ struct NNowScreen: View {
     @State private var toast: String?
     @State private var sweep: Date?
     @AppStorage(NStufe.xpKey) private var xp = 0
+    @Environment(\.openURL) private var openURL
+    @State private var zentraleSoon: NZentraleCache.Item? = NZentraleCache.soon()
     @State private var confirmMed = false
     @State private var estimateTask: TaskItem?
     @State private var appointment: KAppointment?
@@ -97,6 +99,12 @@ struct NNowScreen: View {
         .sheet(item: $estimateTask) { task in NEstimateSheet(task: task) }
         .sheet(item: $appointment) { item in NavigationStack { AppointmentDetailView(id: item.id) } }
         .onReceive(NotificationCenter.default.publisher(for: KTimerStore.didChange)) { _ in timerRevision += 1 }
+        .onReceive(NotificationCenter.default.publisher(for: NZentraleCache.changed)) { _ in zentraleSoon = NZentraleCache.soon() }
+        .task {
+            await NZentraleCache.refreshIfNeeded()
+            zentraleSoon = NZentraleCache.soon()
+            NTravel.scheduleAll()
+        }
         .confirmationDialog("Einnahme bestätigen?", isPresented: $confirmMed, titleVisibility: .visible) {
             Button("Ja, \(state.settings.dailyDoseLabel) eingenommen") {
                 if state.markTaken() { NMedication.recordTaken(); NHaptic.success(); NSound.shared.play(.tick) }
@@ -190,28 +198,15 @@ struct NNowScreen: View {
 
     private var soon: KAppointment? {
         let now = Date()
-        return calendar.entries.filter { !$0.isAnnualBirthday && $0.displayedStart > now && $0.displayedStart < now.addingTimeInterval(90 * 60) }
+        // 2.4: Sechs Stunden voraus, damit die Zeit sichtbar wird, bevor es knapp ist
+        return calendar.entries.filter { !$0.isAnnualBirthday && $0.displayedStart > now.addingTimeInterval(-10 * 60) && $0.displayedStart < now.addingTimeInterval(6 * 3600) }
             .min { $0.displayedStart < $1.displayedStart }
     }
 
     @ViewBuilder private var transitionCard: some View {
-        if let item = soon {
-            HStack(spacing: 12) {
-                Image(systemName: "figure.walk.motion").font(.title3).foregroundStyle(p.warm)
-                VStack(alignment: .leading, spacing: 2) {
-                    Text("In \(NFormat.minutes(item.displayedStart.timeIntervalSinceNow)): \(item.title)")
-                        .font(.system(size: 15, weight: .bold, design: .rounded)).foregroundStyle(p.ink)
-                    Text("Langsam abschließen. Was brauchst du mit?")
-                        .font(.system(size: 13, design: .rounded)).foregroundStyle(p.sub)
-                }
-                Spacer(minLength: 0)
-                Button("Notieren", action: capture)
-                    .font(.system(size: 13, weight: .bold, design: .rounded))
-                    .padding(.horizontal, 12).padding(.vertical, 8)
-                    .background(p.chip, in: Capsule())
-                    .foregroundStyle(p.ink)
-            }
-            .nCard()
+        if let item = soon { NTimeCard(item: item, capture: capture) }
+        if let event = zentraleSoon {
+            NZentraleSoonCard(item: event) { openURL(URL(string: "kompass://zentrale")!) }
         }
     }
 

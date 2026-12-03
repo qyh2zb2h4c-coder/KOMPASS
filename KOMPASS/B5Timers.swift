@@ -228,5 +228,18 @@ struct KHouseholdShortcuts: AppShortcutsProvider {
         AppShortcut(intent: KStartApplianceTimerIntent(),
                     phrases: ["Starte Haushaltstimer mit \(.applicationName)"],
                     shortTitle: "Haushaltstimer", systemImageName: "washer")
+        // 2.4: Siri und Action-Button
+        AppShortcut(intent: KWhatNowIntent(),
+                    phrases: ["Was ist dran in \(.applicationName)", "Was ist dran bei \(.applicationName)", "\(.applicationName) was jetzt"],
+                    shortTitle: "Was ist dran?", systemImageName: "sparkles")
+        AppShortcut(intent: KCompleteNowIntent(),
+                    phrases: ["Schritt erledigt in \(.applicationName)", "\(.applicationName) Schritt erledigt", "Hake ab in \(.applicationName)"],
+                    shortTitle: "Schritt erledigt", systemImageName: "checkmark.circle.fill")
+        AppShortcut(intent: KCaptureIntent(),
+                    phrases: ["Halte in \(.applicationName) fest", "\(.applicationName) festhalten", "Notiere in \(.applicationName)"],
+                    shortTitle: "Festhalten", systemImageName: "plus.bubble.fill")
+        AppShortcut(intent: KStartFocusIntent(),
+                    phrases: ["Starte Fokus in \(.applicationName)", "\(.applicationName) Fokus"],
+                    shortTitle: "Fokus starten", systemImageName: "scope")
     }
 }

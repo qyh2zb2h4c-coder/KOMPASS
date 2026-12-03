@@ -27,6 +27,7 @@ struct NTaskPage: View {
     let taskID: UUID
     let open: (NSession) -> Void
     @State private var dayPartRevision = 0
+    @State private var ideas = false
     @State private var expanded: UUID?
     @State private var newStep = ""
     @State private var reminders = false
@@ -67,6 +68,16 @@ struct NTaskPage: View {
             .sheet(isPresented: $reminders) { TaskReminderSheet(taskID: taskID).nSkin() }
             .sheet(isPresented: $advanced) { EditTaskSheet(taskID: taskID).nSkin() }
             .sheet(isPresented: $estimate) { if let task { NEstimateSheet(task: task).nSkin() } }
+            .sheet(isPresented: $ideas) {
+                if let task {
+                    NStepIdeasSheet(title: task.title) { texts in
+                        guard let i = state.tasks.firstIndex(where: { $0.id == taskID }) else { return }
+                        state.tasks[i].steps.append(contentsOf: texts.map { CoachStep(text: $0) })
+                        NSound.shared.play(.save)
+                    }
+                    .nSkin()
+                }
+            }
             .confirmationDialog("Aufgabe löschen?", isPresented: $confirmDelete, titleVisibility: .visible) {
                 Button("Löschen", role: .destructive) {
                     state.tasks.removeAll { $0.id == taskID }
@@ -121,6 +132,16 @@ struct NTaskPage: View {
                         .submitLabel(.next)
                         .onSubmit { addStep(ti) }
                 }
+                .listRowBackground(p.card)
+                // 2.4: Schritte vorschlagen lassen
+                Button { ideas = true } label: {
+                    HStack(spacing: 10) {
+                        Image(systemName: "sparkles").foregroundStyle(p.warm).font(.title3)
+                        Text(task.steps.isEmpty ? "Schritte vorschlagen lassen" : "Weitere Schritte vorschlagen")
+                            .font(.system(size: 16, weight: .semibold, design: .rounded)).foregroundStyle(p.ink)
+                    }
+                }
+                .buttonStyle(.plain)
                 .listRowBackground(p.card)
             } header: {
                 Text(task.steps.isEmpty ? "Noch keine Schritte" : "\(task.steps.filter(\.done).count) von \(task.steps.count) Schritten")

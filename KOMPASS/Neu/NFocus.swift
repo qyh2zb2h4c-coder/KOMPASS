@@ -16,6 +16,9 @@ struct NFocusView: View {
     @State private var stepPulse = 0
     @State private var classic = false
     @State private var showSteps = false
+    // 2.4: Begleiter (Body Doubling). Die Figur macht mit und meldet sich ab und zu leise.
+    @AppStorage("kompass.n.companion.v1") private var companion = true
+    @State private var checkIn = false
 
     private var task: TaskItem? { state.tasks.first { $0.id == taskID } }
 
@@ -56,6 +59,7 @@ struct NFocusView: View {
                 Menu {
                     Button("Alle Schritte zeigen", systemImage: "list.bullet") { showSteps.toggle() }
                     Button("Klassischer Fokus mit Timern", systemImage: "timer") { classic = true }
+                    Toggle("Begleiter", systemImage: "figure.2", isOn: $companion)
                 } label: {
                     Image(systemName: "ellipsis").font(.system(size: 16, weight: .bold))
                         .frame(width: 42, height: 42).background(.ultraThinMaterial, in: Circle())
@@ -97,6 +101,7 @@ struct NFocusView: View {
             buddy(done: done, total: max(1, task.steps.count))
                 .frame(height: 96)
                 .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
+                .overlay(alignment: .topLeading) { if companion { bubble } }
                 .padding(.horizontal, 16).padding(.top, 12)
                 .accessibilityHidden(true)
 
@@ -115,6 +120,39 @@ struct NFocusView: View {
                     .frame(maxWidth: .infinity).padding(.top, 10)
             }
             Spacer(minLength: 10)
+        }
+    }
+
+    /// Sprechblase des Begleiters. Wechselt alle paar Minuten, beim Check-in fragt er nach.
+    private var bubble: some View {
+        TimelineView(.periodic(from: .now, by: 20)) { ctx in
+            let minutes = Int(elapsed(at: ctx.date) / 60)
+            let lines = ["Ich mach mit.", "Wir schaffen das zusammen.", "Ein Schritt nach dem anderen.", "Läuft bei uns.",
+                         "Bin noch da.", "Kurz durchatmen, weiter geht's.", "Du bist dran, ich auch."]
+            let text = checkIn ? "Noch dabei? Tipp auf Erledigt oder mach einfach weiter." : (pausedAt != nil ? "Pause. Ich warte hier." : lines[(minutes / 3) % lines.count])
+            Text(text)
+                .font(.system(size: 13, weight: .bold, design: .rounded))
+                .foregroundStyle(nColor(0x101633))
+                .padding(.horizontal, 10).padding(.vertical, 6)
+                .background(Color.white, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                .overlay(alignment: .bottomLeading) {
+                    Rectangle().fill(Color.white).frame(width: 8, height: 8).rotationEffect(.degrees(45)).offset(x: 16, y: 4)
+                }
+                .padding(10)
+                .id(text)
+                .transition(.scale(scale: 0.6, anchor: .bottomLeading).combined(with: .opacity))
+                .animation(motion.any ? .spring(response: 0.4, dampingFraction: 0.7) : nil, value: text)
+        }
+        .task(id: companion) {
+            // Alle zehn Minuten ein leiser Check-in, nie waehrend einer Pause
+            while companion && !Task.isCancelled {
+                try? await Task.sleep(for: .seconds(600))
+                guard !Task.isCancelled, pausedAt == nil else { continue }
+                NHaptic.tap()
+                withAnimation { checkIn = true }
+                try? await Task.sleep(for: .seconds(12))
+                withAnimation { checkIn = false }
+            }
         }
     }
 
@@ -203,6 +241,7 @@ struct NFocusView: View {
         NHaptic.success()
         NSound.shared.play(.tick)
         let finished = NStepActions.completeNext(state, taskID: taskID)
+        checkIn = false
         stepPulse += 1
         if finished { onClose() }
     }
