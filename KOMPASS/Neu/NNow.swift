@@ -225,7 +225,8 @@ struct NNowScreen: View {
                       twoMinutes: { NStats.markStarted(task.id); open(.twoMinutes(task.id)) },
                       focus: { NStats.markStarted(task.id); open(.focus(task.id)) },
                       details: { openTask(task.id) },
-                      estimate: { estimateTask = task })
+                      estimate: { estimateTask = task },
+                      askAI: NAI.ready ? { askWhatNow() } : nil)
                 .id(task.id.uuidString + "\(pickRevision)")
                 .transition(.asymmetric(insertion: .scale(scale: 0.92).combined(with: .opacity), removal: .opacity))
                 .nTilt()
@@ -240,9 +241,24 @@ struct NNowScreen: View {
         }
     }
 
-    private func say(_ text: String) {
+    private func say(_ text: String, seconds: Double = 2.2) {
         withAnimation(.spring(response: 0.35, dampingFraction: 0.8)) { toast = text }
-        Task { try? await Task.sleep(for: .seconds(2.2)); withAnimation { if toast == text { toast = nil } } }
+        Task { try? await Task.sleep(for: .seconds(seconds)); withAnimation { if toast == text { toast = nil } } }
+    }
+
+    /// 2.7: Die KI auf dem iPhone waehlt, was jetzt passt, und sagt warum.
+    private func askWhatNow() {
+        say("Die KI überlegt …", seconds: 30)
+        Task {
+            do {
+                if let (task, why) = try await NWhatNowAI.choose(state, energy: activeEnergy) {
+                    NTaskActions.pick(task.id)
+                    withAnimation(motion.spring) { pickRevision += 1 }
+                    NHaptic.tap()
+                    say("\(task.title): \(why)", seconds: 6)
+                } else { say("Gerade ist nichts offen.") }
+            } catch { say(error.localizedDescription, seconds: 4) }
+        }
     }
 
     private func roll(_ task: TaskItem) {
@@ -445,6 +461,7 @@ struct NHeroCard: View {
     let focus: () -> Void
     let details: () -> Void
     let estimate: () -> Void
+    var askAI: (() -> Void)? = nil
 
     private var stepsDone: Int { task.steps.filter(\.done).count }
     private var canComplete: Bool {
@@ -467,6 +484,7 @@ struct NHeroCard: View {
                     Button { focus() } label: { Label("Im Fokus öffnen", systemImage: "scope") }
                     Button { twoMinutes() } label: { Label("Nur 2 Minuten", systemImage: "timer") }
                     Button { estimate() } label: { Label("Dauer schätzen", systemImage: "hourglass") }
+                    if let askAI { Button { askAI() } label: { Label("KI: Was passt jetzt?", systemImage: "sparkles") } }
                 } label: {
                     Image(systemName: "ellipsis").font(.system(size: 16, weight: .bold))
                         .foregroundStyle(.white).frame(width: 32, height: 30)

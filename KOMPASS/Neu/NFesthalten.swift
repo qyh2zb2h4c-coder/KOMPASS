@@ -16,6 +16,8 @@ struct NFesthaltenSheet: View {
     @FocusState private var focused: Bool
 
     private var guess: NCaptureGuess { NCaptureParser.guess(text) }
+    @State private var aiSort = false
+    private var longText: Bool { text.split(separator: " ").count >= 5 }
     private var kind: NCaptureGuess.Kind { chosen ?? preset ?? guess.kind }
     private var empty: Bool { text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
 
@@ -66,6 +68,17 @@ struct NFesthaltenSheet: View {
                     }
                 }
             }
+            if NAI.ready && longText {
+                // 2.7: Laengere Saetze von der KI auf dem iPhone zerlegen lassen
+                Button { speech.stop(); aiSort = true } label: {
+                    Label("Mit KI zerlegen: Termine, Aufgaben, Schritte", systemImage: "sparkles")
+                        .font(.system(size: 15, weight: .semibold, design: .rounded))
+                        .frame(maxWidth: .infinity).padding(.vertical, 12)
+                        .background(p.chip, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+                        .foregroundStyle(p.ink)
+                }
+                .buttonStyle(.plain)
+            }
             HStack(spacing: 10) {
                 Button("Abbrechen") { speech.stop(); dismiss() }.buttonStyle(NQuietButtonStyle(height: 54)).frame(width: 130)
                 Button("Speichern") { save() }.buttonStyle(NPrimaryButtonStyle()).disabled(empty).opacity(empty ? 0.5 : 1)
@@ -89,6 +102,12 @@ struct NFesthaltenSheet: View {
             if startWithVoice { toggleVoice() } else { focused = true }
         }
         .onDisappear { speech.stop() }
+        .sheet(isPresented: $aiSort) {
+            NAISortSheet(text: text) { n in
+                if n > 0 { saved("\(n) Punkte festgehalten", nil); dismiss() }
+            }
+            .nSkin()
+        }
     }
 
     private var recognized: some View {

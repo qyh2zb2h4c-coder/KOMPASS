@@ -51,6 +51,7 @@ struct NKopfScreen: View {
                     NavigationLink { NJournalView().nSkin() } label: { tile("Journal", "Wie war dein Tag?", "book.closed") }
                     NavigationLink { NArztzettel().nSkin() } label: { tile("Arztzettel", doctorCount == 0 ? "Nichts offen" : "\(doctorCount) offene Punkte", "list.clipboard") }
                     NavigationLink { LocalCompanionView().nSkin() } label: { tile("Begleiter", "Laut denken", "bubble.left.and.bubble.right") }
+                    NavigationLink { NBrainDumpView().nSkin() } label: { tile("Kopf leeren", "Die KI sortiert", "sparkles") }
                     NavigationLink { ThoughtsView().nSkin() } label: { tile("Alle Gedanken", "Nach Thema", "tray.full") }
                 }
                 .buttonStyle(.plain)

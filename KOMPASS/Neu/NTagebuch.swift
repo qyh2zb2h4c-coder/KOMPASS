@@ -132,9 +132,11 @@ struct NDiaryEditor: View {
     @State private var penColor = 0
     @State private var eraser = false
     @State private var confirmClose = false
+    @State private var aiQuestion: String?
+    @State private var asking = false
     @FocusState private var focus: Bool
 
-    private var currentPrompt: String { prompt ?? NSWContent.diaryPrompt(shift: promptShift) }
+    private var currentPrompt: String { aiQuestion ?? prompt ?? NSWContent.diaryPrompt(shift: promptShift) }
     private var hasContent: Bool { !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || !drawing.strokes.isEmpty || !title.isEmpty }
     private var inks: [UIColor] { p.dark ? [.white, UIColor(red: 0.55, green: 0.72, blue: 1, alpha: 1), UIColor(red: 1, green: 0.63, blue: 0.3, alpha: 1)]
                                          : [UIColor(red: 0.04, green: 0.08, blue: 0.25, alpha: 1), UIColor(red: 0.1, green: 0.3, blue: 0.85, alpha: 1), UIColor(red: 0.85, green: 0.35, blue: 0.05, alpha: 1)] }
@@ -243,6 +245,16 @@ struct NDiaryEditor: View {
                 Text("\(text.split(whereSeparator: { $0.isWhitespace || $0.isNewline }).count) Wörter")
                     .font(.system(size: 12, weight: .semibold, design: .rounded)).foregroundStyle(p.faint)
                 Spacer()
+                if NAI.ready && text.count > 40 {
+                    // 2.7: Wenn du haengst, stellt die KI eine passende naechste Frage
+                    Button { askFollowUp() } label: {
+                        Label(asking ? "Überlegt …" : "Frag mich weiter", systemImage: "sparkles")
+                            .font(.system(size: 13, weight: .bold, design: .rounded))
+                            .padding(.horizontal, 12).padding(.vertical, 7)
+                            .background(p.chip, in: Capsule()).foregroundStyle(p.accent2)
+                    }
+                    .disabled(asking)
+                }
             }
             .padding(.horizontal, 20).padding(.bottom, 8)
         }
@@ -281,6 +293,17 @@ struct NDiaryEditor: View {
         }
     }
 
+    private func askFollowUp() {
+        asking = true
+        Task {
+            if let q = try? await NJournalAI.followUp(text), !q.isEmpty {
+                withAnimation(motion.any ? .spring(response: 0.4) : nil) { aiQuestion = q; showPrompt = true }
+                NHaptic.tap()
+            }
+            asking = false
+        }
+    }
+
     private func save() {
         let entry = JournalEntry(mood: mood, title: title.trimmingCharacters(in: .whitespacesAndNewlines),
                                  body: composedBody())
@@ -313,6 +336,8 @@ struct NExerciseRun: View {
     @State private var page = 0          // 0 Einleitung, 1...n Schritte, n+1 Abschluss
     @State private var answers: [String] = []
     @State private var toJar = false
+    @State private var mirror = ""
+    @State private var mirroring = false
     @FocusState private var focus: Bool
 
     private var area: NSWArea { NSWContent.area(exercise.area) }
@@ -388,6 +413,22 @@ struct NExerciseRun: View {
                 .symbolEffect(.bounce, value: page)
             Text("Gut gemacht.").font(.system(size: 30, weight: .heavy, design: .serif)).foregroundStyle(p.ink)
             Text(exercise.closing).font(.system(size: 18, design: .serif)).foregroundStyle(p.ink).lineSpacing(5)
+            if NAI.ready && answers.contains(where: { !$0.trimmingCharacters(in: .whitespaces).isEmpty }) {
+                // 2.7: Die KI spiegelt, was sie Gutes in den Antworten sieht
+                VStack(alignment: .leading, spacing: 8) {
+                    Label("Was die KI in deinen Antworten sieht", systemImage: "sparkles").font(.system(size: 13, weight: .bold, design: .rounded)).foregroundStyle(nColor(area.tint))
+                    if mirroring { HStack(spacing: 8) { ProgressView(); Text("liest mit, nur auf dem iPhone …").font(.caption).foregroundStyle(p.sub) } }
+                    else if !mirror.isEmpty { Text(mirror).font(.system(size: 16, design: .serif)).foregroundStyle(p.ink).lineSpacing(4) }
+                }
+                .padding(14)
+                .background(nColor(area.tint, p.dark ? 0.16 : 0.1), in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+                .task {
+                    guard mirror.isEmpty, !mirroring else { return }
+                    mirroring = true
+                    mirror = (try? await NJournalAI.mirror(exercise, answers: answers)) ?? ""
+                    mirroring = false
+                }
+            }
             if exercise.id == "dreigute" || exercise.id == "erfolge" {
                 Toggle("Antworten in „Was für mich spricht“ übernehmen", isOn: $toJar)
                     .font(.system(size: 15, weight: .semibold, design: .rounded))
@@ -419,7 +460,8 @@ struct NExerciseRun: View {
     private func save() {
         let pairs = zip(exercise.steps, answers).filter { !$0.1.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
         let body = pairs.map { "» \($0.0)\n\($0.1.trimmingCharacters(in: .whitespacesAndNewlines))" }.joined(separator: "\n\n")
-        let entry = JournalEntry(title: exercise.title, body: body.isEmpty ? "Übung gemacht." : body)
+        let full = mirror.isEmpty ? body : body + "\n\n✦ Was die KI darin sieht:\n" + mirror
+        let entry = JournalEntry(title: exercise.title, body: full.isEmpty ? "Übung gemacht." : full)
         state.journal.insert(entry, at: 0)
         NJournalMeta.set(entry.id, kind: .exercise, ref: exercise.id)
         if toJar { for (_, a) in pairs { NWorthJar.add(a.trimmingCharacters(in: .whitespacesAndNewlines)) } }
