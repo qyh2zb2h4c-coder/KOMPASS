@@ -1,0 +1,48 @@
+status=0
+    cd /Users/runner/work/KOMPASS/KOMPASS
+    /usr/bin/touch -c /Users/runner/work/KOMPASS/KOMPASS/build/Build/Products/Debug-iphonesimulator/KOMPASS.app
+
+** BUILD SUCCEEDED **
+
+Geraet 7F81FA48-EEA2-44A5-AC62-55FB6DDF82EA
+--- Absturz-Spuren ---
+2026-12-03 12:34:00.098 Df KOMPASS[29525:1429d] [com.apple.BoardServices:XPCErrors] [C:1] Alloc com.apple.frontboard.systemappservices
+2026-12-03 12:34:00.215 Df KOMPASS[29525:14275] [com.apple.BoardServices:XPCErrors] [C:2] Alloc com.apple.backboard.hid-services.xpc
+2026-12-03 12:34:00.970 E  KOMPASS[29525:142c1] [com.apple.locationd.Core:Core] {"msg":"file does not exist... clearing", "file":/Library/Developer/CoreSimulator/Volumes/iOS_23F77/Library/Developer/CoreSimulator/Profiles/Runtimes/iOS 26.5.simruntime/Contents/Resources/RuntimeRoot/private/var/Managed Preferences/kCFPreferencesCurrentUser/com.apple.CoreMotion.plist, "error":Error Domain=NSCocoaErrorDomain Code=260 "The file “com.apple.CoreMotion.plist” couldn’t be opened because there is no such file." UserInfo={NSFilePath=/Library/Developer/CoreSimulator/Volumes/iOS_23F77/Library/Developer/CoreSimulator/Profiles/Runtimes/iOS 26.5.simruntime/Contents/Resources/RuntimeRoot/private/var/Managed Preferences/kCFPreferencesCurrentUser/com.apple.CoreMotion.plist, NSURL=file:///Library/Developer/CoreSimulator/Volumes/iOS_23F77/Library/Developer/CoreSimulator/Profiles/Runtimes/iOS%2026.5.simruntime/Contents/Resources/RuntimeRoot/private/var/Managed%20Preferences/kCFPreferencesCurrentUser/com.apple.CoreMotion.plist, NSUnderlyingError=0x105c4c5a0 {Error Domain=NSPOSIXErrorDomain Code=2 "No such file or directory"}}}
+2026-12-03 12:34:02.442 F  KOMPASS[29525:14275] [com.apple.renderbox:error] building pipeline primitive_coverage-e2a6hba7fmba4 took 0.503252 seconds
+2026-12-03 12:34:04.060 Df KOMPASS[29525:14275] [com.apple.avfaudio:avae]      AVAudioIONodeImpl.mm:235   Engine@0x11ace2c40: associating with audio session (0x0), error -10879
+2026-12-03 12:34:04.722 Df KOMPASS[29525:14275] [com.apple.renderbox:error] RBLayer: full image queue, 0x11314d040
+2026-12-03 12:34:04.723 Df KOMPASS[29525:14275] [com.apple.renderbox:error] RBDrawable: no surface, dropping frame
+2026-12-03 12:34:11.200 Df KOMPASS[29525:14275] [com.apple.renderbox:error] RBLayer: full image queue, 0x11314d040
+2026-12-03 12:34:11.200 Df KOMPASS[29525:14275] [com.apple.renderbox:error] RBDrawable: no surface, dropping frame
+2026-12-03 12:34:11.510 Df KOMPASS[29525:14275] [com.apple.renderbox:error] RBLayer: full image queue, 0x11314d040
+2026-12-03 12:34:11.510 Df KOMPASS[29525:14275] [com.apple.renderbox:error] RBDrawable: no surface, dropping frame
+2026-12-03 12:34:11.827 Df KOMPASS[29525:14275] [com.apple.renderbox:error] RBLayer: full image queue, 0x11314d040
+2026-12-03 12:34:11.827 Df KOMPASS[29525:14275] [com.apple.renderbox:error] RBDrawable: no surface, dropping frame
+2026-12-03 12:34:12.120 Df KOMPASS[29525:14275] [com.apple.renderbox:error] RBLayer: full image queue, 0x11314d040
+2026-12-03 12:34:12.120 Df KOMPASS[29525:14275] [com.apple.renderbox:error] RBDrawable: no surface, dropping frame
+2026-12-03 12:34:12.765 Df KOMPASS[29525:14275] [com.apple.renderbox:error] RBLayer: full image queue, 0x11314d040
+2026-12-03 12:34:12.765 Df KOMPASS[29525:14275] [com.apple.renderbox:error] RBDrawable: no surface, dropping frame
+2026-12-03 12:34:14.431 Df KOMPASS[29525:14275] [com.apple.renderbox:error] RBLayer: full image queue, 0x11314d040
+2026-12-03 12:34:14.431 Df KOMPASS[29525:14275] [com.apple.renderbox:error] RBDrawable: no surface, dropping frame
+2026-12-03 12:34:15.917 Df KOMPASS[29525:14275] [com.apple.renderbox:error] RBLayer: full image queue, 0x11314d040
+2026-12-03 12:34:15.917 Df KOMPASS[29525:14275] [com.apple.renderbox:error] RBDrawable: no surface, dropping frame
+2026-12-03 12:34:16.163 Df KOMPASS[29525:14275] [com.apple.renderbox:error] RBLayer: full image queue, 0x11314d040
+2026-12-03 12:34:16.163 Df KOMPASS[29525:14275] [com.apple.renderbox:error] RBDrawable: no surface, dropping frame
+2026-12-03 12:34:16.285 Df KOMPASS[29525:14275] [com.apple.renderbox:error] RBLayer: full image queue, 0x11314d040
+2026-12-03 12:34:16.294 Df KOMPASS[29525:14275] [com.apple.renderbox:error] RBLayer: stale image queue, 0x11314d040
+2026-12-03 12:34:16.317 Df KOMPASS[29525:14275] [com.apple.renderbox:error] RBLayer: stale image queue, 0x11314d040
+2026-12-03 12:34:16.345 Df KOMPASS[29525:14275] [com.apple.renderbox:error] RBLayer: stale image queue, 0x11314d040
+2026-12-03 12:34:16.532 Df KOMPASS[29525:14275] [com.apple.renderbox:error] RBLayer: full image queue, 0x11314d040
+2026-12-03 12:34:16.533 Df KOMPASS[29525:14275] [com.apple.renderbox:error] RBDrawable: no surface, dropping frame
+2026-12-03 12:34:16.652 Df KOMPASS[29525:14275] [com.apple.renderbox:error] RBLayer: full image queue, 0x11314d040
+2026-12-03 12:34:16.762 Df KOMPASS[29525:14275] [com.apple.renderbox:error] RBLayer: full image queue, 0x11314d040
+2026-12-03 12:34:16.780 Df KOMPASS[29525:14275] [com.apple.renderbox:error] RBLayer: stale image queue, 0x11314d040
+2026-12-03 12:34:16.802 Df KOMPASS[29525:14275] [com.apple.renderbox:error] RBLayer: stale image queue, 0x11314d040
+2026-12-03 12:34:16.848 Df KOMPASS[29525:14275] [com.apple.renderbox:error] RBLayer: stale image queue, 0x11314d040
+2026-12-03 12:34:17.113 Df KOMPASS[29525:14275] [com.apple.renderbox:error] RBLayer: full image queue, 0x11314d040
+2026-12-03 12:34:17.114 Df KOMPASS[29525:14275] [com.apple.renderbox:error] RBDrawable: no surface, dropping frame
+2026-12-03 12:34:17.531 Df KOMPASS[29525:14275] [com.apple.renderbox:error] RBLayer: full image queue, 0x11314d040
+2026-12-03 12:34:17.531 Df KOMPASS[29525:14275] [com.apple.renderbox:error] RBDrawable: no surface, dropping frame
+2026-12-03 12:34:17.802 Df KOMPASS[29525:14275] [com.apple.renderbox:error] RBLayer: full image queue, 0x11314d040
+2026-12-03 12:34:17.802 Df KOMPASS[29525:14275] [com.apple.renderbox:error] RBDrawable: no surface, dropping frame
