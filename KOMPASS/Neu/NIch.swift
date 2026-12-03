@@ -6,6 +6,7 @@ struct NIchScreen: View {
     @Environment(\.dismiss) private var dismiss
     @AppStorage(NPrefs.motion) private var motion = "lebendig"
     @AppStorage(NPrefs.sounds) private var sounds = true
+    @AppStorage(NSound.styleKey) private var soundStyle = "modern"
     @AppStorage(NPrefs.parallax) private var parallax = true
     @AppStorage(NPrefs.appearance) private var appearance = "tageszeit"
     @AppStorage(NPrefs.splash) private var splash = true
@@ -33,7 +34,7 @@ struct NIchScreen: View {
                 }
                 Section("Gesundheit") {
                     NavigationLink { NMedikationView().nSkin() } label: { row("Medikation", "Einnahme, Vorrat, Uhrzeiten", "pills") }
-                    NavigationLink { NJournalView().nSkin() } label: { row("Wohlbefinden", "Journal und Gefühle", "heart.text.square") }
+                    NavigationLink { NJournalView().nSkin() } label: { row("Journal", "Tagebuch, Selbstwert und Gefühle", "heart.text.square") }
                 }
                 Section {
                     Button { showTimers = true } label: { row("Haushaltstimer", "Laufzeiten der Geräte", "washer") }
@@ -46,8 +47,15 @@ struct NIchScreen: View {
                         Text("Sanft").tag("sanft")
                         Text("Aus").tag("aus")
                     } label: { row("Bewegung", "Spielwelt, Schimmer, Glühen", "sparkles") }
-                    Toggle(isOn: $sounds) { row("8-Bit-Töne", "Respektiert den Stummschalter", "speaker.wave.2") }
-                        .onChange(of: sounds) { _, on in if on { NSound.shared.play(.tick) } }
+                    Toggle(isOn: $sounds) { row("Töne", "Respektiert den Stummschalter", "speaker.wave.2") }
+                        .onChange(of: sounds) { _, on in if on { NSound.shared.play(.done) } }
+                    if sounds {
+                        Picker(selection: $soundStyle) {
+                            Text("Modern").tag("modern")
+                            Text("8-Bit").tag("retro")
+                        } label: { row("Klang", "Weiche Glocken oder Retro-Piepser", "music.note") }
+                        .onChange(of: soundStyle) { _, _ in NSound.shared.play(.done) }
+                    }
                     Toggle(isOn: $parallax) { row("Neigen", "Spielwelt bewegt sich mit dem iPhone", "gyroscope") }
                     Toggle(isOn: $haptics) { row("Vibration", "Kurzes Feedback beim Abhaken", "iphone.radiowaves.left.and.right") }
                     Toggle(isOn: $rewards) { row("Level geschafft", "Kurzer Jubel nach jeder erledigten Aufgabe", "flag.checkered") }

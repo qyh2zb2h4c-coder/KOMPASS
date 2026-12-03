@@ -77,6 +77,7 @@ struct NNowScreen: View {
                     transitionCard.nEntrance(1)
                     infoRow.nEntrance(2)
                     alsoToday.nEntrance(3)
+                    forYouCard.nEntrance(4)
                 }
                 .padding(.horizontal, 16)
             }
@@ -352,34 +353,70 @@ struct NNowScreen: View {
 
     // MARK: Drei kleine Infos
 
+    // 2.6: Groessere Kacheln mit Symbol, Wert und Zusatzzeile. Termine mit Tag und Uhrzeit.
     private var infoRow: some View {
         let _ = timerRevision
         let running = KTimerStore.records().filter { $0.endsAt > Date() }.sorted { $0.endsAt < $1.endsAt }
         let next = nextAppointment
-        return HStack(spacing: 8) {
-            infoChip(title: running.first.map { NFormat.minutes($0.endsAt.timeIntervalSinceNow) } ?? "Kein Timer",
-                     subtitle: running.first.map { $0.title.replacingOccurrences(of: "Einwirkzeit: ", with: "") } ?? "Haushalt",
+        let appointmentDay: String = next.map { NFormat.relativeDay($0.displayedStart) } ?? "Frei"
+        let appointmentLine: String = next.map { item in
+            item.isAnnualBirthday || NCalendarMerge.isAllDay(item) ? item.title : NFormat.time(item.displayedStart) + " · " + item.title
+        } ?? "Kein Termin"
+        return HStack(alignment: .top, spacing: 8) {
+            infoChip(symbol: running.isEmpty ? "washer" : "timer", label: "Haushalt",
+                     title: running.first.map { NFormat.minutes($0.endsAt.timeIntervalSinceNow) } ?? "Kein Timer",
+                     subtitle: running.first.map { $0.title.replacingOccurrences(of: "Einwirkzeit: ", with: "") } ?? "Tippen für Timer",
                      accent: running.isEmpty ? nil : p.warm) { showTimers = true }
-            infoChip(title: next.map { $0.isAnnualBirthday ? NFormat.relativeDay($0.displayedStart) : NFormat.time($0.displayedStart) } ?? "Frei",
-                     subtitle: next?.title ?? "Kein Termin", accent: nil) { if let next { appointment = next } }
-            infoChip(title: state.takenToday ? (NMedication.progress().map { $0 < 1 ? "Wirkt" : "Vorbei" } ?? "Genommen") : "Offen",
-                     subtitle: "Medikation", accent: state.takenToday ? p.good : nil) {
+            infoChip(symbol: next?.isAnnualBirthday == true ? "gift.fill" : "calendar", label: "Termin",
+                     title: appointmentDay, subtitle: appointmentLine, accent: nil) { if let next { appointment = next } }
+            infoChip(symbol: "pills.fill", label: "Medikation",
+                     title: state.takenToday ? (NMedication.progress().map { $0 < 1 ? "Wirkt" : "Vorbei" } ?? "Genommen") : "Offen",
+                     subtitle: state.takenToday ? "Für heute erledigt" : "Noch nicht genommen", accent: state.takenToday ? p.good : nil) {
                 if !state.takenToday && state.settings.stock > 0 { confirmMed = true }
             }
         }
     }
 
-    private func infoChip(title: String, subtitle: String, accent: Color?, action: @escaping () -> Void) -> some View {
+    private func infoChip(symbol: String, label: String, title: String, subtitle: String, accent: Color?, action: @escaping () -> Void) -> some View {
         Button(action: action) {
-            VStack(alignment: .leading, spacing: 2) {
-                Text(title).font(.system(size: 16, weight: .heavy, design: .rounded)).foregroundStyle(accent ?? p.ink)
-                    .lineLimit(1).minimumScaleFactor(0.7).contentTransition(.numericText())
-                Text(subtitle).font(.system(size: 12, design: .rounded)).foregroundStyle(p.sub).lineLimit(1)
+            VStack(alignment: .leading, spacing: 6) {
+                HStack(spacing: 5) {
+                    Image(systemName: symbol).font(.system(size: 13, weight: .semibold))
+                    Text(label).font(.system(size: 12, weight: .semibold, design: .rounded)).lineLimit(1)
+                }
+                .foregroundStyle(accent ?? p.sub)
+                Text(title).font(.system(size: 20, weight: .heavy, design: .rounded)).foregroundStyle(accent ?? p.ink)
+                    .lineLimit(1).minimumScaleFactor(0.6).contentTransition(.numericText())
+                Text(subtitle).font(.system(size: 13, weight: .medium, design: .rounded)).foregroundStyle(p.sub)
+                    .lineLimit(2).fixedSize(horizontal: false, vertical: true)
+                Spacer(minLength: 0)
             }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .nCard(radius: 18, padding: 12)
+            .frame(maxWidth: .infinity, minHeight: 104, alignment: .topLeading)
+            .nCard(radius: 20, padding: 13)
         }
         .buttonStyle(.plain)
+        .accessibilityElement(children: .combine)
+    }
+
+    /// 2.6: Ein Satz fuer dich, fuehrt ins Journal ("Fuer mich").
+    private var forYouCard: some View {
+        Button { openURL(URL(string: "kompass://journal")!) } label: {
+            HStack(alignment: .center, spacing: 14) {
+                Image(systemName: "heart.text.square.fill").font(.system(size: 30)).foregroundStyle(.white.opacity(0.9))
+                VStack(alignment: .leading, spacing: 4) {
+                    Text("Heute für dich").font(.system(size: 12, weight: .bold, design: .rounded)).foregroundStyle(.white.opacity(0.8))
+                    Text(NSWContent.reminderOfDay()).font(.system(size: 17, weight: .semibold, design: .serif)).foregroundStyle(.white)
+                        .multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true)
+                }
+                Spacer(minLength: 0)
+                Image(systemName: "chevron.right").font(.system(size: 13, weight: .bold)).foregroundStyle(.white.opacity(0.7))
+            }
+            .padding(18)
+            .background(LinearGradient(colors: [nColor(0xFF6B8A), nColor(0xB57BFF), nColor(0x5B8CFF)], startPoint: .topLeading, endPoint: .bottomTrailing),
+                        in: RoundedRectangle(cornerRadius: 22, style: .continuous))
+        }
+        .buttonStyle(.plain)
+        .accessibilityHint("Öffnet das Journal")
     }
 
     private var nextAppointment: KAppointment? {

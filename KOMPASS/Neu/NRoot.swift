@@ -43,6 +43,7 @@ struct NRoot: View {
     @State private var planSegment: NPlanSegment = .heute
     @State private var capture: NCaptureRequest?
     @State private var showMe = false
+    @State private var journalOpen = false
     @State private var showSearch = false
     @State private var session: NSession?
     @State private var finish: NFinish?
@@ -152,6 +153,13 @@ struct NRoot: View {
         .sheet(isPresented: $showSearch) { KGlobalSearchView().nSkin().environment(\.nPalette, palette) }
         .sheet(isPresented: $medicationOpen) { NavigationStack { NMedikationView() }.nSkin().environment(\.nPalette, palette) }
         .sheet(isPresented: $timersOpen) { NHaushaltView().nSkin().environment(\.nPalette, palette) }
+        .sheet(isPresented: $journalOpen) {
+            NavigationStack {
+                NJournalView()
+                    .toolbar { ToolbarItem(placement: .topBarLeading) { Button("Fertig") { journalOpen = false } } }
+            }
+            .nSkin()
+        }
         .sheet(isPresented: $vaultOpen) { NStufeView().environment(\.nPalette, palette).environment(\.nMotion, motion) }
         .sheet(item: $review) { ref in NReviewView(weekDate: ref.date).environment(\.nPalette, .night).environment(\.nMotion, motion) }
         .onReceive(state.$tasks) { tasks in
@@ -374,6 +382,8 @@ struct NRoot: View {
             if let device = url.pathComponents.dropFirst().first, KTimerStore.appliances.contains(device) {
                 scanPopup = KApplianceScan(device: device)
             }
+        case "journal":
+            journalOpen = true
         case "fokus":
             tab = .jetzt
             if let task = NToday.next(state.tasks, energy: NSiriState.energy) { session = .focus(task.id) }
@@ -399,6 +409,8 @@ struct NRoot: View {
         case "plan": tab = .plan
         case "woche": tab = .plan; planSegment = .woche
         case "kalender": tab = .plan; planSegment = .kalender
+        case "journal-shot": UserDefaults.standard.set(1, forKey: "kompass.n.journalTab.v1"); journalOpen = true
+        case "tagebuch-shot": UserDefaults.standard.set(0, forKey: "kompass.n.journalTab.v1"); journalOpen = true
         case "sicherung":
             let msg = NAutoBackup.run(state)
             let docs = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0].appendingPathComponent("Sicherungen")
