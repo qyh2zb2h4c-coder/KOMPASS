@@ -111,7 +111,7 @@ struct NHouseTipsView: View {
                             .frame(width: 46, height: 46).background(Color.white.opacity(0.18), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
                         VStack(alignment: .leading, spacing: 3) {
                             Text("Frag die KI").font(.system(size: 17, weight: .bold, design: .rounded)).foregroundStyle(p.heroInk)
-                            Text(query.isEmpty ? "Alles, was hier nicht steht. Auch per Sprache." : "„\(query)“ fragen")
+                            Text(query.isEmpty ? "Alles, was hier nicht steht" : "„\(query)“ fragen")
                                 .font(.system(size: 13, design: .rounded)).foregroundStyle(p.heroSub).lineLimit(1)
                         }
                         Spacer()

@@ -63,42 +63,42 @@ enum NHandwriting {
 }
 
 /// Liniertes Papier mit PencilKit. Mit dem Finger schreiben (auf dem iPhone gibt es keinen Apple Pencil).
-/// 2.8: Damit Fingerstriche nicht vom Blatt-Fenster (Wischen zum Schliessen) geschluckt werden,
-/// warten fremde Wisch-Gesten jetzt auf die Zeichen-Geste. Gescrollt wird mit zwei Fingern.
+/// 2.8: Die Zeichenflaeche hat jetzt die richtige Breite (vorher 0, daher kein Strich sichtbar).
+/// Gescrollt wird mit zwei Fingern, das Blatt laesst sich beim Schreiben nicht wegwischen.
 struct NHandCanvas: UIViewRepresentable {
     @Binding var drawing: PKDrawing
     var tool: PKTool
     let dark: Bool
 
     /// Nur fuer den Test im Simulator: alter Aufbau ohne die Korrekturen aus 2.8.
-    static var legacy: Bool {
+    static var testMode: String {
         #if targetEnvironment(simulator)
-        return UserDefaults.standard.bool(forKey: "NHandLegacy")
+        return UserDefaults.standard.string(forKey: "NHandMode") ?? "neu"
         #else
-        return false
+        return "neu"
         #endif
     }
+    static var legacy: Bool { testMode == "alt" }
 
-    final class Canvas: PKCanvasView {
-        var claimGestures = true
-        override func didMoveToWindow() {
-            super.didMoveToWindow()
-            guard claimGestures, window != nil else { return }
-            // Alle Wisch-Gesten der umgebenden Ansichten (z. B. das Blatt zum Schliessen) warten auf das Zeichnen.
-            var view = superview
-            while let v = view {
-                for g in v.gestureRecognizers ?? [] where g is UIPanGestureRecognizer && g !== drawingGestureRecognizer {
-                    g.require(toFail: drawingGestureRecognizer)
-                }
-                view = v.superview
+    final class InkCanvas: PKCanvasView {
+        var fitWidth = true
+        override func layoutSubviews() {
+            super.layoutSubviews()
+            // PencilKit zeichnet nur innerhalb der Inhaltsflaeche. Frueher war sie 0 Punkte breit,
+            // deshalb blieb jeder Strich unsichtbar. Jetzt: so breit wie das Blatt, lang genug zum Scrollen.
+            guard fitWidth, bounds.width > 0 else { return }
+            let inkBottom = drawing.bounds.isNull ? 0 : drawing.bounds.maxY
+            let height = max(contentSize.height, bounds.height * 3, inkBottom + bounds.height)
+            if abs(contentSize.width - bounds.width) > 0.5 || contentSize.height < height {
+                contentSize = CGSize(width: bounds.width, height: height)
             }
         }
     }
 
     func makeUIView(context: Context) -> PKCanvasView {
         let legacy = Self.legacy
-        let v = Canvas()
-        v.claimGestures = !legacy
+        let v = InkCanvas()
+        v.fitWidth = Self.testMode == "neu"
         v.drawingPolicy = .anyInput
         v.backgroundColor = .clear
         v.isOpaque = false
@@ -106,11 +106,9 @@ struct NHandCanvas: UIViewRepresentable {
         v.tool = tool
         v.delegate = context.coordinator
         v.alwaysBounceVertical = true
-        if !legacy {
-            v.drawingGestureRecognizer.isEnabled = true
+        if Self.testMode == "neu" {
             v.panGestureRecognizer.minimumNumberOfTouches = 2
-            v.contentSize = CGSize(width: 1, height: 3000)
-        } else {
+        } else if legacy {
             v.contentSize = CGSize(width: 0, height: 3000)
         }
         v.overrideUserInterfaceStyle = dark ? .dark : .light

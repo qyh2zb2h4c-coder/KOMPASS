@@ -59,15 +59,6 @@ jobs:
           WAIT=12 shot jetzt now -NTime 10
           echo "--- Absturz-Spuren ---" >> out/fehler.txt
           xcrun simctl spawn "$UDID" log show --last 2m --predicate 'process == "KOMPASS"' --style compact 2>/dev/null | grep -iE "fatal|crash|terminat|exception|dyld|abort" | head -40 >> out/fehler.txt || true
-          WAIT=8 shot kopf kopf -NTime 10
-          WAIT=8 shot kopfleeren alt-kopfleeren -NTime 10
-          WAIT=8 shot kopfleeren-sprechen alt-kopfleeren-sprechen -NTime 10
-          WAIT=8 shot kopfleeren-gespraech alt-kopfleeren-gespraech -NTime 10
-          WAIT=8 shot haushalt alt-haushalt -NTime 10
-          WAIT=8 shot haushalt-tipp alt-haushalt-tipp -NTime 10
-          WAIT=8 shot haushalt-frage alt-haushalt-frage -NTime 10
-          WAIT=8 shot stimme alt-stimme -NTime 10
-          WAIT=8 shot ich ich -NTime 10
           WAIT=10 shot hand hand-test -NTime 10
           xcrun simctl spawn "$UDID" log show --last 3m --predicate 'process == "KOMPASS"' --style compact 2>/dev/null | grep -iE "fatal|crash" | head -40 >> out/fehler.txt || true
           xcrun simctl shutdown "$UDID" || true

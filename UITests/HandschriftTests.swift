@@ -5,17 +5,19 @@ import XCTest
 final class HandschriftTests: XCTestCase {
     override func setUp() { continueAfterFailure = true }
 
-    func testAlterAufbau() { run(legacy: true) }
-    func testNeuerAufbau() { run(legacy: false) }
+    func testAlterAufbau() { run("alt") }
+    func testNeuerAufbau() { run("neu") }
+    func testSchlicht() { run("schlicht") }
 
-    private func run(legacy: Bool) {
+    private func run(_ mode: String) {
+        let legacy = mode
         let app = XCUIApplication()
-        app.launchArguments = ["-NShot", "hand-test", "-NTime", "10", "-NHandLegacy", legacy ? "YES" : "NO"]
+        app.launchArguments = ["-NShot", "hand-test", "-NTime", "10", "-NHandMode", mode]
         app.launch()
         let canvas = app.descendants(matching: .any)["handCanvas"]
         guard canvas.waitForExistence(timeout: 30) else {
             print("HANDTEST legacy=\(legacy) canvas=fehlt")
-            save(app, "hand-\(legacy ? "alt" : "neu")-fehlt")
+            save(app, "hand-\(mode)-fehlt")
             return
         }
         // waagerecht, senkrecht nach unten, schraeg nach oben
@@ -32,7 +34,7 @@ final class HandschriftTests: XCTestCase {
         let text = label.exists ? label.label : "kein Zaehler"
         let sheetStill = app.descendants(matching: .any)["handCanvas"].exists
         print("HANDTEST legacy=\(legacy) \(text) blattNochOffen=\(sheetStill)")
-        save(app, "hand-\(legacy ? "alt" : "neu")")
+        save(app, "hand-\(mode)")
     }
 
     private func save(_ app: XCUIApplication, _ name: String) {
