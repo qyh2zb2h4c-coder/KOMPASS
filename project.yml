@@ -37,6 +37,8 @@ targets:
           - UIInterfaceOrientationLandscapeRight
         UILaunchScreen: {}
         NSSupportsLiveActivities: true
+        UIFileSharingEnabled: true
+        LSSupportsOpeningDocumentsInPlace: true
         NSMicrophoneUsageDescription: 'KOMPASS benötigt das Mikrofon nur, wenn du einen Gedanken einsprechen möchtest.'
         NSSpeechRecognitionUsageDescription: 'KOMPASS wandelt deine Sprache auf deinen Wunsch in bearbeitbaren Text um.'
         NSCalendarsFullAccessUsageDescription: 'KOMPASS zeigt deine Termine live, rechnet Countdown und Losgeh-Zeit aus und speichert neue Termine im Apple-Kalender.'
@@ -67,8 +69,8 @@ targets:
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: de.kompass.privat.app
-        CURRENT_PROJECT_VERSION: 250
-        MARKETING_VERSION: 2.5.0
+        CURRENT_PROJECT_VERSION: 251
+        MARKETING_VERSION: 2.5.1
         GENERATE_INFOPLIST_FILE: YES
         OTHER_LDFLAGS: ["$(inherited)", "-weak_framework", "FoundationModels"]
   KOMPASSWidgets:
@@ -91,8 +93,8 @@ targets:
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: de.kompass.privat.app.widgets
-        CURRENT_PROJECT_VERSION: 250
-        MARKETING_VERSION: 2.5.0
+        CURRENT_PROJECT_VERSION: 251
+        MARKETING_VERSION: 2.5.1
         GENERATE_INFOPLIST_FILE: YES
         APPLICATION_EXTENSION_API_ONLY: YES
         SKIP_INSTALL: YES
