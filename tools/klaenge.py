@@ -83,12 +83,12 @@ spark = place(1.6, *[(0.05 + i * 0.07, bell(note(84 + k), 0.7, 0.4, 0.6) * 0.3) 
 lap = place(1.8, (0, chord), (0, spark), (0, marimba(note(72), 0.9) * 0.6))
 save('lap', reverb(lap, 1.4, 0.3), 0.6)
 
-# Startampel: kurzer, klarer elektronischer Piepton (eigene Synthese, angelehnt an den bekannten TV-Piep)
-x = t(0.16); n = len(x)
-f = 988.0
-beep = (np.sin(2 * np.pi * f * x) + 0.18 * np.sin(2 * np.pi * 2 * f * x) + 0.06 * np.sin(2 * np.pi * 3 * f * x))
-gate = np.clip(x / 0.003, 0, 1) * np.clip((0.15 - x) / 0.01, 0, 1)
-save('light', reverb(beep * gate, 0.25, 0.08), 0.36)
+# Startampel: kurzer, warmer Piepton, bewusst tief und weich (eigene Synthese)
+x = t(0.2); n = len(x)
+f = 523.25   # C5
+beep = (np.sin(2 * np.pi * f * x) + 0.10 * np.sin(2 * np.pi * 2 * f * x) + 0.25 * np.sin(2 * np.pi * 0.5 * f * x))
+gate = np.clip(x / 0.012, 0, 1) * np.clip((0.19 - x) / 0.05, 0, 1)
+save('light', reverb(beep * gate, 0.35, 0.12), 0.34)
 
 # Lichter aus: tiefes Anrollen mit Luftstoss (Motor-Andeutung + Rauschen)
 x = t(1.1); n = len(x)
