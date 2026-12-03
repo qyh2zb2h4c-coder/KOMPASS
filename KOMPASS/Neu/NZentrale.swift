@@ -157,7 +157,6 @@ struct NZentraleHub: View {
         }
         .fullScreenCover(item: $goal) { ref in
             NGoalCelebration(score: ref.score) { goal = nil }
-                .presentationBackground(.clear)
         }
         .onDisappear { vm.stopLivePolling() }
         .onChange(of: scenePhase) { _, phase in

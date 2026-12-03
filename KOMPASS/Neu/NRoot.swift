@@ -396,8 +396,8 @@ struct NRoot: View {
         case "zentrale", "f1", "fcn", "tor": tab = .zentrale
         case "zeit":
             let item = KAppointment(title: "Zahnarzt", start: Date().addingTimeInterval(50 * 60))
-            CalendarStore.shared.save(item)
             NTravel.set(item.id, 20, appointment: item)
+            CalendarStore.shared.save(item)
             NZentraleCache.store(fcn: FCNMatchResult(homeTeam: "1. FC Nürnberg", awayTeam: "SpVgg Greuther Fürth", homeGoals: 0, awayGoals: 0,
                                                      date: Date().addingTimeInterval(20 * 3600), matchDay: 15, isFinished: false), f1: nil)
         case "lights": tab = .zentrale; intro = true

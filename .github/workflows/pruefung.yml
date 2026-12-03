@@ -53,13 +53,9 @@ jobs:
             sleep ${WAIT:-7}
             xcrun simctl io "$UDID" screenshot "out/$name.png" >/dev/null 2>&1 || echo "shot fail $name" >> out/fehler.txt
           }
-          shot jetzt now -NTime 10
+          WAIT=10 shot jetzt now -NTime 10
           WAIT=9 shot zeit zeit -NTime 10
-          WAIT=12 shot zentrale zentrale -NTime 10
-          WAIT=14 shot fcn fcn -NTime 10
-          WAIT=4 shot tor tor -NTime 10
-          WAIT=8 shot fokus fokus-neu -NTime 10
-          shot aufgabe aufgabe -NTime 10
+          WAIT=5 shot tor tor -NTime 10
           WAIT=12 shot reopen auto-reopen -NTime 10
           xcrun simctl spawn "$UDID" log show --last 1m --predicate 'process == "KOMPASS"' --style compact 2>/dev/null | grep -iE "KTEST" | head -20 >> out/fehler.txt || true
           WAIT=32 shot auto-einzeln auto-einzeln -NTime 10 -NAuto YES

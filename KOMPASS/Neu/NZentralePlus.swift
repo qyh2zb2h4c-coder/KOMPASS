@@ -236,7 +236,10 @@ struct NGoalCelebration: View {
 
     var body: some View {
         ZStack {
-            Color.black.opacity(0.55).ignoresSafeArea()
+            // Deckend, damit der Jubel ueberall gleich aussieht
+            RadialGradient(colors: [nColor(0x9A1A30), nColor(0x3A0712), nColor(0x0A0204)], center: .center, startRadius: 10, endRadius: 520)
+                .ignoresSafeArea()
+            VStack { NClubStripes().frame(height: 12); Spacer(); NClubStripes().frame(height: 12) }.ignoresSafeArea()
             TimelineView(.animation(minimumInterval: 1 / 30, paused: !motion.any)) { ctx in
                 if let image = confetti(ctx.date.timeIntervalSince(start)) {
                     Image(decorative: image, scale: 1).resizable().interpolation(.none).ignoresSafeArea()
