@@ -134,7 +134,7 @@ struct NDayStory: View {
         }
         .onAppear {
             ring = 0
-            withAnimation(.easeOut(duration: 1.6).delay(0.2)) { ring = min(1, CGFloat(max(minutes, 1)) / 45) }
+            withAnimation(.easeOut(duration: 1.6).delay(0.2)) { ring = min(1, CGFloat(minutes) / 45) }
         }
     }
 

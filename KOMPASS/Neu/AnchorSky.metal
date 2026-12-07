@@ -32,23 +32,23 @@ static float aFbm(float2 p) {
     // Wolken: verwirbeltes Rauschen, das langsam zieht
     float2 q = float2(aFbm(p * 2.2 + float2(0.0, t * 0.05)), aFbm(p * 2.2 + float2(5.2, -t * 0.04)));
     float c = aFbm(p * 2.6 + q * 1.6 + float2(t * 0.07, 0.0));
-    float d0 = smoothstep(0.22, 0.58, c);
+    float d0 = smoothstep(0.30, 0.64, c);
 
     // Loch um den Anker, waechst mit clr, ausgefranster Rand
     float2 ap = float2(anchor.x * aspect, anchor.y);
     float dist = length(p - ap);
-    float rad = clr * clr * 1.6;
+    float rad = clr * clr * 0.62;
     float fray = aFbm(p * 5.0 + t * 0.15) * 0.28;
     float hole = smoothstep(rad - 0.10, rad + 0.06, dist + fray);
-    float density = d0 * hole * (1.0 - smoothstep(0.82, 1.0, clr) * 0.85);
+    float density = d0 * hole * (1.0 - smoothstep(0.85, 1.0, clr) * 0.45);
 
     // Himmel: Sturm oben fast schwarz, danach blau oben, Pfirsich am Horizont
-    float3 stormSky = mix(float3(0.035, 0.04, 0.06), float3(0.10, 0.11, 0.15), uv.y);
+    float3 stormSky = mix(float3(0.015, 0.02, 0.035), float3(0.05, 0.055, 0.08), uv.y);
     float3 clearSky = mix(float3(0.42, 0.62, 0.90), float3(1.0, 0.80, 0.62), uv.y * uv.y);
     float3 sky = mix(stormSky, clearSky, smoothstep(0.0, 1.0, clr));
 
     // Wolkenfarbe: dunkel im Sturm, warm angeleuchtet danach
-    float3 cloudDark = float3(0.09, 0.10, 0.14) + c * 0.14;
+    float3 cloudDark = (float3(0.13, 0.14, 0.19) + c * 0.30) * (0.65 + 0.6 * smoothstep(0.35, 0.8, c));
     float3 cloudLit = float3(1.0, 0.94, 0.88) - (1.0 - c) * 0.22;
     float3 cloud = mix(cloudDark, cloudLit, smoothstep(0.05, 0.7, clr));
 
@@ -62,12 +62,12 @@ static float aFbm(float2 p) {
     float2 sp = float2(0.5 * aspect, 0.14);
     float sd = length(p - sp);
     float ang = atan2(p.y - sp.y, p.x - sp.x);
-    float rays = pow(max(0.0, aNoise(float2(ang * 7.0, t * 0.25))), 3.0) * smoothstep(1.0, 0.0, sd);
+    float rays = pow(max(0.0, aNoise(float2(ang * 5.0, t * 0.25))), 2.0) * smoothstep(0.9, 0.0, sd);
     float sunLight = smoothstep(0.15, 0.8, clr);
-    col += float3(1.0, 0.86, 0.62) * rays * sunLight * 0.6 * (1.0 - density * 0.6);
+    col += float3(1.0, 0.86, 0.62) * rays * sunLight * 0.32 * (1.0 - density * 0.6);
     col += float3(1.0, 0.72, 0.42) * exp(-sd * 6.5) * sunVis * 0.75;
 
     // Blitz
-    col += flash * float3(0.78, 0.83, 1.0) * (0.35 + 0.65 * (1.0 - density * 0.4));
+    col += flash * float3(0.78, 0.83, 1.0) * (0.3 + 0.7 * density);
     return half4(half3(clamp(col, 0.0, 1.0)), 1.0);
 }
