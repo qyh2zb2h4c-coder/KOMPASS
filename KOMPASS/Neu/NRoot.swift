@@ -49,7 +49,6 @@ struct NRoot: View {
     @State private var finish: NFinish?
     @State private var pendingFinish: NFinish?
     @State private var intro = false
-    @State private var introBig = false
     @State private var splash = NPrefs.bool(NPrefs.splash, default: true)
     @State private var taskPage: NTaskRef?
     @State private var toast: String?
@@ -121,13 +120,7 @@ struct NRoot: View {
                     .transition(.opacity).zIndex(5)
             }
             if intro {
-                // 3.1: Einmal am Tag der Einschlag (Wagen trifft Wappen), sonst kurz die Startlichter.
-                if introBig {
-                    NEinschlag { withAnimation(.easeOut(duration: 0.35)) { intro = false } }
-                        .transition(.opacity)
-                } else {
-                    NStartLights(stay: shot == "lights") { withAnimation(.easeOut(duration: 0.25)) { intro = false } }
-                }
+                NStartLights(stay: shot == "lights") { withAnimation(.easeOut(duration: 0.25)) { intro = false } }
                     .transition(.opacity).zIndex(6)
             }
             if splash {
@@ -275,12 +268,7 @@ struct NRoot: View {
             return
         }
         NHaptic.tap()
-        if item == .zentrale && zentraleIntro && motion.any {
-            let today = AppState.dayString(Date())
-            introBig = UserDefaults.standard.string(forKey: "kompass.n.einschlagDay.v1") != today
-            if introBig { UserDefaults.standard.set(today, forKey: "kompass.n.einschlagDay.v1") }
-            intro = true
-        }
+        if item == .zentrale && zentraleIntro && motion.any { intro = true }
         sparks = Date()
         withAnimation(motion.any ? .spring(response: 0.42, dampingFraction: 0.82) : nil) { tab = item }
     }
@@ -465,7 +453,6 @@ struct NRoot: View {
             NZentraleCache.store(fcn: FCNMatchResult(homeTeam: "1. FC Nürnberg", awayTeam: "SpVgg Greuther Fürth", homeGoals: 0, awayGoals: 0,
                                                      date: Date().addingTimeInterval(20 * 3600), matchDay: 15, isFinished: false), f1: nil)
         case "lights": tab = .zentrale; intro = true
-        case "einschlag": tab = .zentrale; introBig = true; intro = true
         case "festhalten": capture = NCaptureRequest()
         case "ich": showMe = true
         case "aufgabe": if let task = state.tasks.first(where: { $0.steps.count > 2 }) { taskPage = NTaskRef(id: task.id) }

@@ -67,10 +67,6 @@ jobs:
           WAIT=9 shot fokus alt-fokus -NTime 10
           WAIT=9 shot dunkel-jetzt now -NTime 10 -kompass.n.appearance.v1 dunkel
           WAIT=9 shot dunkel-plan plan -NTime 10 -kompass.n.appearance.v1 dunkel
-          WAIT=4 shot einschlag-1 einschlag -NTime 10
-          sleep 1.5; xcrun simctl io "$UDID" screenshot out/einschlag-2.png || true
-          sleep 2; xcrun simctl io "$UDID" screenshot out/einschlag-3.png || true
-          sleep 3; xcrun simctl io "$UDID" screenshot out/einschlag-4.png || true
           echo "--- Absturz-Spuren 2 ---" >> out/fehler.txt
           xcrun simctl spawn "$UDID" log show --last 3m --predicate 'process == "KOMPASS"' --style compact 2>/dev/null | grep -iE "fatal|crash|terminat|exception|abort" | head -40 >> out/fehler.txt || true
       - name: Ergebnis ablegen

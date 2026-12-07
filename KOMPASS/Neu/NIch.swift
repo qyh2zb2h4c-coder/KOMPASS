@@ -65,8 +65,7 @@ struct NIchScreen: View {
                     Toggle(isOn: $haptics) { row("Vibration", "Kurzes Feedback beim Abhaken", "iphone.radiowaves.left.and.right") }
                     Toggle(isOn: $rewards) { row("Level geschafft", "Kurzer Jubel nach jeder erledigten Aufgabe", "flag.checkered") }
                     Toggle(isOn: $splash) { row("Splash beim Start", "Gewitter, Anker, Sonne. Einmal am Tag in voller Länge", "light.beacon.max") }
-                    Toggle(isOn: $zentraleIntro) { row("Übergang zur Zentrale", "Einmal am Tag der Einschlag, sonst kurz die Lichter", "flag.2.crossed") }
-                    NCrestPicker()
+                    Toggle(isOn: $zentraleIntro) { row("Übergang zur Zentrale", "Lichter aus, Freizeit an", "flag.2.crossed") }
                 } header: { Text("Bewegung und Töne") } footer: {
                     Text("„Bewegung reduzieren“ in den iPhone-Einstellungen stoppt alle Animationen automatisch.")
                 }

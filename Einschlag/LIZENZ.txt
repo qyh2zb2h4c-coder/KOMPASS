@@ -1,5 +1,0 @@
-Uebergang "Einschlag" fuer die Zentrale.
-- index.html: selbst geschrieben fuer Anchor.
-- lib/: three.js r128 und Beispiel-Shader, MIT-Lizenz (Copyright 2010-2021 three.js authors).
-- ton/z5.mp3: F1-Vorbeifahrt und Stadionjubel aus Freesound-Aufnahmen unter CC0, selbst zusammengeschnitten.
-- Kein offizielles Logo. Das eigene Wappen liest die App nur vom Geraet, es liegt nie im Repo.
