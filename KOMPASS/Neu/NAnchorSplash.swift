@@ -40,11 +40,9 @@ struct NAnchorSplash: View {
         .onAppear(perform: begin)
     }
 
-    // Kurzfassung springt mitten in die Szene: Himmel klar, Anker mit Lichtpunkt, nur Name und Satz.
-    private func time(_ now: Date) -> Double {
-        let e = now.timeIntervalSince(start)
-        return full ? e : 3.35 + e
-    }
+    // Kurzfassung (ab dem zweiten Oeffnen am Tag): dieselbe Geschichte vom Gewitter an, nur schneller.
+    private var speed: Double { full ? 1 : 2.2 }
+    private func time(_ now: Date) -> Double { now.timeIntervalSince(start) * speed }
 
     private func begin() {
         start = Date()
@@ -62,12 +60,12 @@ struct NAnchorSplash: View {
             audio.play("splash_donner", volume: 0.9, at: 1.12)
             DispatchQueue.main.asyncAfter(deadline: .now() + 2.9) { NSound.shared.play(.go) }
         }
-        if full {
-            DispatchQueue.main.asyncAfter(deadline: .now() + 1.55) { NHaptic.heavy() }
-            DispatchQueue.main.asyncAfter(deadline: .now() + 4.2) { NHaptic.tap() }
+        if frozen == nil {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 1.55 / speed) { NHaptic.heavy() }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 4.2 / speed) { NHaptic.tap() }
         }
         guard !stay else { return }
-        let wait = frozen != nil ? 1.2 : (full ? 5.2 : 1.85)
+        let wait = frozen != nil ? 1.2 : 5.2 / speed
         DispatchQueue.main.asyncAfter(deadline: .now() + wait) { leave() }
     }
 
