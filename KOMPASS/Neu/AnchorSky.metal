@@ -37,10 +37,10 @@ static float aFbm(float2 p) {
     // Loch um den Anker, waechst mit clr, ausgefranster Rand
     float2 ap = float2(anchor.x * aspect, anchor.y);
     float dist = length(p - ap);
-    float rad = clr * clr * 0.62;
+    float rad = clr * clr * 0.40;
     float fray = aFbm(p * 5.0 + t * 0.15) * 0.28;
     float hole = smoothstep(rad - 0.10, rad + 0.06, dist + fray);
-    float density = d0 * hole * (1.0 - smoothstep(0.85, 1.0, clr) * 0.45);
+    float density = d0 * hole * (1.0 - smoothstep(0.85, 1.0, clr) * 0.25);
 
     // Himmel: Sturm oben fast schwarz, danach blau oben, Pfirsich am Horizont
     float3 stormSky = mix(float3(0.015, 0.02, 0.035), float3(0.05, 0.055, 0.08), uv.y);
