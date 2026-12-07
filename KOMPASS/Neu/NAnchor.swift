@@ -173,8 +173,11 @@ struct NTagesleiste: View {
 struct NPillButton: View {
     let title: String
     var symbol: String = "arrow.right"
-    var dark: Bool = true
+    /// nil = passend zur Darstellung: im Hellen dunkle Pille, im Dunkeln helle.
+    var darkPill: Bool? = nil
     let action: () -> Void
+    @Environment(\.nPalette) private var p
+    private var dark: Bool { darkPill ?? !p.dark }
     var body: some View {
         Button(action: action) {
             HStack(spacing: 12) {
