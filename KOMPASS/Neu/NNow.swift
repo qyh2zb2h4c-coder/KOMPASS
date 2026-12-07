@@ -68,23 +68,19 @@ struct NNowScreen: View {
         ScrollView {
             VStack(spacing: 0) {
                 Color.clear.frame(height: 0).id("top")
-                ZStack(alignment: .top) {
-                    NGameStage(done: laps.done, total: laps.total, boosts: boosts, bossHP: bossHealth.hp, bossMax: bossHealth.max, fixedDate: shotDate, height: 360)
-                    stageHeader
-                }
+                // 3.0 Anchor: eine Aufgabe als Karte, Tagesleiste, Danach. Das Jump'n'Run gibt es im Fokus als 8-Bit-Ansicht.
                 VStack(spacing: 14) {
-                    hero.padding(.top, -40).nEntrance(0)
+                    NAnchorDay(open: open, openTask: openTask, showSearch: showSearch, showMe: showMe, capture: capture, shotDate: shotDate)
                     transitionCard.nEntrance(1)
                     infoRow.nEntrance(2)
-                    alsoToday.nEntrance(3)
-                    forYouCard.nEntrance(4)
+                    forYouCard.nEntrance(3)
                 }
-                .padding(.horizontal, 16)
+                .padding(.horizontal, 18)
+                .padding(.top, 6)
             }
             .padding(.bottom, 130)
         }
         .scrollIndicators(.hidden)
-        .ignoresSafeArea(edges: .top)
         .onReceive(NotificationCenter.default.publisher(for: .nScrollTop)) { _ in
             withAnimation(motion.spring) { proxy.scrollTo("top", anchor: .top) }
         }

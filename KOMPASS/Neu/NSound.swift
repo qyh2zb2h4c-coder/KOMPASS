@@ -8,11 +8,19 @@ import Foundation
 @MainActor final class NSound {
     static let shared = NSound()
 
-    enum Cue: String { case tick, lap, light, go, done, save, calm }
+    enum Cue: String { case tick, lap, light, go, done, save, calm, wait }
 
     static let styleKey = "kompass.n.soundStyle.v1"   // modern oder retro
-    var modern: Bool { (UserDefaults.standard.string(forKey: Self.styleKey) ?? "modern") != "retro" }
+    // 3.0: Soundpakete. sinus | klavier | synth | retro | vibration. Altes "retro" bleibt "retro".
+    static let packKey = "kompass.n.soundPack.v1"
+    static let packs: [(id: String, name: String)] = [("sinus", "Sinus tief"), ("klavier", "Filz-Klavier"), ("synth", "Ruhiger Synth"), ("retro", "8-Bit"), ("vibration", "Nur Vibration")]
+    static var pack: String {
+        if let p = UserDefaults.standard.string(forKey: packKey) { return p }
+        return UserDefaults.standard.string(forKey: styleKey) == "retro" ? "retro" : "sinus"
+    }
+    var modern: Bool { Self.pack != "retro" }
     private var files: [Cue: AVAudioPCMBuffer] = [:]
+    private var loadedPack = ""
 
     private let engine = AVAudioEngine()
     private let player = AVAudioPlayerNode()
@@ -22,7 +30,7 @@ import Foundation
     var enabled: Bool { NPrefs.bool(NPrefs.sounds, default: true) }
 
     func play(_ cue: Cue) {
-        guard enabled, prepare() else { return }
+        guard enabled, Self.pack != "vibration", prepare() else { return }
         let modernBuffer = modern ? file(cue) : nil
         guard let buffer = modernBuffer ?? buffer(for: notes(cue)) else { return }
         player.volume = modernBuffer != nil ? 1 : 0.58
@@ -39,13 +47,18 @@ import Foundation
         case .done: return [(659.3, 0.09), (0, 0.03), (659.3, 0.09), (0, 0.03), (987.8, 0.22)]
         case .lap: return [(523.3, 0.08), (659.3, 0.08), (784, 0.08), (1046.5, 0.12), (0, 0.04), (784, 0.07), (1046.5, 0.28)]
         case .calm: return [(392, 0.3), (587.3, 0.4)]
+        case .wait: return [(587.3, 0.12), (0, 0.05), (784, 0.12), (0, 0.05), (987.8, 0.3)]
         }
     }
 
     /// Moderner Klang aus dem App-Paket, einmal geladen und dann wiederverwendet.
     private func file(_ cue: Cue) -> AVAudioPCMBuffer? {
-        if let b = files[cue] { return b }
-        guard let format, let url = Bundle.main.url(forResource: cue.rawValue, withExtension: "wav"),
+        let pack = Self.pack
+        if let b = files[cue], loadedPack == pack { return b }
+        if loadedPack != pack { files = [:]; loadedPack = pack }
+        let url = Bundle.main.url(forResource: "pack_\(pack)_\(cue.rawValue)", withExtension: "wav")
+            ?? Bundle.main.url(forResource: cue.rawValue, withExtension: "wav")
+        guard let format, let url,
               let f = try? AVAudioFile(forReading: url, commonFormat: .pcmFormatFloat32, interleaved: false),
               f.processingFormat.sampleRate == format.sampleRate, f.processingFormat.channelCount == format.channelCount,
               let b = AVAudioPCMBuffer(pcmFormat: f.processingFormat, frameCapacity: AVAudioFrameCount(f.length)),

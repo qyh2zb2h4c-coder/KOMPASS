@@ -124,7 +124,7 @@ struct NRoot: View {
                     .transition(.opacity).zIndex(6)
             }
             if splash {
-                NSplash(stay: shot == "splash") { splash = false }
+                NAnchorSplash(stay: shot == "splash") { splash = false }
                     .zIndex(8)
             }
         }
@@ -275,9 +275,10 @@ struct NRoot: View {
 
     private var tabBar: some View {
         let zentrale = tab == .zentrale
-        let activeBg: Color = zentrale ? nColor(0xE10600) : palette.selected
-        let activeInk: Color = zentrale ? .white : palette.selectedInk
-        let idle: Color = zentrale ? nColor(0x9A9AA6) : palette.sub
+        // 3.0 Anchor: dunkle Pille, aktiver Punkt weiss.
+        let activeBg: Color = zentrale ? nColor(0xE10600) : .white
+        let activeInk: Color = zentrale ? .white : nColor(0x16181D)
+        let idle: Color = zentrale ? nColor(0x9A9AA6) : Color.white.opacity(0.6)
         return HStack(spacing: 2) {
             ForEach(NTab.allCases.filter { $0 != .machen }) { item in
                 Button { select(item) } label: {
@@ -291,8 +292,8 @@ struct NRoot: View {
                     .foregroundStyle(tab == item ? activeInk : idle)
                     .background {
                         if tab == item {
-                            RoundedRectangle(cornerRadius: 18, style: .continuous).fill(activeBg)
-                                .shadow(color: activeBg.opacity(0.5), radius: 10, y: 2)
+                            RoundedRectangle(cornerRadius: 20, style: .continuous).fill(activeBg)
+                                .shadow(color: activeBg.opacity(zentrale ? 0.5 : 0.15), radius: 10, y: 2)
                                 .matchedGeometryEffect(id: "tabPill", in: tabNS)
                                 .overlay { NPixelSparks(trigger: sparks).allowsHitTesting(false) }
                         }
@@ -304,10 +305,9 @@ struct NRoot: View {
             }
         }
         .padding(6)
-        .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 26, style: .continuous))
-        .background((zentrale ? nColor(0x14141A, 0.9) : palette.tabBar.opacity(0.72)), in: RoundedRectangle(cornerRadius: 26, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: 26, style: .continuous).strokeBorder(zentrale ? nColor(0x26262E) : palette.cardBorder))
-        .shadow(color: .black.opacity(palette.dark ? 0.35 : 0.1), radius: 16, y: 6)
+        .background((zentrale ? nColor(0x14141A, 0.94) : nColor(0x16181D, 0.97)), in: RoundedRectangle(cornerRadius: 26, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: 26, style: .continuous).strokeBorder(zentrale ? nColor(0x26262E) : Color.white.opacity(0.06)))
+        .shadow(color: .black.opacity(palette.dark ? 0.35 : 0.18), radius: 16, y: 6)
     }
 
     private var plusButton: some View {
@@ -344,6 +344,10 @@ struct NRoot: View {
         let total = done + NToday.available(state.tasks).count
         if done >= total { NWeekLog.bossDay(now) }
         guard rewards else { NHaptic.success(); return }
+        // 3.0: Auf "Jetzt" fliegt der Lichtpunkt in die Tagesleiste, im Fokus gibt es "Geschafft".
+        // Kein zusaetzlicher Jubel-Bildschirm darueber.
+        if session == nil && tab == .jetzt { return }
+        if case .focus = session { return }
         let result = NFinish(title: task.title, lap: done, total: total,
                              minutes: minutes, estimate: NStats.estimate(task.id), xp: gain.xp, from: gain.from, to: gain.to, unlocks: gain.new)
         if session != nil { pendingFinish = result; return }

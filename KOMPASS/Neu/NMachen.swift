@@ -124,7 +124,7 @@ struct NSessionView: View {
         switch session {
         case .scene(let id): KSceneHost(state: state, startTaskID: id)
         case .samples: KSceneHost(state: state)
-        case .focus(let id): NFocusView(taskID: id) { dismiss() }
+        case .focus(let id): NStepFocusView(taskID: id) { dismiss() }
         case .twoMinutes(let id): NTwoMinutesView(taskID: id) { next in
             dismiss()
             if let next { NotificationCenter.default.post(name: .nOpenSession, object: next.id) }

@@ -6,7 +6,7 @@ struct NIchScreen: View {
     @Environment(\.dismiss) private var dismiss
     @AppStorage(NPrefs.motion) private var motion = "lebendig"
     @AppStorage(NPrefs.sounds) private var sounds = true
-    @AppStorage(NSound.styleKey) private var soundStyle = "modern"
+    @AppStorage(NSound.packKey) private var soundPack = NSound.pack
     @AppStorage(NPrefs.parallax) private var parallax = true
     @AppStorage(NPrefs.appearance) private var appearance = "tageszeit"
     @AppStorage(NPrefs.splash) private var splash = true
@@ -54,16 +54,17 @@ struct NIchScreen: View {
                     Toggle(isOn: $sounds) { row("Töne", "Respektiert den Stummschalter", "speaker.wave.2") }
                         .onChange(of: sounds) { _, on in if on { NSound.shared.play(.done) } }
                     if sounds {
-                        Picker(selection: $soundStyle) {
-                            Text("Modern").tag("modern")
-                            Text("8-Bit").tag("retro")
-                        } label: { row("Klang", "Weiche Glocken oder Retro-Piepser", "music.note") }
-                        .onChange(of: soundStyle) { _, _ in NSound.shared.play(.done) }
+                        Picker(selection: $soundPack) {
+                            ForEach(NSound.packs, id: \.id) { item in Text(item.name).tag(item.id) }
+                        } label: { row("Soundpaket", "Tief und weich, Klavier, Synth, 8-Bit oder nur Vibration", "music.note") }
+                        .onChange(of: soundPack) { _, value in
+                            if value == "vibration" { NHaptic.success() } else { NSound.shared.play(.done) }
+                        }
                     }
                     Toggle(isOn: $parallax) { row("Neigen", "Spielwelt bewegt sich mit dem iPhone", "gyroscope") }
                     Toggle(isOn: $haptics) { row("Vibration", "Kurzes Feedback beim Abhaken", "iphone.radiowaves.left.and.right") }
                     Toggle(isOn: $rewards) { row("Level geschafft", "Kurzer Jubel nach jeder erledigten Aufgabe", "flag.checkered") }
-                    Toggle(isOn: $splash) { row("Splash beim Start", "Lichter aus, Wagen fährt durchs Logo", "light.beacon.max") }
+                    Toggle(isOn: $splash) { row("Splash beim Start", "Gewitter, Anker, Sonne. Einmal am Tag in voller Länge", "light.beacon.max") }
                     Toggle(isOn: $zentraleIntro) { row("Übergang zur Zentrale", "Lichter aus, Freizeit an", "flag.2.crossed") }
                 } header: { Text("Bewegung und Töne") } footer: {
                     Text("„Bewegung reduzieren“ in den iPhone-Einstellungen stoppt alle Animationen automatisch.")
