@@ -5,7 +5,7 @@ import SwiftUI
 // Gewitter mit Regen und Blitzen. Ein 2D-Anker faellt wie ein Blitz von oben, Einschlag mit Licht und
 // Druckwellen. Die Wolken loesen sich vom Anker aus auf, Sonnenstrahlen kommen durch, die Sonne
 // erscheint und wird zum orangen Lichtpunkt im Ring des Ankers. Dann Name und Satz.
-// Volle Laenge nur beim ersten Oeffnen des Tages, sonst kurz. Antippen ueberspringt.
+// Bei jedem Oeffnen in voller Laenge. Antippen ueberspringt.
 // Alles ist eine Funktion der Zeit t, darum laeuft es auch bei Rucklern synchron.
 
 struct NAnchorSplash: View {
@@ -47,7 +47,7 @@ struct NAnchorSplash: View {
     private func begin() {
         start = Date()
         let today = AppState.dayString(Date())
-        full = motion.any && UserDefaults.standard.string(forKey: Self.dayKey) != today
+        full = motion.any   // 3.1.1: auf Wunsch bei jedem Oeffnen in voller Laenge
         #if targetEnvironment(simulator)
         let forced = UserDefaults.standard.double(forKey: "NSplashT")
         if forced > 0 { frozen = forced; full = true; return }
