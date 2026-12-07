@@ -43,7 +43,8 @@ struct NLiveBackground: View {
     @Environment(\.nMotion) private var motion
 
     var body: some View {
-        if !p.dark {
+        if true {
+            // 3.0 Anchor: ruhige Flaeche, hell wie dunkel.
             p.bg.ignoresSafeArea()
         } else if #available(iOS 18.0, *), motion.any {
             TimelineView(.animation(minimumInterval: motion.full ? 1 / 24 : 1 / 8)) { context in

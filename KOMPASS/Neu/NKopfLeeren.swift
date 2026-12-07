@@ -40,12 +40,12 @@ struct NBrainDumpView: View {
                 Text(mode == 0
                      ? "Schreib alles raus, was dir im Kopf herumschwirrt. Durcheinander ist erlaubt. Die KI macht daraus Aufgaben, Termine, Sorgen und Ideen."
                      : "Erzähl einfach drauflos. Dein Gesprochenes wird hier zu Text, den du noch ändern kannst. Danach sortiert die KI.")
-                    .font(.system(size: 15, design: .rounded)).foregroundStyle(p.sub)
+                    .font(.system(size: 15)).foregroundStyle(p.sub)
                     .fixedSize(horizontal: false, vertical: true)
                 editor
                 if let result {
                     Text("\(result) Punkte übernommen. Dein Kopf darf jetzt leichter sein.")
-                        .font(.system(size: 14, weight: .semibold, design: .rounded)).foregroundStyle(p.good)
+                        .font(.system(size: 14, weight: .semibold)).foregroundStyle(p.good)
                 }
                 if mode == 1 { micRow }
                 Button { stopRecording(); focus = false; sortText = text; sorting = true } label: { Label("Sortieren", systemImage: "sparkles") }
@@ -123,7 +123,7 @@ struct NBrainDumpView: View {
                 HStack(spacing: 10) {
                     Image(systemName: speech.isRecording ? "stop.fill" : "mic.fill").font(.system(size: 20, weight: .bold))
                     Text(speech.isRecording ? "Aufnahme beenden" : (speech.isFinishing ? "Wird abgeschlossen …" : "Sprechen"))
-                        .font(.system(size: 17, weight: .bold, design: .rounded))
+                        .font(.system(size: 17, weight: .bold))
                 }
                 .foregroundStyle(speech.isRecording ? Color.white : p.ink)
                 .frame(maxWidth: .infinity).frame(height: 54)
@@ -193,7 +193,7 @@ struct NDumpTalkView: View {
                         }
                         if phase == .thinking {
                             HStack(spacing: 8) { ProgressView(); Text("Überlegt …").foregroundStyle(p.sub) }
-                                .font(.system(size: 15, design: .rounded))
+                                .font(.system(size: 15))
                                 .frame(maxWidth: .infinity, alignment: .leading).padding(.leading, 6).id("think")
                         }
                         if let problem {
@@ -238,9 +238,9 @@ struct NDumpTalkView: View {
     private var intro: some View {
         VStack(alignment: .leading, spacing: 8) {
             Label("So geht's", systemImage: "bubble.left.and.bubble.right.fill")
-                .font(.system(size: 15, weight: .bold, design: .rounded)).foregroundStyle(p.accent2)
+                .font(.system(size: 15, weight: .bold)).foregroundStyle(p.accent2)
             Text("Tippe auf das Mikrofon und erzähl einfach. Wenn du kurz Pause machst, antwortet die KI, liest vor und hört danach wieder zu. Mit „Sortieren“ wird aus allem, was du gesagt hast, eine Liste mit Aufgaben, Terminen und Gedanken.")
-                .font(.system(size: 15, design: .rounded)).foregroundStyle(p.ink)
+                .font(.system(size: 15)).foregroundStyle(p.ink)
                 .fixedSize(horizontal: false, vertical: true)
             if !NAI.ready {
                 Text("Lade zuerst die KI unter Ich → KI auf dem iPhone.").font(.footnote.weight(.semibold)).foregroundStyle(p.accent2)
@@ -253,7 +253,7 @@ struct NDumpTalkView: View {
         HStack {
             if user { Spacer(minLength: 40) }
             Text(text)
-                .font(.system(size: 16, design: .rounded))
+                .font(.system(size: 16))
                 .foregroundStyle(user ? p.heroInk.opacity(live ? 0.75 : 1) : p.ink)
                 .padding(.horizontal, 14).padding(.vertical, 10)
                 .background(user ? AnyShapeStyle(p.heroTop.opacity(live ? 0.6 : 1)) : AnyShapeStyle(p.card),
@@ -300,7 +300,7 @@ struct NDumpTalkView: View {
             Button { stopAll(); onSort(userText) } label: {
                 VStack(spacing: 2) {
                     Image(systemName: "sparkles").font(.system(size: 18, weight: .bold))
-                    Text("Sortieren").font(.system(size: 11, weight: .bold, design: .rounded))
+                    Text("Sortieren").font(.system(size: 11, weight: .bold))
                 }
                 .foregroundStyle(userText.isEmpty ? p.faint : p.accent2)
                 .frame(width: 72, height: 52).background(p.chip, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
@@ -310,7 +310,7 @@ struct NDumpTalkView: View {
         }
         .frame(maxWidth: .infinity)
         .overlay(alignment: .top) {
-            Text(mainLabel).font(.system(size: 12, weight: .semibold, design: .rounded)).foregroundStyle(p.sub)
+            Text(mainLabel).font(.system(size: 12, weight: .semibold)).foregroundStyle(p.sub)
                 .offset(y: -18).allowsHitTesting(false)
         }
         .padding(.top, 14)

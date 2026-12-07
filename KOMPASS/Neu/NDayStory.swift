@@ -171,7 +171,7 @@ struct NDayStory: View {
                     Text(task.title).font(.system(size: 17, weight: .medium)).lineLimit(1)
                 }
             }
-            NPillButton(title: "Tag abschließen", symbol: "moon.fill", dark: false) {
+            NPillButton(title: "Tag abschließen", symbol: "moon.fill", darkPill: false) {
                 UserDefaults.standard.set(AppState.dayString(Date()), forKey: "kompass.n.dayClosed.v1")
                 NSound.shared.play(.calm)
                 NHaptic.success()

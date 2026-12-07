@@ -291,13 +291,13 @@ struct NDiaryEditor: View {
             }
             HStack {
                 Text("\(text.split(whereSeparator: { $0.isWhitespace || $0.isNewline }).count) Wörter")
-                    .font(.system(size: 12, weight: .semibold, design: .rounded)).foregroundStyle(p.faint)
+                    .font(.system(size: 12, weight: .semibold)).foregroundStyle(p.faint)
                 Spacer()
                 if NAI.ready && text.count > 40 {
                     // 2.7: Wenn du haengst, stellt die KI eine passende naechste Frage
                     Button { askFollowUp() } label: {
                         Label(asking ? "Überlegt …" : "Frag mich weiter", systemImage: "sparkles")
-                            .font(.system(size: 13, weight: .bold, design: .rounded))
+                            .font(.system(size: 13, weight: .bold))
                             .padding(.horizontal, 12).padding(.vertical, 7)
                             .background(p.chip, in: Capsule()).foregroundStyle(p.accent2)
                     }
@@ -434,18 +434,18 @@ struct NExerciseRun: View {
 
     private var intro: some View {
         VStack(alignment: .leading, spacing: 14) {
-            Label(area.name, systemImage: area.symbol).font(.system(size: 13, weight: .bold, design: .rounded)).foregroundStyle(nColor(area.tint))
+            Label(area.name, systemImage: area.symbol).font(.system(size: 13, weight: .bold)).foregroundStyle(nColor(area.tint))
             Text(exercise.title).font(.system(size: 32, weight: .heavy, design: .serif)).foregroundStyle(p.ink)
-            Text("Etwa \(exercise.minutes) Minuten").font(.system(size: 14, weight: .semibold, design: .rounded)).foregroundStyle(p.sub)
+            Text("Etwa \(exercise.minutes) Minuten").font(.system(size: 14, weight: .semibold)).foregroundStyle(p.sub)
             Text(exercise.intro).font(.system(size: 18, design: .serif)).foregroundStyle(p.ink).lineSpacing(5)
             Text("Schreib so viel oder so wenig, wie du magst. Du kannst jeden Schritt auch überspringen.")
-                .font(.system(size: 14, design: .rounded)).foregroundStyle(p.sub)
+                .font(.system(size: 14)).foregroundStyle(p.sub)
         }
     }
 
     private func step(_ i: Int) -> some View {
         VStack(alignment: .leading, spacing: 14) {
-            Text("Schritt \(i + 1) von \(exercise.steps.count)").font(.system(size: 13, weight: .bold, design: .rounded)).foregroundStyle(nColor(area.tint))
+            Text("Schritt \(i + 1) von \(exercise.steps.count)").font(.system(size: 13, weight: .bold)).foregroundStyle(nColor(area.tint))
             Text(exercise.steps[i]).font(.system(size: 22, weight: .bold, design: .serif)).foregroundStyle(p.ink).fixedSize(horizontal: false, vertical: true)
             TextEditor(text: Binding(get: { answers.indices.contains(i) ? answers[i] : "" }, set: { if answers.indices.contains(i) { answers[i] = $0 } }))
                 .focused($focus)
@@ -468,7 +468,7 @@ struct NExerciseRun: View {
             if NAI.ready && answers.contains(where: { !$0.trimmingCharacters(in: .whitespaces).isEmpty }) {
                 // 2.7: Die KI spiegelt, was sie Gutes in den Antworten sieht
                 VStack(alignment: .leading, spacing: 8) {
-                    Label("Was die KI in deinen Antworten sieht", systemImage: "sparkles").font(.system(size: 13, weight: .bold, design: .rounded)).foregroundStyle(nColor(area.tint))
+                    Label("Was die KI in deinen Antworten sieht", systemImage: "sparkles").font(.system(size: 13, weight: .bold)).foregroundStyle(nColor(area.tint))
                     if mirroring { HStack(spacing: 8) { ProgressView(); Text("liest mit, nur auf dem iPhone …").font(.caption).foregroundStyle(p.sub) } }
                     else if !mirror.isEmpty { Text(mirror).font(.system(size: 16, design: .serif)).foregroundStyle(p.ink).lineSpacing(4) }
                 }
@@ -483,7 +483,7 @@ struct NExerciseRun: View {
             }
             if exercise.id == "dreigute" || exercise.id == "erfolge" {
                 Toggle("Antworten in „Was für mich spricht“ übernehmen", isOn: $toJar)
-                    .font(.system(size: 15, weight: .semibold, design: .rounded))
+                    .font(.system(size: 15, weight: .semibold))
                     .tint(nColor(area.tint))
             }
         }
@@ -493,7 +493,7 @@ struct NExerciseRun: View {
         HStack(spacing: 10) {
             if page > 0 && page < last {
                 Button("Zurück") { go(-1) }
-                    .font(.system(size: 16, weight: .semibold, design: .rounded)).foregroundStyle(p.sub)
+                    .font(.system(size: 16, weight: .semibold)).foregroundStyle(p.sub)
                     .frame(width: 90, height: 54).background(p.chip, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
             }
             Button(page == 0 ? "Los geht's" : (page == last ? "Speichern" : (page == last - 1 ? "Abschließen" : "Weiter"))) {

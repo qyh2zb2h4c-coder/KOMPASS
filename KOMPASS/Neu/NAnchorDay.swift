@@ -145,15 +145,15 @@ struct NAnchorDay: View {
                     Text("Jetzt dran").font(.system(size: 13, weight: .semibold))
                 }
                 .padding(.horizontal, 12).padding(.vertical, 7)
-                .background(NAnchorColor.bg, in: Capsule())
+                .background(p.bg, in: Capsule())
                 Spacer()
                 Image(systemName: NRoomIcon.symbol(task.title))
                     .font(.system(size: 20, weight: .semibold))
                     .frame(width: 48, height: 48)
-                    .background(NAnchorColor.bg, in: Circle())
+                    .background(p.bg, in: Circle())
             }
             Spacer(minLength: 16)
-            NWordReveal(text: task.title, font: .system(size: 34, weight: .bold))
+            NWordReveal(text: task.title, font: .system(size: 34, weight: .bold), color: p.ink)
                 .lineLimit(3)
             HStack(spacing: 14) {
                 Label("ca. \(minutes) Min.", systemImage: "clock")
@@ -163,11 +163,11 @@ struct NAnchorDay: View {
                 }
             }
             .font(.system(size: 14, weight: .medium))
-            .foregroundStyle(NAnchorColor.sub)
+            .foregroundStyle(p.sub)
             .padding(.top, 10)
             if steps > 0 {
                 Text("Als Nächstes: " + NToday.nextStepText(task))
-                    .font(.system(size: 15)).foregroundStyle(NAnchorColor.sub)
+                    .font(.system(size: 15)).foregroundStyle(p.sub)
                     .lineLimit(2).padding(.top, 8)
             }
             Spacer(minLength: 16)
@@ -179,20 +179,20 @@ struct NAnchorDay: View {
                 }
                 Button { complete(task, dx: 0) } label: {
                     Image(systemName: "checkmark").font(.system(size: 20, weight: .bold))
-                        .foregroundStyle(NAnchorColor.ink)
+                        .foregroundStyle(p.ink)
                         .frame(width: 54, height: 54)
-                        .background(NAnchorColor.bg, in: Circle())
+                        .background(p.bg, in: Circle())
                 }
                 .buttonStyle(NPressStyle())
                 .accessibilityLabel("Erledigt")
             }
         }
-        .foregroundStyle(NAnchorColor.ink)
+        .foregroundStyle(p.ink)
         .padding(22)
         .frame(height: 360)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Color.white, in: RoundedRectangle(cornerRadius: 30, style: .continuous))
-        .shadow(color: .black.opacity(0.07), radius: 18, y: 8)
+        .background(p.card, in: RoundedRectangle(cornerRadius: 30, style: .continuous))
+        .shadow(color: .black.opacity(p.dark ? 0 : 0.07), radius: 18, y: 8)
         .contentShape(RoundedRectangle(cornerRadius: 30, style: .continuous))
         .onTapGesture { openTask(task.id) }
         .accessibilityAction(named: "Erledigt") { complete(task, dx: 0) }
@@ -208,21 +208,21 @@ struct NAnchorDay: View {
 
     private var emptyCard: some View {
         VStack(spacing: 14) {
-            NAnchorLogo(size: 64)
+            NAnchorLogo(size: 64, ink: p.ink)
             Text(doneToday > 0 ? "Alles erledigt." : "Heute ist nichts dran.")
                 .font(.system(size: 28, weight: .bold)).tracking(-0.6)
             Text(doneToday > 0 ? "Du hast \(doneToday) \(doneToday == 1 ? "Aufgabe" : "Aufgaben") geschafft." : "Halte fest, was dir einfällt.")
-                .font(.system(size: 15)).foregroundStyle(NAnchorColor.sub)
+                .font(.system(size: 15)).foregroundStyle(p.sub)
             NPillButton(title: doneToday > 0 ? "Tagesrückblick" : "Etwas festhalten", symbol: doneToday > 0 ? "sparkles" : "plus") {
                 if doneToday > 0 { story = true } else { capture() }
             }
             .padding(.top, 6)
         }
-        .foregroundStyle(NAnchorColor.ink)
+        .foregroundStyle(p.ink)
         .padding(26)
         .frame(maxWidth: .infinity)
         .frame(height: 360)
-        .background(Color.white, in: RoundedRectangle(cornerRadius: 30, style: .continuous))
+        .background(p.card, in: RoundedRectangle(cornerRadius: 30, style: .continuous))
         .shadow(color: .black.opacity(0.06), radius: 18, y: 8)
     }
 

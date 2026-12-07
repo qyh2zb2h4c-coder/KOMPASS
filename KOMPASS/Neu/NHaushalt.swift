@@ -20,7 +20,7 @@ struct NHaushaltView: View {
                     let active = KTimerStore.records().filter { $0.id.hasPrefix("appliance.") && $0.endsAt > Date() }
                         .sorted { $0.endsAt < $1.endsAt }
                     if active.isEmpty {
-                        Text("Gerade läuft nichts.").font(.system(size: 15, design: .rounded)).foregroundStyle(p.sub)
+                        Text("Gerade läuft nichts.").font(.system(size: 15)).foregroundStyle(p.sub)
                             .padding(.horizontal, 4)
                     } else {
                         ForEach(active) { record in running(record) }
@@ -31,9 +31,9 @@ struct NHaushaltView: View {
                     }
                     VStack(alignment: .leading, spacing: 12) {
                         HStack(alignment: .firstTextBaseline) {
-                            Text("Laufzeit").font(.system(size: 15, weight: .bold, design: .rounded)).foregroundStyle(p.ink)
+                            Text("Laufzeit").font(.system(size: 15, weight: .bold)).foregroundStyle(p.ink)
                             Spacer()
-                            Text(label(minutes)).font(.system(size: 26, weight: .heavy, design: .rounded)).monospacedDigit()
+                            Text(label(minutes)).font(.system(size: 26, weight: .heavy)).monospacedDigit()
                                 .foregroundStyle(p.ink).contentTransition(.numericText())
                         }
                         HStack(spacing: 8) {
@@ -45,17 +45,17 @@ struct NHaushaltView: View {
                             }
                         }
                         Stepper("Feiner einstellen", value: $minutes, in: 1...1440, step: 5)
-                            .font(.system(size: 14, design: .rounded)).foregroundStyle(p.sub)
+                            .font(.system(size: 14)).foregroundStyle(p.sub)
                         Button(starting ? "Startet …" : "\(selected) starten") { start() }
                             .buttonStyle(NPrimaryButtonStyle(height: 54))
                             .disabled(starting)
                         if !notice.isEmpty {
-                            Text(notice).font(.system(size: 13, weight: .semibold, design: .rounded)).foregroundStyle(p.sub)
+                            Text(notice).font(.system(size: 13, weight: .semibold)).foregroundStyle(p.sub)
                         }
                     }
                     .nCard()
                     Text("Die Laufzeit wird pro Gerät gemerkt und auch vom NFC-Sticker genutzt. Der Sticker kennt nicht die echte Restzeit der Maschine.")
-                        .font(.system(size: 12, design: .rounded)).foregroundStyle(p.sub).padding(.horizontal, 4)
+                        .font(.system(size: 12)).foregroundStyle(p.sub).padding(.horizontal, 4)
                 }
                 .padding(16)
                 .padding(.bottom, 30)
@@ -90,7 +90,7 @@ struct NHaushaltView: View {
         } label: {
             VStack(spacing: 8) {
                 KPixelSprite(kind: KPixelKind(device: device)).frame(width: 44, height: 44)
-                Text(device).font(.system(size: 13, weight: .bold, design: .rounded)).lineLimit(1).minimumScaleFactor(0.7)
+                Text(device).font(.system(size: 13, weight: .bold)).lineLimit(1).minimumScaleFactor(0.7)
                     .foregroundStyle(on ? p.selectedInk : p.ink)
             }
             .frame(maxWidth: .infinity)
@@ -107,12 +107,12 @@ struct NHaushaltView: View {
         return HStack(spacing: 14) {
             KPixelSprite(kind: KPixelKind(device: record.title), frame: 1).frame(width: 48, height: 48)
             VStack(alignment: .leading, spacing: 6) {
-                Text(record.title).font(.system(size: 15, weight: .bold, design: .rounded)).foregroundStyle(p.ink)
+                Text(record.title).font(.system(size: 15, weight: .bold)).foregroundStyle(p.ink)
                 Text(timerInterval: Date()...record.endsAt, countsDown: true)
-                    .font(.system(size: 30, weight: .heavy, design: .rounded)).monospacedDigit().foregroundStyle(p.accent2)
+                    .font(.system(size: 30, weight: .heavy)).monospacedDigit().foregroundStyle(p.accent2)
                 ProgressView(timerInterval: record.endsAt.addingTimeInterval(-total)...record.endsAt, countsDown: false) { EmptyView() } currentValueLabel: { EmptyView() }
                     .tint(p.accent2)
-                Text("Fertig um \(NFormat.time(record.endsAt)) Uhr").font(.system(size: 12, design: .rounded)).foregroundStyle(p.sub)
+                Text("Fertig um \(NFormat.time(record.endsAt)) Uhr").font(.system(size: 12)).foregroundStyle(p.sub)
             }
             Spacer(minLength: 0)
             Button {

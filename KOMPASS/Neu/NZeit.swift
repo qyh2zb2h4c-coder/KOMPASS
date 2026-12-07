@@ -90,16 +90,16 @@ struct NTimeCard: View {
                         .font(.title3).foregroundStyle(tint)
                         .symbolEffect(.pulse, isActive: phase >= 2 && motion.any)
                     VStack(alignment: .leading, spacing: 2) {
-                        Text(headline(left: left, leave: leave)).font(.system(size: 17, weight: .heavy, design: .rounded)).foregroundStyle(p.ink)
+                        Text(headline(left: left, leave: leave)).font(.system(size: 17, weight: .heavy)).foregroundStyle(p.ink)
                             .contentTransition(.numericText(countsDown: true))
-                        Text(item.title + ", " + NFormat.time(item.displayedStart) + (place.isEmpty ? "" : ", " + place)).font(.system(size: 13, weight: .semibold, design: .rounded))
+                        Text(item.title + ", " + NFormat.time(item.displayedStart) + (place.isEmpty ? "" : ", " + place)).font(.system(size: 13, weight: .semibold))
                             .foregroundStyle(p.sub).lineLimit(1)
                     }
                     Spacer(minLength: 0)
                 }
                 bar(left: left, tint: tint)
                 HStack(spacing: 8) {
-                    Text(hint(phase)).font(.system(size: 13, design: .rounded)).foregroundStyle(p.sub).lineLimit(2)
+                    Text(hint(phase)).font(.system(size: 13)).foregroundStyle(p.sub).lineLimit(2)
                     Spacer(minLength: 4)
                     Menu {
                         ForEach(NTravel.choices, id: \.self) { m in
@@ -147,7 +147,7 @@ struct NTimeCard: View {
     }
 
     private func chip(_ text: String, _ symbol: String) -> some View {
-        Label(text, systemImage: symbol).font(.system(size: 12, weight: .bold, design: .rounded))
+        Label(text, systemImage: symbol).font(.system(size: 12, weight: .bold))
             .padding(.horizontal, 10).padding(.vertical, 7)
             .background(p.chip, in: Capsule()).foregroundStyle(p.ink)
     }

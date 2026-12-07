@@ -181,7 +181,7 @@ struct NAISortSheet: View {
                 } label: {
                     Label(items[i].kind.rawValue, systemImage: items[i].kind.symbol).font(.caption.weight(.bold)).foregroundStyle(p.accent2)
                 }
-                TextField("Titel", text: $items[i].title).font(.system(size: 16, weight: .semibold, design: .rounded))
+                TextField("Titel", text: $items[i].title).font(.system(size: 16, weight: .semibold))
                 if let d = items[i].date {
                     Text(NFormat.relativeDay(d) + ", " + NFormat.time(d)).font(.caption).foregroundStyle(p.sub)
                 }
@@ -281,7 +281,7 @@ struct NWeekStoryCard: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
-            Label("Deine Woche in Worten", systemImage: "text.book.closed.fill").font(.system(size: 15, weight: .bold, design: .rounded)).foregroundStyle(p.accent2)
+            Label("Deine Woche in Worten", systemImage: "text.book.closed.fill").font(.system(size: 15, weight: .bold)).foregroundStyle(p.accent2)
             if !story.isEmpty {
                 Text(story).font(.system(size: 16, design: .serif)).foregroundStyle(p.ink).lineSpacing(4)
             }
@@ -289,7 +289,7 @@ struct NWeekStoryCard: View {
                 HStack(spacing: 10) { ProgressView(); Text("Die KI liest deine Woche … nur auf dem iPhone").font(.caption).foregroundStyle(p.sub) }
             } else {
                 Button(story.isEmpty ? "Rückblick schreiben lassen" : "Neu schreiben") { make() }
-                    .font(.system(size: 14, weight: .bold, design: .rounded))
+                    .font(.system(size: 14, weight: .bold))
                     .disabled(!NAI.ready)
                 if !NAI.ready { Text("Lade zuerst die KI unter Ich → KI auf dem iPhone.").font(.caption).foregroundStyle(p.sub) }
             }

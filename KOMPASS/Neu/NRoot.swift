@@ -106,7 +106,7 @@ struct NRoot: View {
             .padding(.bottom, 2)
             if let toast {
                 Text(toast)
-                    .font(.system(size: 14, weight: .semibold, design: .rounded))
+                    .font(.system(size: 14, weight: .semibold))
                     .foregroundStyle(palette.selectedInk)
                     .padding(.horizontal, 16).padding(.vertical, 11)
                     .background(palette.selected, in: Capsule())
@@ -285,7 +285,7 @@ struct NRoot: View {
                     VStack(spacing: 3) {
                         Image(systemName: item.symbol).font(.system(size: 17, weight: .semibold))
                             .symbolEffect(.bounce, value: tab == item)
-                        Text(item.rawValue).font(.system(size: 10.5, weight: tab == item ? .bold : .medium, design: .rounded))
+                        Text(item.rawValue).font(.system(size: 10.5, weight: tab == item ? .bold : .medium))
                             .lineLimit(1).minimumScaleFactor(0.8)
                     }
                     .frame(maxWidth: .infinity).frame(height: 52)

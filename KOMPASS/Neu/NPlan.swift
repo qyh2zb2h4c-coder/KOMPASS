@@ -38,7 +38,7 @@ struct NPlanScreen: View {
                     segments.padding(.horizontal, 16)
                     CalendarView()
                         .scrollContentBackground(.hidden)
-                        .fontDesign(.rounded)
+                        .fontDesign(.default)
                         .tint(p.accent2)
                         .padding(.bottom, 96)
                 }
@@ -82,7 +82,7 @@ struct NPlanScreen: View {
                     if item == .heute { day = Calendar.current.startOfDay(for: Date()) }
                 } label: {
                     Text(item.rawValue)
-                        .font(.system(size: 13, weight: .semibold, design: .rounded))
+                        .font(.system(size: 13, weight: .semibold))
                         .frame(maxWidth: .infinity).padding(.vertical, 9)
                         .foregroundStyle(segment == item ? p.selectedInk : p.chipInk)
                         .background(segment == item ? p.selected : .clear, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
@@ -122,10 +122,10 @@ struct NPlanScreen: View {
                 } label: {
                     VStack(spacing: 4) {
                         Text(date.formatted(.dateTime.weekday(.abbreviated).locale(Locale(identifier: "de_DE"))))
-                            .font(.system(size: 11, weight: .semibold, design: .rounded))
+                            .font(.system(size: 11, weight: .semibold))
                             .foregroundStyle(selected ? p.selectedInk.opacity(0.75) : p.sub)
                         Text("\(Calendar.current.component(.day, from: date))")
-                            .font(.system(size: 16, weight: .bold, design: .rounded))
+                            .font(.system(size: 16, weight: .bold))
                             .foregroundStyle(selected ? p.selectedInk : p.ink)
                         Circle().fill(hasSomething(date) ? p.accent2 : .clear).frame(width: 5, height: 5)
                     }
@@ -159,7 +159,7 @@ struct NPlanScreen: View {
             NSectionLabel(text: isToday ? "Heute" : NFormat.relativeDay(date))
             if tasks.isEmpty && dates.isEmpty && doneToday.isEmpty {
                 Text(isToday ? "Für heute steht nichts an." : "An diesem Tag steht nichts an.")
-                    .font(.system(size: 15, design: .rounded)).foregroundStyle(p.sub).nCard()
+                    .font(.system(size: 15)).foregroundStyle(p.sub).nCard()
             }
             if !dates.isEmpty {
                 VStack(spacing: 0) { ForEach(dates) { appointmentRow($0) } }.nCard(padding: 14)
@@ -199,9 +199,9 @@ struct NPlanScreen: View {
             HStack(spacing: 12) {
                 Image(systemName: item.isAnnualBirthday ? "gift" : "calendar").foregroundStyle(p.heroTop).frame(width: 26)
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(item.title).font(.system(size: 15, weight: .semibold, design: .rounded)).foregroundStyle(p.ink)
+                    Text(item.title).font(.system(size: 15, weight: .semibold)).foregroundStyle(p.ink)
                     Text(item.isAnnualBirthday ? "Geburtstag" : (NCalendarMerge.isAllDay(item) ? "Ganztägig" : NFormat.time(item.displayedStart)))
-                        .font(.system(size: 12, design: .rounded)).foregroundStyle(p.sub)
+                        .font(.system(size: 12)).foregroundStyle(p.sub)
                 }
                 Spacer()
             }
@@ -243,10 +243,10 @@ struct NPlanScreen: View {
             .disabled(isDone && task.repeatEveryDays != nil)
             Button { openTask(task.id) } label: {
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(task.title).font(.system(size: 15, weight: .semibold, design: .rounded))
+                    Text(task.title).font(.system(size: 15, weight: .semibold))
                         .foregroundStyle(isDone ? p.faint : p.ink).strikethrough(isDone && task.repeatEveryDays == nil)
                         .lineLimit(2)
-                    Text(detail).font(.system(size: 12, design: .rounded)).foregroundStyle(p.sub).lineLimit(1)
+                    Text(detail).font(.system(size: 12)).foregroundStyle(p.sub).lineLimit(1)
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .contentShape(Rectangle())

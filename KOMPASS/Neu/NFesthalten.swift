@@ -24,12 +24,12 @@ struct NFesthaltenSheet: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
             VStack(alignment: .leading, spacing: 4) {
-                Text("Festhalten").font(.system(size: 24, weight: .bold, design: .rounded)).foregroundStyle(p.ink)
-                Text("Schreib oder sprich. Sortieren kommt später.").font(.system(size: 14, design: .rounded)).foregroundStyle(p.sub)
+                Text("Festhalten").font(.system(size: 24, weight: .bold)).foregroundStyle(p.ink)
+                Text("Schreib oder sprich. Sortieren kommt später.").font(.system(size: 14)).foregroundStyle(p.sub)
             }
             HStack(spacing: 10) {
                 TextField("Morgen 15 Uhr Zahnarzt", text: $text, axis: .vertical)
-                    .font(.system(size: 18, weight: .semibold, design: .rounded))
+                    .font(.system(size: 18, weight: .semibold))
                     .lineLimit(1...4)
                     .focused($focused)
                     .padding(.horizontal, 16).padding(.vertical, 14)
@@ -52,13 +52,13 @@ struct NFesthaltenSheet: View {
             if !empty {
                 recognized
             }
-            Text("Doch etwas anderes?").font(.system(size: 13, design: .rounded)).foregroundStyle(p.sub)
+            Text("Doch etwas anderes?").font(.system(size: 13)).foregroundStyle(p.sub)
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 8) {
                     ForEach(NCaptureGuess.Kind.allCases) { option in
                         Button { chosen = option; NHaptic.tap() } label: {
                             Label(option.rawValue, systemImage: option.symbol)
-                                .font(.system(size: 14, weight: .semibold, design: .rounded))
+                                .font(.system(size: 14, weight: .semibold))
                                 .padding(.horizontal, 13).padding(.vertical, 9)
                                 .foregroundStyle(kind == option ? p.selectedInk : p.chipInk)
                                 .background(kind == option ? p.selected : p.chip, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
@@ -72,7 +72,7 @@ struct NFesthaltenSheet: View {
                 // 2.7: Laengere Saetze von der KI auf dem iPhone zerlegen lassen
                 Button { speech.stop(); aiSort = true } label: {
                     Label("Mit KI zerlegen: Termine, Aufgaben, Schritte", systemImage: "sparkles")
-                        .font(.system(size: 15, weight: .semibold, design: .rounded))
+                        .font(.system(size: 15, weight: .semibold))
                         .frame(maxWidth: .infinity).padding(.vertical, 12)
                         .background(p.chip, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
                         .foregroundStyle(p.ink)
@@ -90,7 +90,7 @@ struct NFesthaltenSheet: View {
                 .buttonStyle(NQuietButtonStyle(height: 48))
             }
             Text("Ohne Auswahl landet es als Gedanke im Eingang.")
-                .font(.system(size: 12, design: .rounded)).foregroundStyle(p.faint)
+                .font(.system(size: 12)).foregroundStyle(p.faint)
                 .frame(maxWidth: .infinity)
         }
         .padding(20)
@@ -112,9 +112,9 @@ struct NFesthaltenSheet: View {
 
     private var recognized: some View {
         VStack(alignment: .leading, spacing: 4) {
-            Text("Erkannt als \(kind.rawValue)").font(.system(size: 12, weight: .semibold, design: .rounded)).foregroundStyle(p.heroTop)
-            Text(summary).font(.system(size: 17, weight: .bold, design: .rounded)).foregroundStyle(p.ink)
-            if let hint { Text(hint).font(.system(size: 13, design: .rounded)).foregroundStyle(p.sub) }
+            Text("Erkannt als \(kind.rawValue)").font(.system(size: 12, weight: .semibold)).foregroundStyle(p.heroTop)
+            Text(summary).font(.system(size: 17, weight: .bold)).foregroundStyle(p.ink)
+            if let hint { Text(hint).font(.system(size: 13)).foregroundStyle(p.sub) }
         }
         .padding(14)
         .frame(maxWidth: .infinity, alignment: .leading)

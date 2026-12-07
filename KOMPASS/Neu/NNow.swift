@@ -87,7 +87,7 @@ struct NNowScreen: View {
         }
         .overlay(alignment: .top) {
             if let toast {
-                Text(toast).font(.system(size: 14, weight: .bold, design: .rounded))
+                Text(toast).font(.system(size: 14, weight: .bold))
                     .foregroundStyle(p.selectedInk).padding(.horizontal, 16).padding(.vertical, 10)
                     .background(p.selected, in: Capsule()).shadow(radius: 8, y: 3)
                     .padding(.top, 54).transition(.move(edge: .top).combined(with: .opacity))
@@ -118,8 +118,8 @@ struct NNowScreen: View {
     private var stageHeader: some View {
         HStack(alignment: .top) {
             VStack(alignment: .leading, spacing: 4) {
-                Text(NFormat.dayLine()).font(.system(size: 13, weight: .medium, design: .rounded)).foregroundStyle(nColor(0xDCE5FF))
-                Text(NFormat.greeting(shotDate ?? Date())).font(.system(size: 34, weight: .heavy, design: .rounded)).tracking(-1)
+                Text(NFormat.dayLine()).font(.system(size: 13, weight: .medium)).foregroundStyle(nColor(0xDCE5FF))
+                Text(NFormat.greeting(shotDate ?? Date())).font(.system(size: 34, weight: .heavy)).tracking(-1)
                     .foregroundStyle(.white).shadow(color: .black.opacity(0.35), radius: 6, y: 2)
                 Menu {
                     ForEach([("low", "Sanft"), ("normal", "Normal"), ("high", "Schwung")], id: \.0) { value, label in
@@ -131,7 +131,7 @@ struct NNowScreen: View {
                         Text("Energie: \(energyLabel)")
                         Image(systemName: "chevron.down").font(.system(size: 9, weight: .bold))
                     }
-                    .font(.system(size: 12, weight: .bold, design: .rounded))
+                    .font(.system(size: 12, weight: .bold))
                     .foregroundStyle(.white)
                     .padding(.horizontal, 10).padding(.vertical, 6)
                     .background(Color.white.opacity(0.16), in: Capsule())
@@ -146,12 +146,12 @@ struct NNowScreen: View {
                 }
                 Button(action: openVault) {
                 VStack(alignment: .trailing, spacing: 0) {
-                    Text(KJumpTheme.mode(level: laps.done, total: laps.total) == .boss ? "Endboss" : "Level").font(.system(size: 11, weight: .bold, design: .rounded)).foregroundStyle(nColor(0xDCE5FF))
+                    Text(KJumpTheme.mode(level: laps.done, total: laps.total) == .boss ? "Endboss" : "Level").font(.system(size: 11, weight: .bold)).foregroundStyle(nColor(0xDCE5FF))
                     HStack(alignment: .firstTextBaseline, spacing: 1) {
                         Text("\(min(laps.done + (laps.done < laps.total ? 1 : 0), max(laps.total, laps.done)))")
-                            .font(.system(size: 34, weight: .heavy, design: .rounded))
+                            .font(.system(size: 34, weight: .heavy))
                             .contentTransition(.numericText())
-                        Text("/\(max(laps.total, laps.done))").font(.system(size: 18, weight: .bold, design: .rounded)).opacity(0.7)
+                        Text("/\(max(laps.total, laps.done))").font(.system(size: 18, weight: .bold)).opacity(0.7)
                     }
                     .foregroundStyle(.white).monospacedDigit()
                     stufeBadge
@@ -229,8 +229,8 @@ struct NNowScreen: View {
                 .nZoomSource("hero", zoom)
         } else {
             VStack(alignment: .leading, spacing: 10) {
-                Text("Gerade ist nichts offen.").font(.system(size: 22, weight: .bold, design: .rounded)).foregroundStyle(p.ink)
-                Text("Wenn dir etwas einfällt: einfach festhalten.").font(.system(size: 15, design: .rounded)).foregroundStyle(p.sub)
+                Text("Gerade ist nichts offen.").font(.system(size: 22, weight: .bold)).foregroundStyle(p.ink)
+                Text("Wenn dir etwas einfällt: einfach festhalten.").font(.system(size: 15)).foregroundStyle(p.sub)
                 Button("Festhalten", action: capture).buttonStyle(NPrimaryButtonStyle(height: 50))
             }
             .nCard(radius: 26, padding: 20)
@@ -287,14 +287,14 @@ struct NNowScreen: View {
         if !others.isEmpty || !tomorrow.isEmpty {
             VStack(alignment: .leading, spacing: 0) {
                 if !others.isEmpty {
-                    Text("Auch heute dran, \(others.count)").font(.system(size: 13, weight: .bold, design: .rounded)).foregroundStyle(p.sub)
+                    Text("Auch heute dran, \(others.count)").font(.system(size: 13, weight: .bold)).foregroundStyle(p.sub)
                         .padding(.bottom, 6)
                     ForEach(others) { task in
                         HStack(spacing: 8) {
                             Button { openTask(task.id) } label: {
                                 VStack(alignment: .leading, spacing: 2) {
-                                    Text(task.title).font(.system(size: 15, weight: .bold, design: .rounded)).foregroundStyle(p.ink).lineLimit(1)
-                                    Text(subline(task)).font(.system(size: 12, design: .rounded)).foregroundStyle(p.sub).lineLimit(1)
+                                    Text(task.title).font(.system(size: 15, weight: .bold)).foregroundStyle(p.ink).lineLimit(1)
+                                    Text(subline(task)).font(.system(size: 12)).foregroundStyle(p.sub).lineLimit(1)
                                 }
                                 .frame(maxWidth: .infinity, alignment: .leading)
                             }
@@ -308,13 +308,13 @@ struct NNowScreen: View {
                     }
                 }
                 if !tomorrow.isEmpty {
-                    Text("Morgen").font(.system(size: 13, weight: .bold, design: .rounded)).foregroundStyle(p.sub)
+                    Text("Morgen").font(.system(size: 13, weight: .bold)).foregroundStyle(p.sub)
                         .padding(.top, others.isEmpty ? 0 : 12).padding(.bottom, 6)
                     ForEach(tomorrow) { task in
                         HStack {
                             VStack(alignment: .leading, spacing: 2) {
-                                Text(task.title).font(.system(size: 15, weight: .semibold, design: .rounded)).foregroundStyle(p.sub)
-                                Text("Heute nicht, kein Problem").font(.system(size: 12, design: .rounded)).foregroundStyle(p.faint)
+                                Text(task.title).font(.system(size: 15, weight: .semibold)).foregroundStyle(p.sub)
+                                Text("Heute nicht, kein Problem").font(.system(size: 12)).foregroundStyle(p.faint)
                             }
                             Spacer()
                             smallButton("Doch heute") { withAnimation(motion.spring) { NTaskActions.backToday(state, task.id); pickRevision += 1 } }
@@ -336,7 +336,7 @@ struct NNowScreen: View {
 
     private func smallButton(_ title: String, _ action: @escaping () -> Void) -> some View {
         Button(action: action) {
-            Text(title).font(.system(size: 12, weight: .heavy, design: .rounded)).foregroundStyle(p.chipInk)
+            Text(title).font(.system(size: 12, weight: .heavy)).foregroundStyle(p.chipInk)
                 .padding(.horizontal, 10).padding(.vertical, 8)
                 .background(p.chip, in: Capsule())
         }
@@ -394,12 +394,12 @@ struct NNowScreen: View {
             VStack(alignment: .leading, spacing: 6) {
                 HStack(spacing: 5) {
                     Image(systemName: symbol).font(.system(size: 13, weight: .semibold))
-                    Text(label).font(.system(size: 12, weight: .semibold, design: .rounded)).lineLimit(1)
+                    Text(label).font(.system(size: 12, weight: .semibold)).lineLimit(1)
                 }
                 .foregroundStyle(accent ?? p.sub)
-                Text(title).font(.system(size: 20, weight: .heavy, design: .rounded)).foregroundStyle(accent ?? p.ink)
+                Text(title).font(.system(size: 20, weight: .heavy)).foregroundStyle(accent ?? p.ink)
                     .lineLimit(1).minimumScaleFactor(0.6).contentTransition(.numericText())
-                Text(subtitle).font(.system(size: 13, weight: .medium, design: .rounded)).foregroundStyle(p.sub)
+                Text(subtitle).font(.system(size: 13, weight: .medium)).foregroundStyle(p.sub)
                     .lineLimit(2).fixedSize(horizontal: false, vertical: true)
                 Spacer(minLength: 0)
             }
@@ -416,7 +416,7 @@ struct NNowScreen: View {
             HStack(alignment: .center, spacing: 14) {
                 Image(systemName: "heart.text.square.fill").font(.system(size: 30)).foregroundStyle(.white.opacity(0.9))
                 VStack(alignment: .leading, spacing: 4) {
-                    Text("Heute für dich").font(.system(size: 12, weight: .bold, design: .rounded)).foregroundStyle(.white.opacity(0.8))
+                    Text("Heute für dich").font(.system(size: 12, weight: .bold)).foregroundStyle(.white.opacity(0.8))
                     Text(NSWContent.reminderOfDay()).font(.system(size: 17, weight: .semibold, design: .serif)).foregroundStyle(.white)
                         .multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true)
                 }
@@ -468,10 +468,10 @@ struct NHeroCard: View {
         VStack(alignment: .leading, spacing: 0) {
             HStack {
                 Text(task.steps.isEmpty ? "Level \(lap): einzelne Aufgabe" : "\(task.title) · Schritt \(min(stepsDone + 1, task.steps.count)) von \(task.steps.count)")
-                    .font(.system(size: 13, weight: .semibold, design: .rounded)).foregroundStyle(p.heroSub).lineLimit(1)
+                    .font(.system(size: 13, weight: .semibold)).foregroundStyle(p.heroSub).lineLimit(1)
                 Spacer()
                 Button(action: details) {
-                    Text("Aufgabe").font(.system(size: 13, weight: .bold, design: .rounded))
+                    Text("Aufgabe").font(.system(size: 13, weight: .bold))
                         .foregroundStyle(.white).padding(.horizontal, 10).padding(.vertical, 6)
                         .background(Color.white.opacity(0.17), in: Capsule())
                 }
@@ -488,13 +488,13 @@ struct NHeroCard: View {
                 .accessibilityLabel("Weitere Möglichkeiten")
             }
             Text(NToday.nextStepText(task))
-                .font(.system(size: 27, weight: .heavy, design: .rounded)).tracking(-0.6)
+                .font(.system(size: 27, weight: .heavy)).tracking(-0.6)
                 .foregroundStyle(p.heroInk).lineLimit(3).minimumScaleFactor(0.7)
                 .padding(.top, 8)
                 .contentTransition(.opacity)
                 .animation(motion.spring, value: NToday.nextStepText(task))
             if let line = timeLine {
-                Text(line).font(.system(size: 13, design: .rounded)).foregroundStyle(p.heroSub).padding(.top, 4)
+                Text(line).font(.system(size: 13)).foregroundStyle(p.heroSub).padding(.top, 4)
             }
             if !task.steps.isEmpty {
                 HStack(spacing: 4) {
@@ -528,7 +528,7 @@ struct NHeroCard: View {
                 Button("Heute nicht", action: later).buttonStyle(NQuietButtonStyle(height: 44, onHero: true))
                 Button("In 8 Bit", action: start).buttonStyle(NQuietButtonStyle(height: 44, onHero: true))
             }
-            .font(.system(size: 14, weight: .bold, design: .rounded))
+            .font(.system(size: 14, weight: .bold))
             .lineLimit(1).minimumScaleFactor(0.8)
             .padding(.top, 10)
         }

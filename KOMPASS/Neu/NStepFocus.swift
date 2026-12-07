@@ -102,7 +102,7 @@ struct NStepFocusView: View {
                         .font(.system(size: 15, weight: .semibold)).foregroundStyle(NAnchorColor.sub)
                         .frame(height: 44)
                 } else {
-                    NPillButton(title: "Erledigt", symbol: "checkmark") { completeStep(0) }
+                    NPillButton(title: "Erledigt", symbol: "checkmark", darkPill: true) { completeStep(0) }
                     if current != nil, steps.count > 1 {
                         Button("Heute nicht nötig") { skip() }
                             .font(.system(size: 14, weight: .semibold)).foregroundStyle(NAnchorColor.sub)
@@ -266,7 +266,7 @@ struct NStepFocusView: View {
             }
             Text("\(minutes) Min. im Fokus").font(.system(size: 15)).foregroundStyle(NAnchorColor.faint)
             Spacer()
-            NPillButton(title: "Zurück zum Tag", symbol: "arrow.right") { onClose() }
+            NPillButton(title: "Zurück zum Tag", symbol: "arrow.right", darkPill: true) { onClose() }
                 .padding(.horizontal, 18).padding(.bottom, 8)
         }
         .padding(.horizontal, 24)
@@ -400,7 +400,7 @@ struct NStepTipsSheet: View {
                         .font(.system(size: 14)).foregroundStyle(NAnchorColor.sub)
                 }
                 if NAI.ready {
-                    NPillButton(title: asking ? "Frage läuft …" : "Frag die KI", symbol: "sparkles") { ask() }
+                    NPillButton(title: asking ? "Frage läuft …" : "Frag die KI", symbol: "sparkles", darkPill: true) { ask() }
                         .disabled(asking)
                 } else {
                     Text("Für eigene Antworten die lokale KI unter Ich laden.")

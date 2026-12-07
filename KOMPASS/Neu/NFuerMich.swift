@@ -60,7 +60,7 @@ struct NForMeView: View {
         let text = NSWContent.reminderOfDay(shift: reminderShift)
         let fav = NSelfCareLog.favorites.contains(text)
         return VStack(alignment: .leading, spacing: 14) {
-            Text("Heute für dich").font(.system(size: 13, weight: .bold, design: .rounded)).foregroundStyle(.white.opacity(0.8))
+            Text("Heute für dich").font(.system(size: 13, weight: .bold)).foregroundStyle(.white.opacity(0.8))
             Text(text)
                 .font(.system(size: 26, weight: .semibold, design: .serif))
                 .foregroundStyle(.white)
@@ -76,7 +76,7 @@ struct NForMeView: View {
                 }
                 Spacer()
             }
-            .font(.system(size: 13, weight: .bold, design: .rounded))
+            .font(.system(size: 13, weight: .bold))
             .foregroundStyle(.white)
             .buttonStyle(.plain)
         }
@@ -97,7 +97,7 @@ struct NForMeView: View {
         let area = NSWContent.area(q.area)
         return VStack(alignment: .leading, spacing: 10) {
             HStack {
-                Label("Frage des Tages", systemImage: "questionmark.bubble.fill").font(.system(size: 13, weight: .bold, design: .rounded)).foregroundStyle(nColor(area.tint))
+                Label("Frage des Tages", systemImage: "questionmark.bubble.fill").font(.system(size: 13, weight: .bold)).foregroundStyle(nColor(area.tint))
                 Spacer()
                 Button { withAnimation(motion.any ? .spring(response: 0.4) : nil) { questionShift += 1 }; NHaptic.tap() } label: {
                     Image(systemName: "shuffle").font(.system(size: 13, weight: .bold)).foregroundStyle(p.sub)
@@ -121,14 +121,14 @@ struct NForMeView: View {
             VStack(alignment: .leading, spacing: 8) {
                 HStack {
                     Image(systemName: area.symbol).foregroundStyle(nColor(area.tint))
-                    Text(area.name).font(.system(size: 12, weight: .bold, design: .rounded)).foregroundStyle(nColor(area.tint))
+                    Text(area.name).font(.system(size: 12, weight: .bold)).foregroundStyle(nColor(area.tint))
                     Spacer()
-                    Text("\(e.minutes) Min.").font(.system(size: 12, weight: .semibold, design: .rounded)).foregroundStyle(p.sub)
+                    Text("\(e.minutes) Min.").font(.system(size: 12, weight: .semibold)).foregroundStyle(p.sub)
                 }
                 Text(e.title).font(.system(size: big ? 22 : 17, weight: .bold, design: .serif)).foregroundStyle(p.ink)
                     .multilineTextAlignment(.leading).lineLimit(2)
-                if big { Text(e.intro).font(.system(size: 14, design: .rounded)).foregroundStyle(p.sub).lineLimit(3).multilineTextAlignment(.leading) }
-                if done > 0 { Text(done == 1 ? "Einmal gemacht" : "\(done)-mal gemacht").font(.system(size: 11, weight: .bold, design: .rounded)).foregroundStyle(p.good) }
+                if big { Text(e.intro).font(.system(size: 14)).foregroundStyle(p.sub).lineLimit(3).multilineTextAlignment(.leading) }
+                if done > 0 { Text(done == 1 ? "Einmal gemacht" : "\(done)-mal gemacht").font(.system(size: 11, weight: .bold)).foregroundStyle(p.good) }
             }
             .frame(maxWidth: .infinity, minHeight: big ? 0 : 118, alignment: .topLeading)
             .padding(16)
@@ -142,8 +142,8 @@ struct NForMeView: View {
     private func areaTile(_ a: NSWArea) -> some View {
         VStack(alignment: .leading, spacing: 6) {
             Image(systemName: a.symbol).font(.system(size: 22)).foregroundStyle(nColor(a.tint))
-            Text(a.name).font(.system(size: 15, weight: .bold, design: .rounded)).foregroundStyle(p.ink).lineLimit(1).minimumScaleFactor(0.8)
-            Text(a.line).font(.system(size: 12, design: .rounded)).foregroundStyle(p.sub).lineLimit(2).multilineTextAlignment(.leading)
+            Text(a.name).font(.system(size: 15, weight: .bold)).foregroundStyle(p.ink).lineLimit(1).minimumScaleFactor(0.8)
+            Text(a.line).font(.system(size: 12)).foregroundStyle(p.sub).lineLimit(2).multilineTextAlignment(.leading)
         }
         .frame(maxWidth: .infinity, minHeight: 104, alignment: .topLeading)
         .padding(14)
@@ -158,9 +158,9 @@ struct NForMeView: View {
             HStack {
                 Image(systemName: "sparkles.rectangle.stack.fill").font(.title2).foregroundStyle(p.warm)
                 VStack(alignment: .leading, spacing: 2) {
-                    Text("Was für mich spricht").font(.system(size: 17, weight: .bold, design: .rounded)).foregroundStyle(p.ink)
+                    Text("Was für mich spricht").font(.system(size: 17, weight: .bold)).foregroundStyle(p.ink)
                     Text(items.isEmpty ? "Sammle Erfolge, Komplimente und gute Momente" : "\(items.count) Dinge gesammelt")
-                        .font(.system(size: 13, design: .rounded)).foregroundStyle(p.sub)
+                        .font(.system(size: 13)).foregroundStyle(p.sub)
                 }
                 Spacer()
                 Image(systemName: "chevron.right").foregroundStyle(p.sub)
@@ -176,8 +176,8 @@ struct NForMeView: View {
         HStack(spacing: 12) {
             Image(systemName: symbol).font(.title3).foregroundStyle(p.accent2).frame(width: 30)
             VStack(alignment: .leading, spacing: 2) {
-                Text(title).font(.system(size: 16, weight: .bold, design: .rounded)).foregroundStyle(p.ink)
-                Text(sub).font(.system(size: 13, design: .rounded)).foregroundStyle(p.sub)
+                Text(title).font(.system(size: 16, weight: .bold)).foregroundStyle(p.ink)
+                Text(sub).font(.system(size: 13)).foregroundStyle(p.sub)
             }
             Spacer()
             Image(systemName: "chevron.right").foregroundStyle(p.sub)
@@ -187,10 +187,10 @@ struct NForMeView: View {
 
     private var helpLine: some View {
         VStack(alignment: .leading, spacing: 4) {
-            Text("Wenn es dir richtig schlecht geht").font(.system(size: 13, weight: .bold, design: .rounded)).foregroundStyle(p.sub)
+            Text("Wenn es dir richtig schlecht geht").font(.system(size: 13, weight: .bold)).foregroundStyle(p.sub)
             Text("Du musst das nicht allein tragen. Die TelefonSeelsorge ist rund um die Uhr kostenlos erreichbar: 0800 111 0 111 oder 0800 111 0 222.")
-                .font(.system(size: 13, design: .rounded)).foregroundStyle(p.sub)
-            Link("Anrufen", destination: URL(string: "tel:08001110111")!).font(.system(size: 13, weight: .bold, design: .rounded))
+                .font(.system(size: 13)).foregroundStyle(p.sub)
+            Link("Anrufen", destination: URL(string: "tel:08001110111")!).font(.system(size: 13, weight: .bold))
         }
         .padding(.horizontal, 4).padding(.top, 8)
     }
@@ -227,7 +227,7 @@ struct NAreaView: View {
                             HStack {
                                 VStack(alignment: .leading, spacing: 3) {
                                     Text(e.title).font(.system(size: 17, weight: .bold, design: .serif)).foregroundStyle(p.ink)
-                                    Text("\(e.minutes) Minuten, \(e.steps.count) Schritte").font(.system(size: 13, design: .rounded)).foregroundStyle(p.sub)
+                                    Text("\(e.minutes) Minuten, \(e.steps.count) Schritte").font(.system(size: 13)).foregroundStyle(p.sub)
                                 }
                                 Spacer()
                                 Image(systemName: "play.circle.fill").font(.title2).foregroundStyle(nColor(area.tint))
@@ -304,7 +304,7 @@ struct NRemindersBrowser: View {
                     }
                 }
                 .tabViewStyle(.page(indexDisplayMode: .never))
-                Text("Wischen für den nächsten Satz").font(.system(size: 12, weight: .semibold, design: .rounded)).foregroundStyle(p.faint).padding(.bottom, 20)
+                Text("Wischen für den nächsten Satz").font(.system(size: 12, weight: .semibold)).foregroundStyle(p.faint).padding(.bottom, 20)
             }
         }
         .background(LinearGradient(colors: [nColor(0xB57BFF, p.dark ? 0.2 : 0.12), p.bg], startPoint: .top, endPoint: .bottom).ignoresSafeArea())

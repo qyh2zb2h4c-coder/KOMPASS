@@ -22,8 +22,8 @@ struct NMachenScreen: View {
                 NHeader(title: "Machen", subtitle: "Such dir eine Runde aus", onMe: showMe)
                 if open_.isEmpty {
                     VStack(alignment: .leading, spacing: 8) {
-                        Text("Alles erledigt, was gerade dran ist.").font(.system(size: 18, weight: .bold, design: .rounded)).foregroundStyle(p.ink)
-                        Text("Neue Aufgaben kommen über den Plus-Knopf rein.").font(.system(size: 14, design: .rounded)).foregroundStyle(p.sub)
+                        Text("Alles erledigt, was gerade dran ist.").font(.system(size: 18, weight: .bold)).foregroundStyle(p.ink)
+                        Text("Neue Aufgaben kommen über den Plus-Knopf rein.").font(.system(size: 14)).foregroundStyle(p.sub)
                     }
                     .nCard()
                 } else {
@@ -37,9 +37,9 @@ struct NMachenScreen: View {
                     VStack(spacing: 0) {
                         ForEach(later.prefix(6)) { task in
                             HStack {
-                                Text(task.title).font(.system(size: 15, weight: .medium, design: .rounded)).foregroundStyle(p.sub)
+                                Text(task.title).font(.system(size: 15, weight: .medium)).foregroundStyle(p.sub)
                                 Spacer()
-                                Text(task.nextDueDate.map(NFormat.relativeDay) ?? "").font(.system(size: 13, design: .rounded)).foregroundStyle(p.faint)
+                                Text(task.nextDueDate.map(NFormat.relativeDay) ?? "").font(.system(size: 13)).foregroundStyle(p.faint)
                             }
                             .padding(.vertical, 10)
                         }
@@ -53,7 +53,7 @@ struct NMachenScreen: View {
                         Spacer()
                         Image(systemName: "chevron.right").font(.caption.weight(.bold))
                     }
-                    .font(.system(size: 15, weight: .semibold, design: .rounded))
+                    .font(.system(size: 15, weight: .semibold))
                     .foregroundStyle(p.ink)
                     .nCard(padding: 14)
                 }
@@ -70,20 +70,20 @@ struct NMachenScreen: View {
             HStack(alignment: .firstTextBaseline) {
                 Button { openTask(task.id) } label: {
                     HStack(spacing: 6) {
-                        Text(task.title).font(.system(size: 17, weight: .bold, design: .rounded)).foregroundStyle(p.ink).lineLimit(2)
+                        Text(task.title).font(.system(size: 17, weight: .bold)).foregroundStyle(p.ink).lineLimit(2)
                         Image(systemName: "chevron.right").font(.system(size: 11, weight: .bold)).foregroundStyle(p.faint)
                     }
                 }
                 .buttonStyle(.plain)
                 Spacer()
                 if task.repeatEveryDays != nil {
-                    Text("Routine").font(.system(size: 11, weight: .semibold, design: .rounded))
+                    Text("Routine").font(.system(size: 11, weight: .semibold))
                         .padding(.horizontal, 8).padding(.vertical, 4)
                         .background(p.chip, in: Capsule()).foregroundStyle(p.chipInk)
                 }
             }
             Text(task.steps.isEmpty ? "Ein Schritt" : "\(done) von \(task.steps.count) Schritten, als Nächstes: \(NToday.nextStepText(task))")
-                .font(.system(size: 13, design: .rounded)).foregroundStyle(p.sub).lineLimit(2)
+                .font(.system(size: 13)).foregroundStyle(p.sub).lineLimit(2)
             if !task.steps.isEmpty { NShimmerBar(progress: Double(done) / Double(task.steps.count)) }
             HStack(spacing: 10) {
                 Button("In 8 Bit") { NStats.markStarted(task.id); open(.scene(task.id)) }
@@ -143,11 +143,11 @@ struct NHyperfocusBanner: View {
         HStack(spacing: 12) {
             Image(systemName: "cup.and.saucer.fill").font(.title3).foregroundStyle(nColor(0xFFB067))
             VStack(alignment: .leading, spacing: 2) {
-                Text("Seit 90 Minuten dran.").font(.system(size: 15, weight: .bold, design: .rounded))
-                Text("Kurz trinken, strecken, aufs Klo?").font(.system(size: 13, design: .rounded)).opacity(0.85)
+                Text("Seit 90 Minuten dran.").font(.system(size: 15, weight: .bold))
+                Text("Kurz trinken, strecken, aufs Klo?").font(.system(size: 13)).opacity(0.85)
             }
             Spacer(minLength: 0)
-            Button("Okay", action: close).font(.system(size: 14, weight: .bold, design: .rounded))
+            Button("Okay", action: close).font(.system(size: 14, weight: .bold))
                 .padding(.horizontal, 12).padding(.vertical, 8)
                 .background(Color.white.opacity(0.18), in: Capsule())
         }
@@ -186,15 +186,15 @@ struct NTwoMinutesView: View {
                 }
                 Spacer()
                 Text(over ? "Zwei Minuten geschafft." : "Nur zwei Minuten.")
-                    .font(.system(size: 30, weight: .bold, design: .rounded)).foregroundStyle(.white)
+                    .font(.system(size: 30, weight: .bold)).foregroundStyle(.white)
                 Text(task.map { NToday.nextStepText($0) } ?? "")
-                    .font(.system(size: 20, weight: .semibold, design: .rounded)).foregroundStyle(nColor(0xD6E0FF))
+                    .font(.system(size: 20, weight: .semibold)).foregroundStyle(nColor(0xD6E0FF))
                     .multilineTextAlignment(.center).padding(.horizontal, 24)
                 TimelineView(.periodic(from: .now, by: 1)) { context in
                     let left = max(0, end.timeIntervalSince(context.date))
                     VStack(spacing: 14) {
                         Text(String(format: "%d:%02d", Int(left) / 60, Int(left) % 60))
-                            .font(.system(size: 64, weight: .heavy, design: .rounded)).monospacedDigit().foregroundStyle(.white)
+                            .font(.system(size: 64, weight: .heavy)).monospacedDigit().foregroundStyle(.white)
                         KCarSprite().frame(width: 66)
                             .offset(x: CGFloat(1 - left / 120) * 200 - 100)
                             .animation(reduceMotion ? nil : .linear(duration: 1), value: Int(left))
@@ -211,7 +211,7 @@ struct NTwoMinutesView: View {
                 Spacer()
                 if over {
                     Text("Du darfst jetzt aufhören. Oder einfach weitermachen.")
-                        .font(.system(size: 15, design: .rounded)).foregroundStyle(nColor(0xA9B6E6))
+                        .font(.system(size: 15)).foregroundStyle(nColor(0xA9B6E6))
                     VStack(spacing: 10) {
                         Button("Weitermachen") { finish(.scene(taskID)) }.buttonStyle(NPrimaryButtonStyle())
                         Button("Für jetzt genug") { finish(nil) }.buttonStyle(NQuietButtonStyle())
