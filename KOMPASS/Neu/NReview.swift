@@ -15,8 +15,8 @@ struct NReviewView: View {
         let s = sum
         ScrollView {
             VStack(alignment: .leading, spacing: 14) {
-                Text("Deine Woche").font(.system(size: 32, weight: .heavy, design: .rounded))
-                Text(range(s)).font(.system(size: 15, design: .rounded)).foregroundStyle(nColor(0xC9D4FF))
+                Text("Deine Woche").font(.system(size: 32, weight: .heavy))
+                Text(range(s)).font(.system(size: 15)).foregroundStyle(nColor(0xC9D4FF))
                 TimelineView(.animation(minimumInterval: motion.any ? 1 / 30 : 1)) { context in
                     if let image = scene(context.date.timeIntervalSince(start)) {
                         Image(decorative: image, scale: 1).resizable().interpolation(.none)
@@ -71,7 +71,7 @@ struct NReviewView: View {
         VStack(alignment: .leading, spacing: 2) {
             Text(value).font(.system(size: 28, weight: .black, design: .monospaced)).foregroundStyle(nColor(0xFFD25E))
                 .minimumScaleFactor(0.6).lineLimit(1)
-            Text(label).font(.system(size: 13, weight: .semibold, design: .rounded)).foregroundStyle(nColor(0xDCE4FF))
+            Text(label).font(.system(size: 13, weight: .semibold)).foregroundStyle(nColor(0xDCE4FF))
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(14)
@@ -85,11 +85,11 @@ struct NReviewView: View {
             ForEach(0..<7, id: \.self) { i in
                 VStack(spacing: 4) {
                     Spacer(minLength: 0)
-                    if days[i] > 0 { Text("\(days[i])").font(.system(size: 11, weight: .bold, design: .rounded)).foregroundStyle(nColor(0xFFD25E)) }
+                    if days[i] > 0 { Text("\(days[i])").font(.system(size: 11, weight: .bold)).foregroundStyle(nColor(0xFFD25E)) }
                     RoundedRectangle(cornerRadius: 3)
                         .fill(LinearGradient(colors: [nColor(0xFFB067), nColor(0xFF6A1F)], startPoint: .top, endPoint: .bottom))
                         .frame(height: grown ? max(4, CGFloat(days[i]) / CGFloat(top) * 80) : 4)
-                    Text(["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"][i]).font(.system(size: 11, weight: .bold, design: .rounded)).foregroundStyle(nColor(0xA9B6E6))
+                    Text(["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"][i]).font(.system(size: 11, weight: .bold)).foregroundStyle(nColor(0xA9B6E6))
                 }
                 .frame(maxWidth: .infinity)
             }
@@ -102,7 +102,7 @@ struct NReviewView: View {
     }
 
     private func note(_ text: String) -> some View {
-        Text(text).font(.system(size: 15, weight: .semibold, design: .rounded)).foregroundStyle(nColor(0xDCE4FF))
+        Text(text).font(.system(size: 15, weight: .semibold)).foregroundStyle(nColor(0xDCE4FF))
             .frame(maxWidth: .infinity, alignment: .leading).padding(14)
             .background(Color.white.opacity(0.08), in: RoundedRectangle(cornerRadius: 18, style: .continuous))
     }

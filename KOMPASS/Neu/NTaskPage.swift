@@ -54,7 +54,7 @@ struct NTaskPage: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbarBackground(p.bg.opacity(0.94), for: .navigationBar)
             .toolbarBackground(.visible, for: .navigationBar)
-            .fontDesign(.rounded)
+            .fontDesign(.default)
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) { Button("Fertig") { dismiss() } }
                 ToolbarItem(placement: .topBarLeading) {
@@ -94,7 +94,7 @@ struct NTaskPage: View {
                 TextField("Titel", text: Binding(get: { state.tasks[safe: ti]?.title ?? "" },
                                                  set: { if state.tasks.indices.contains(ti) { state.tasks[ti].title = $0 } }),
                           axis: .vertical)
-                    .font(.system(size: 28, weight: .heavy, design: .rounded))
+                    .font(.system(size: 28, weight: .heavy))
                     .foregroundStyle(p.ink)
                     .listRowBackground(Color.clear)
                 ScrollView(.horizontal, showsIndicators: false) {
@@ -138,7 +138,7 @@ struct NTaskPage: View {
                     HStack(spacing: 10) {
                         Image(systemName: "sparkles").foregroundStyle(p.warm).font(.title3)
                         Text(task.steps.isEmpty ? "Schritte vorschlagen lassen" : "Weitere Schritte vorschlagen")
-                            .font(.system(size: 16, weight: .semibold, design: .rounded)).foregroundStyle(p.ink)
+                            .font(.system(size: 16, weight: .semibold)).foregroundStyle(p.ink)
                     }
                 }
                 .buttonStyle(.plain)
@@ -196,13 +196,13 @@ struct NTaskPage: View {
                         set: { value in
                             if let si = state.tasks[ti].steps.firstIndex(where: { $0.id == step.id }) { state.tasks[ti].steps[si].text = value }
                         }), axis: .vertical)
-                        .font(.system(size: 16, weight: .semibold, design: .rounded))
+                        .font(.system(size: 16, weight: .semibold))
                         .foregroundStyle(step.done ? p.faint : p.ink)
                     let tags = tags(step, all: all)
                     if !tags.isEmpty {
                         HStack(spacing: 5) {
                             ForEach(tags, id: \.0) { text, color in
-                                Text(text).font(.system(size: 11, weight: .bold, design: .rounded))
+                                Text(text).font(.system(size: 11, weight: .bold))
                                     .padding(.horizontal, 7).padding(.vertical, 3)
                                     .foregroundStyle(color).background(color.opacity(0.16), in: RoundedRectangle(cornerRadius: 7))
                             }
@@ -236,7 +236,7 @@ struct NTaskPage: View {
 
     private func editor(_ step: CoachStep, ti: Int, all: [CoachStep]) -> some View {
         VStack(alignment: .leading, spacing: 12) {
-            Text("Einwirkzeit").font(.system(size: 12, weight: .semibold, design: .rounded)).foregroundStyle(p.sub)
+            Text("Einwirkzeit").font(.system(size: 12, weight: .semibold)).foregroundStyle(p.sub)
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 6) {
                     ForEach([0, 2, 5, 10, 15, 20, 30], id: \.self) { minutes in
@@ -263,14 +263,14 @@ struct NTaskPage: View {
                         .foregroundStyle(p.warm).fontWeight(.bold)
                     Image(systemName: "chevron.up.chevron.down").font(.caption).foregroundStyle(p.sub)
                 }
-                .font(.system(size: 15, design: .rounded))
+                .font(.system(size: 15))
             }
             Toggle("Darf ausfallen („Heute nicht nötig“)", isOn: Binding(
                 get: { NStepFlags.optional(step.id) }, set: { NStepFlags.setOptional(step.id, $0); flagsRevision += 1 }))
-                .font(.system(size: 15, design: .rounded))
+                .font(.system(size: 15))
             Toggle("Wartet auf Sticker-Scan", isOn: Binding(
                 get: { NStepFlags.scan(step.id) }, set: { NStepFlags.setScan(step.id, $0); flagsRevision += 1 }))
-                .font(.system(size: 15, design: .rounded))
+                .font(.system(size: 15))
         }
         .tint(p.accent2)
         .padding(.leading, 38)
@@ -312,7 +312,7 @@ struct NTaskPage: View {
 
     private func chip(_ text: String, _ symbol: String) -> some View {
         Label(text, systemImage: symbol)
-            .font(.system(size: 13, weight: .semibold, design: .rounded))
+            .font(.system(size: 13, weight: .semibold))
             .padding(.horizontal, 11).padding(.vertical, 8)
             .foregroundStyle(p.ink)
             .background(p.card, in: RoundedRectangle(cornerRadius: 12, style: .continuous))

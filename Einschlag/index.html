@@ -1,0 +1,415 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Zentrale: Einschlag</title>
+<style>
+/* IDEA: Der Rennwagen kommt von links, schlaegt ins Wappen ein, beide zerfallen zu Teilchen,
+   wirbeln umeinander und setzen sich neu zusammen: das Wappen bekommt den Zielflaggen-Streifen,
+   der Wagen die Farbe des Wappens. Das Wappen behaelt seine eigene Form. */
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0;height:100%;background:#020308;color:#fff;font-family:-apple-system,system-ui,sans-serif;overflow:hidden;-webkit-user-select:none;user-select:none}
+button{font:inherit;color:inherit;border:0;cursor:pointer}
+#gl{position:fixed;inset:0;width:100%;height:100%;display:block}
+.lights{position:fixed;left:50%;top:15%;transform:translateX(-50%);display:flex;gap:min(3vw,16px);padding:12px 14px;border-radius:14px;background:#0b0d14;box-shadow:0 10px 40px rgba(0,0,0,.6);transition:opacity .35s;z-index:3}
+.lights i{width:min(9vw,44px);height:min(9vw,44px);border-radius:50%;background:#1b0507;box-shadow:inset 0 0 0 3px #26090c}
+.lights i.on{background:radial-gradient(circle at 35% 35%,#ff8a8a,#ff1a1a 45%,#8a0000);box-shadow:0 0 24px 6px rgba(255,30,30,.7)}
+#title{position:fixed;left:0;right:0;top:max(7%,calc(env(safe-area-inset-top) + 24px));text-align:center;opacity:0;z-index:3;pointer-events:none;padding:0 16px}
+#title h1{margin:0;font-family:-apple-system,system-ui,sans-serif;font-style:italic;font-weight:900;font-size:clamp(46px,13vw,96px);line-height:.95;text-shadow:0 0 30px rgba(200,35,63,.9),0 4px 0 #000}
+.chips{display:flex;gap:10px;justify-content:center;flex-wrap:wrap;margin-top:14px}
+.chips span{padding:9px 14px;border-radius:14px;background:rgba(10,12,20,.75);border:1px solid rgba(255,255,255,.18);font-weight:700;font-size:15px}
+.chips b{display:block;font-size:12px;color:rgba(255,255,255,.65);font-weight:700}
+.sample{margin-top:8px;font-size:12px;color:rgba(255,255,255,.5)}
+#flash,#fade{position:fixed;inset:0;pointer-events:none;opacity:0;z-index:4}
+#flash{background:#fff}
+#fade{background:#f2f5ff;display:grid;place-items:center;color:#0b1440;font-weight:700}
+.ui{position:fixed;left:0;right:0;bottom:0;display:flex;gap:10px;justify-content:center;flex-wrap:wrap;padding:14px 14px max(16px,env(safe-area-inset-bottom));background:linear-gradient(transparent,rgba(0,0,0,.75) 40%);z-index:5}
+.ui button,.ui label{min-height:46px;padding:0 18px;border-radius:15px;font-weight:700;font-size:16px;display:inline-flex;align-items:center;gap:8px;background:rgba(255,255,255,.12);color:#fff;cursor:pointer}
+.ui .go{background:linear-gradient(135deg,#d22a46,#9E1B32);box-shadow:0 6px 20px rgba(158,27,50,.5)}
+.ui input{display:none}
+.app .ui{display:none}
+</style>
+</head>
+<body>
+<canvas id="gl"></canvas>
+<div class="lights" id="lights"><i></i><i></i><i></i><i></i><i></i></div>
+<div id="title"><h1>Meine Zentrale</h1>
+</div>
+<div id="flash"></div>
+<div id="fade"></div>
+<div class="ui">
+  <button class="go" id="play">▶ Abspielen</button>
+  <label>Eigenes Wappen<input type="file" id="file" accept="image/*"></label>
+</div>
+
+<script src="lib/three.min.js"></script>
+<script src="lib/CopyShader.js"></script>
+<script src="lib/LuminosityHighPassShader.js"></script>
+<script src="lib/EffectComposer.js"></script>
+<script src="lib/RenderPass.js"></script>
+<script src="lib/ShaderPass.js"></script>
+<script src="lib/UnrealBloomPass.js"></script>
+<script>
+{
+  const T3 = THREE, $ = (id) => document.getElementById(id);
+  const canvas = $("gl");
+  const renderer = new T3.WebGLRenderer({ canvas, antialias: true, powerPreference: "high-performance" });
+  renderer.setPixelRatio(Math.min(2, devicePixelRatio || 1));
+  renderer.outputEncoding = T3.sRGBEncoding; renderer.toneMapping = T3.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.0;
+  renderer.shadowMap.enabled = true;
+  const scene = new T3.Scene(); scene.background = new T3.Color(0x020308); scene.fog = new T3.FogExp2(0x04050b, 0.018);
+  const camera = new T3.PerspectiveCamera(42, 1, 0.1, 400);
+  const col = new T3.Color(), m4 = new T3.Matrix4(), V = () => new T3.Vector3();
+
+  const envScene = new T3.Scene();
+  const panel = (w, h, x, y, z, c) => { const m = new T3.Mesh(new T3.PlaneGeometry(w, h), new T3.MeshBasicMaterial({ color: c, side: T3.DoubleSide })); m.position.set(x, y, z); m.lookAt(0, 0, 0); envScene.add(m); };
+  panel(30, 6, 0, 20, -20, 0xffffff); panel(30, 6, 0, 20, 20, 0xffeedd); panel(10, 30, 25, 5, 0, 0x553038); panel(10, 30, -25, 5, 0, 0x203a28);
+  scene.environment = new T3.PMREMGenerator(renderer).fromScene(envScene, 0.04).texture;
+
+  // Flutlicht
+  scene.add(new T3.HemisphereLight(0x8090ff, 0x081208, 0.35));
+  const flood = [];
+  [[-16, 18, -6], [16, 18, -6], [-12, 16, 12], [12, 16, 12]].forEach((p, i) => {
+    const s = new T3.SpotLight(0xfff4e0, 0, 90, 0.55, 0.6, 1.2); s.position.set(...p); s.target.position.set(0, 0, -2);
+    s.castShadow = i < 2; s.shadow.mapSize.set(1024, 1024); scene.add(s, s.target); flood.push(s);
+    const lamp = new T3.Mesh(new T3.BoxGeometry(2.6, 1.2, 0.3), new T3.MeshBasicMaterial({ color: 0x000000 }));
+    lamp.position.set(p[0] * 1.7, p[1] + 5, -30); scene.add(lamp); s.userData.lamp = lamp;
+  });
+
+  // Rasen, Linien, Tor im Hintergrund
+  const gc = document.createElement("canvas"); gc.width = 512; gc.height = 512; const gx = gc.getContext("2d");
+  for (let i = 0; i < 8; i++) { gx.fillStyle = i % 2 ? "#1d5a2a" : "#22682f"; gx.fillRect(0, i * 64, 512, 64); }
+  const grassTex = new T3.CanvasTexture(gc); grassTex.wrapS = grassTex.wrapT = T3.RepeatWrapping; grassTex.repeat.set(1, 4); grassTex.encoding = T3.sRGBEncoding;
+  const grass = new T3.Mesh(new T3.PlaneGeometry(70, 46), new T3.MeshStandardMaterial({ map: grassTex, roughness: 0.95, envMapIntensity: 0.15 }));
+  grass.rotation.x = -Math.PI / 2; grass.position.set(0, 0.005, -27); grass.receiveShadow = true; scene.add(grass);
+  const lineMat = new T3.MeshBasicMaterial({ color: 0xdfe8df });
+  const line = (w, d, x, z) => { const m = new T3.Mesh(new T3.PlaneGeometry(w, d), lineMat); m.rotation.x = -Math.PI / 2; m.position.set(x, 0.012, z); scene.add(m); };
+  line(40.3, 0.12, 0, -14.5); line(0.12, 16.5, -20.15, -6.25); line(0.12, 16.5, 20.15, -6.25);
+  line(18.3, 0.12, 0, -9); line(0.12, 5.5, -9.15, -11.75); line(0.12, 5.5, 9.15, -11.75);
+  const GZ = -14.5, GW = 7.32, GH = 2.44, GD = 2.0;
+  const postMat = new T3.MeshPhysicalMaterial({ color: 0xffffff, roughness: 0.3, clearcoat: 1 });
+  const post = (h, x, y, z, rot) => { const m = new T3.Mesh(new T3.CylinderGeometry(0.06, 0.06, h, 16), postMat); m.position.set(x, y, z); if (rot) m.rotation.z = Math.PI / 2; m.castShadow = true; scene.add(m); };
+  post(GH, -GW / 2, GH / 2, GZ); post(GH, GW / 2, GH / 2, GZ); post(GW, 0, GH, GZ, true);
+  { const a = []; for (let i = 0; i <= 28; i++) a.push(-GW / 2 + GW * i / 28, 0, GZ - GD, -GW / 2 + GW * i / 28, GH, GZ - GD);
+    for (let j = 0; j <= 10; j++) a.push(-GW / 2, GH * j / 10, GZ - GD, GW / 2, GH * j / 10, GZ - GD);
+    const g = new T3.BufferGeometry(); g.setAttribute("position", new T3.Float32BufferAttribute(a, 3));
+    scene.add(new T3.LineSegments(g, new T3.LineBasicMaterial({ color: 0xcfd6dd, transparent: true, opacity: 0.45 }))); }
+
+  // Rennstrecke vor dem Rasen
+  const asphalt = new T3.Mesh(new T3.PlaneGeometry(400, 9), new T3.MeshStandardMaterial({ color: 0x111217, roughness: 0.5, metalness: 0.3, envMapIntensity: 0.2 }));
+  asphalt.rotation.x = -Math.PI / 2; asphalt.position.set(0, 0.002, 0.6); asphalt.receiveShadow = true; scene.add(asphalt);
+  const curbs = new T3.InstancedMesh(new T3.BoxGeometry(1.2, 0.06, 0.5), new T3.MeshStandardMaterial({ roughness: 0.5, envMapIntensity: 0.2 }), 240);
+  for (let i = 0; i < 240; i++) { const side = i % 2 ? -3.6 : 4.8, k = Math.floor(i / 2);
+    m4.makeTranslation(-72 + k * 1.2, 0.03, side); curbs.setMatrixAt(i, m4);
+    curbs.setColorAt(i, col.set(i % 2 ? (k % 2 ? 0x111111 : 0xffffff) : (k % 2 ? 0xC8233F : 0xffffff))); }
+  scene.add(curbs);
+  const ground = new T3.Mesh(new T3.PlaneGeometry(400, 400), new T3.MeshStandardMaterial({ color: 0x030405, roughness: 1 }));
+  ground.rotation.x = -Math.PI / 2; ground.position.y = -0.01; scene.add(ground);
+
+  // Publikum
+  const crowdN = 3000, cp = new Float32Array(crowdN * 3), cc = new Float32Array(crowdN * 3);
+  for (let i = 0; i < crowdN; i++) { const x = (Math.random() - 0.5) * 140, r = Math.random();
+    cp.set([x, 2 + r * 18, -52 - r * 16], i * 3); const red = Math.random() < 0.3, wh = Math.random() < 0.15;
+    cc.set(red ? [0.85, 0.12, 0.18] : wh ? [0.9, 0.9, 0.9] : [0.3, 0.3, 0.36], i * 3); }
+  const crowdGeo = new T3.BufferGeometry(); crowdGeo.setAttribute("position", new T3.BufferAttribute(cp, 3)); crowdGeo.setAttribute("color", new T3.BufferAttribute(cc, 3));
+  const crowd = new T3.Points(crowdGeo, new T3.PointsMaterial({ size: 0.16, vertexColors: true, transparent: true, opacity: 0.9 })); scene.add(crowd);
+
+  // ---------- Rennwagen (eigene Gestalt), startet in Graphit ----------
+  const START_PAINT = new T3.Color(0x2b2f38);
+  const paint = new T3.MeshPhysicalMaterial({ color: START_PAINT.clone(), metalness: 0.6, roughness: 0.26, clearcoat: 1, clearcoatRoughness: 0.05 });
+  const carbon = new T3.MeshPhysicalMaterial({ color: 0x0e0f13, metalness: 0.3, roughness: 0.45, clearcoat: 0.6 });
+  const white = new T3.MeshPhysicalMaterial({ color: 0xf2f2f2, roughness: 0.3, clearcoat: 1 });
+  const ringMat = new T3.MeshBasicMaterial({ color: 0xffffff });
+  const car = new T3.Group();
+  const extr = (pts, depth, mat, z, bevel = 0.06) => {
+    const sh = new T3.Shape(); sh.moveTo(pts[0][0], pts[0][1]); pts.slice(1).forEach(p => sh.lineTo(p[0], p[1]));
+    const g = new T3.ExtrudeGeometry(sh, { depth, bevelEnabled: true, bevelThickness: bevel, bevelSize: bevel, bevelSegments: 4, curveSegments: 12 });
+    g.translate(0, 0, -depth / 2 + z); const m = new T3.Mesh(g, mat); m.castShadow = true; car.add(m); return m;
+  };
+  extr([[0, 0.22], [0.5, 0.3], [1.6, 0.48], [2.3, 0.62], [2.6, 0.66], [2.9, 0.95], [3.3, 1.02], [4.1, 0.78], [4.9, 0.55], [5.05, 0.42], [5.05, 0.16], [0.9, 0.14], [0.2, 0.16]], 0.48, paint, 0);
+  extr([[2.35, 0.16], [2.35, 0.5], [2.6, 0.58], [3.8, 0.6], [4.5, 0.42], [4.6, 0.16]], 1.15, paint, 0, 0.1);
+  extr([[2.5, 0.2], [4.5, 0.2], [4.5, 0.26], [2.5, 0.26]], 1.36, white, 0, 0.02);
+  const box = (w, h, d, x, y, z, mat) => { const m = new T3.Mesh(new T3.BoxGeometry(w, h, d), mat); m.position.set(x, y, z); m.castShadow = true; car.add(m); return m; };
+  box(3.9, 0.05, 1.5, 3.0, 0.09, 0, carbon);
+  box(0.55, 0.04, 2.0, 0.25, 0.12, 0, carbon); box(0.4, 0.05, 1.9, 0.45, 0.2, 0, paint);
+  box(0.6, 0.24, 0.04, 0.3, 0.2, 0.98, carbon); box(0.6, 0.24, 0.04, 0.3, 0.2, -0.98, carbon);
+  box(0.42, 0.06, 1.1, 5.05, 1.02, 0, carbon); box(0.32, 0.06, 1.1, 4.95, 1.16, 0, paint);
+  box(0.5, 0.75, 0.04, 5.0, 0.78, 0.57, carbon); box(0.5, 0.75, 0.04, 5.0, 0.78, -0.57, carbon);
+  const halo = new T3.Mesh(new T3.TorusGeometry(0.42, 0.045, 10, 40, Math.PI), carbon); halo.rotation.set(Math.PI / 2, 0, Math.PI / 2); halo.position.set(2.75, 0.9, 0); car.add(halo);
+  box(0.05, 0.25, 0.06, 2.4, 0.8, 0, carbon);
+  const helmet = new T3.Mesh(new T3.SphereGeometry(0.18, 24, 16), white); helmet.position.set(2.75, 0.86, 0); car.add(helmet);
+  const visor = new T3.Mesh(new T3.SphereGeometry(0.182, 24, 8, -0.9, 1.8, 1.2, 0.5), carbon); visor.position.copy(helmet.position); visor.rotation.y = Math.PI; car.add(visor);
+  const wheels = [];
+  const tyreMat = new T3.MeshStandardMaterial({ color: 0x101012, roughness: 0.85 });
+  const rimMat = new T3.MeshPhysicalMaterial({ color: 0x1b1c22, metalness: 0.9, roughness: 0.25 });
+  [[0.95, 0.34, 0.86, 0.32], [0.95, 0.34, -0.86, 0.32], [4.35, 0.38, 0.84, 0.42], [4.35, 0.38, -0.84, 0.42]].forEach(([x, r, z, w]) => {
+    const g = new T3.Group(); g.position.set(x, r, z);
+    const tyre = new T3.Mesh(new T3.CylinderGeometry(r, r, w, 40), tyreMat); tyre.rotation.x = Math.PI / 2; tyre.castShadow = true;
+    const rim = new T3.Mesh(new T3.CylinderGeometry(r * 0.62, r * 0.62, w + 0.01, 10), rimMat); rim.rotation.x = Math.PI / 2;
+    const ring = new T3.Mesh(new T3.TorusGeometry(r * 0.64, 0.015, 8, 40), ringMat); ring.position.z = (z > 0 ? 1 : -1) * (w / 2 + 0.006);
+    g.add(tyre, rim, ring); car.add(g); wheels.push(g);
+  });
+  const tail = new T3.Mesh(new T3.SphereGeometry(0.06, 12, 8), new T3.MeshBasicMaterial({ color: 0xff1030 })); tail.position.set(5.12, 0.62, 0); car.add(tail);
+  car.rotation.y = Math.PI; car.position.x = 2.5;          // Nase bei +2.5, Heck bei -2.55
+  const rig = new T3.Group(); rig.add(car); rig.position.set(-70, 0, 0.6); scene.add(rig);
+  const setRig = (x, yaw) => { rig.position.x = x; rig.rotation.y = yaw; rig.updateMatrixWorld(true); };
+
+  // Funken
+  const SP = 600, spPos = new Float32Array(SP * 3), spVel = new Float32Array(SP * 3), spLife = new Float32Array(SP);
+  const spGeo = new T3.BufferGeometry(); spGeo.setAttribute("position", new T3.BufferAttribute(spPos, 3));
+  scene.add(new T3.Points(spGeo, new T3.PointsMaterial({ color: 0xffb347, size: 0.09, transparent: true, blending: T3.AdditiveBlending, depthWrite: false })));
+  let spNext = 0;
+
+  // ---------- Wappen: eigene Form, kein Kreis ----------
+  const CW = 2.6, CI = V().set(0, 1.55, 0.6);               // steht auf der Strecke
+  const FS = 1.4, CF = V().set(0, 2.75, -1.6);              // neu zusammengesetzt, hinter dem Wagen
+  const BAND = 0.1;                                           // halbe Breite des Zielflaggen-Streifens (uv)
+  const crestCv = document.createElement("canvas"); crestCv.width = crestCv.height = 1024; const cx = crestCv.getContext("2d");
+  const mergedCv = document.createElement("canvas"); mergedCv.width = mergedCv.height = 1024; const mx = mergedCv.getContext("2d");
+  let crestImg = null, domCol = new T3.Color(0xC8233F);
+  const chequer = (u, v) => ((Math.floor((u - v) / 0.05) + Math.floor((u + v - 1 + BAND) / 0.05)) & 1) ? 0xf4f4f4 : 0x141414;
+
+  function drawCrest() {
+    cx.clearRect(0, 0, 1024, 1024);
+    if (crestImg) {
+      const s = Math.min(940 / crestImg.width, 940 / crestImg.height), w = crestImg.width * s, h = crestImg.height * s;
+      const tmp = document.createElement("canvas"); tmp.width = Math.round(w); tmp.height = Math.round(h); const tx = tmp.getContext("2d");
+      tx.drawImage(crestImg, 0, 0, w, h);
+      const id = tx.getImageData(0, 0, tmp.width, tmp.height), d = id.data;
+      if (d[3] > 250 && d[0] > 235 && d[1] > 235 && d[2] > 235)   // weißer Hintergrund ohne Transparenz: wegnehmen
+        for (let i = 0; i < d.length; i += 4) if (d[i] > 232 && d[i + 1] > 232 && d[i + 2] > 232) d[i + 3] = 0;
+      tx.putImageData(id, 0, 0);
+      cx.drawImage(tmp, 512 - w / 2, 512 - h / 2);
+    } else {
+      // Platzhalter: neutrales Schild, bis du dein Wappen lädst
+      const path = () => { cx.beginPath(); cx.moveTo(190, 120); cx.lineTo(834, 120); cx.lineTo(834, 470); cx.bezierCurveTo(834, 720, 690, 850, 512, 930); cx.bezierCurveTo(334, 850, 190, 720, 190, 470); cx.closePath(); };
+      const g = cx.createLinearGradient(0, 120, 0, 930); g.addColorStop(0, "#e03752"); g.addColorStop(1, "#6d0f20");
+      path(); cx.fillStyle = g; cx.fill(); cx.lineWidth = 30; cx.strokeStyle = "#fff"; cx.stroke();
+      cx.fillStyle = "#fff"; cx.font = "italic 900 120px 'Barlow Condensed', sans-serif"; cx.textAlign = "center"; cx.textBaseline = "middle";
+      cx.fillText("DEIN", 512, 420); cx.fillText("WAPPEN", 512, 560);
+    }
+    // gemischtes Endbild: Wappen mit Zielflaggen-Streifen schräg hindurch
+    mx.clearRect(0, 0, 1024, 1024); mx.drawImage(crestCv, 0, 0);
+    const bc = document.createElement("canvas"); bc.width = bc.height = 512; const bx = bc.getContext("2d"), bd = bx.createImageData(512, 512);
+    for (let y = 0; y < 512; y++) for (let x = 0; x < 512; x++) {
+      const u = (x + 0.5) / 512, v = (y + 0.5) / 512, b = Math.abs(u + v - 1), k = (y * 512 + x) * 4;
+      if (b < BAND) { const c = chequer(u, v); bd.data[k] = bd.data[k + 1] = bd.data[k + 2] = c & 255; bd.data[k + 3] = 240; }
+      else if (b < BAND + 0.012) { bd.data[k] = bd.data[k + 1] = bd.data[k + 2] = 255; bd.data[k + 3] = 255; }
+    }
+    bx.putImageData(bd, 0, 0);
+    mx.save(); mx.globalCompositeOperation = "source-atop"; mx.imageSmoothingEnabled = false; mx.drawImage(bc, 0, 0, 1024, 1024); mx.restore();
+    crestTex.needsUpdate = true; mergedTex.needsUpdate = true;
+    buildParticles();
+  }
+  const crestTex = new T3.CanvasTexture(crestCv); crestTex.encoding = T3.sRGBEncoding; crestTex.anisotropy = 8;
+  const mergedTex = new T3.CanvasTexture(mergedCv); mergedTex.encoding = T3.sRGBEncoding; mergedTex.anisotropy = 8;
+  const crestMesh = new T3.Mesh(new T3.PlaneGeometry(CW, CW), new T3.MeshBasicMaterial({ map: crestTex, transparent: true, alphaTest: 0.02, depthWrite: false }));
+  crestMesh.position.copy(CI); scene.add(crestMesh);
+  const mergedMesh = new T3.Mesh(new T3.PlaneGeometry(CW * FS, CW * FS), new T3.MeshBasicMaterial({ map: mergedTex, transparent: true, opacity: 0, depthWrite: false }));
+  mergedMesh.position.copy(CF); scene.add(mergedMesh);
+  // weicher Schein hinter dem Wappen
+  const gl = document.createElement("canvas"); gl.width = gl.height = 128; const glx = gl.getContext("2d");
+  const rg = glx.createRadialGradient(64, 64, 0, 64, 64, 64); rg.addColorStop(0, "rgba(255,255,255,1)"); rg.addColorStop(1, "rgba(255,255,255,0)"); glx.fillStyle = rg; glx.fillRect(0, 0, 128, 128);
+  const glowTex = new T3.CanvasTexture(gl);
+  const glow = new T3.Sprite(new T3.SpriteMaterial({ map: glowTex, color: 0xC8233F, transparent: true, opacity: 0, blending: T3.AdditiveBlending, depthWrite: false }));
+  scene.add(glow);
+
+  // ---------- Teilchen: Wappen-Teilchen und Zielflaggen-Teilchen ----------
+  const NA = 6500, NB = 2600, NP = NA + NB;
+  const pPos = new Float32Array(NP * 3), pCol = new Float32Array(NP * 3);
+  const home = new Float32Array(NP * 3), vel = new Float32Array(NP * 3), orb = new Float32Array(NP * 4), tgt = new Float32Array(NP * 3);
+  const c0 = new Float32Array(NP * 3), c1 = new Float32Array(NP * 3), delay = new Float32Array(NP);
+  const pGeo = new T3.BufferGeometry(); pGeo.setAttribute("position", new T3.BufferAttribute(pPos, 3)); pGeo.setAttribute("color", new T3.BufferAttribute(pCol, 3));
+  const dot = document.createElement("canvas"); dot.width = dot.height = 64; const dx = dot.getContext("2d");
+  const dg = dx.createRadialGradient(32, 32, 0, 32, 32, 32); dg.addColorStop(0, "rgba(255,255,255,1)"); dg.addColorStop(0.55, "rgba(255,255,255,.9)"); dg.addColorStop(1, "rgba(255,255,255,0)"); dx.fillStyle = dg; dx.fillRect(0, 0, 64, 64);
+  const pMat = new T3.PointsMaterial({ size: 0.07, map: new T3.CanvasTexture(dot), vertexColors: true, transparent: true, depthWrite: false, alphaTest: 0.02 });
+  const points = new T3.Points(pGeo, pMat); points.frustumCulled = false; scene.add(points);
+  const HIT_X = -3.8, END_X = 0.35, END_YAW = -0.45;
+  const lin = (hex, a, i) => { col.set(hex).convertSRGBToLinear(); a[i * 3] = col.r; a[i * 3 + 1] = col.g; a[i * 3 + 2] = col.b; };
+
+  function buildParticles() {
+    const S = 200, sc = document.createElement("canvas"); sc.width = sc.height = S; const sx = sc.getContext("2d");
+    sx.drawImage(crestCv, 0, 0, S, S); const d = sx.getImageData(0, 0, S, S).data;
+    const opaque = [], band = []; let sr = 0, sg = 0, sb = 0, sn = 0;
+    for (let y = 0; y < S; y++) for (let x = 0; x < S; x++) { const k = (y * S + x) * 4; if (d[k + 3] < 140) continue;
+      opaque.push(k); const u = (x + 0.5) / S, v = (y + 0.5) / S; if (Math.abs(u + v - 1) < BAND) band.push(k);
+      const r = d[k] / 255, g = d[k + 1] / 255, b = d[k + 2] / 255, mxv = Math.max(r, g, b), mnv = Math.min(r, g, b);
+      if (mxv > 0.25 && (mxv - mnv) / mxv > 0.4) { sr += r; sg += g; sb += b; sn++; } }
+    domCol = sn > 30 ? new T3.Color(sr / sn, sg / sn, sb / sn) : new T3.Color(0xC8233F);
+    glow.material.color.copy(domCol);
+    const uvOf = (k) => { const p = k / 4; return [((p % S) + Math.random()) / S, (Math.floor(p / S) + Math.random()) / S]; };
+    const initW = (u, v) => [CI.x + (u - 0.5) * CW, CI.y + (0.5 - v) * CW, CI.z + (Math.random() - 0.5) * 0.04];
+    const finW = (u, v) => [CF.x + (u - 0.5) * CW * FS, CF.y + (0.5 - v) * CW * FS, CF.z];
+    const carPt = (x0, x1, y0, y1, z) => car.localToWorld(V().set(x0 + Math.random() * (x1 - x0), y0 + Math.random() * (y1 - y0), (Math.random() - 0.5) * z));
+    // Ziele im Wagen (Endstellung) und Startpunkte am Wagen (Einschlag)
+    setRig(END_X, END_YAW); const carTargets = []; for (let i = 0; i < NA; i++) carTargets.push(carPt(0.7, 4.7, 0.28, 0.5, 0.3));
+    setRig(HIT_X, 0); const carStarts = []; for (let i = 0; i < NB; i++) carStarts.push(carPt(0.2, 5.0, 0.2, 1.0, 1.0));
+    for (let i = 0; i < NP; i++) {
+      let h, g;
+      if (i < NA) {
+        const k = opaque.length ? opaque[(Math.random() * opaque.length) | 0] : 0, [u, v] = uvOf(k);
+        h = initW(u, v); col.setRGB(d[k] / 255, d[k + 1] / 255, d[k + 2] / 255).convertSRGBToLinear();
+        c0.set([col.r, col.g, col.b], i * 3); c1.set([col.r, col.g, col.b], i * 3);
+        const toCar = Math.abs(u + v - 1) < BAND || Math.random() < 0.28;
+        if (toCar) { const p = carTargets[i]; g = [p.x, p.y, p.z]; } else g = finW(u, v);
+        const rx = h[0] + 1.3, ry = h[1] - 0.7, rl = Math.hypot(rx, ry) || 1, rr = Math.random() * 5;
+        vel.set([4 + 20 * Math.sqrt(Math.random()) + rx / rl * rr, (Math.random() - 0.3) * 6 + ry / rl * rr, (Math.random() - 0.5) * 7], i * 3);
+      } else {
+        const p = carStarts[i - NA]; h = [p.x, p.y, p.z];
+        const pool = band.length ? band : opaque, k = pool.length ? pool[(Math.random() * pool.length) | 0] : 0, [u, v] = uvOf(k);
+        g = finW(u, v); lin(Math.random() < 0.5 ? 0xffffff : 0x1a1a1a, c0, i); lin(chequer(u, v), c1, i);
+        vel.set([10 + Math.random() * 16, Math.random() * 5, (Math.random() - 0.5) * 6], i * 3);
+      }
+      home.set(h, i * 3); tgt.set(g, i * 3);
+      orb.set([1.4 + Math.random() * 2.8, Math.random() * Math.PI * 2, 1.7 + Math.random() * 1.3, (Math.random() - 0.5) * 3.4], i * 4);
+      delay[i] = Math.random();
+    }
+    pPos.fill(0); for (let i = 0; i < NP; i++) pPos[i * 3 + 1] = -100;
+    pGeo.attributes.position.needsUpdate = true;
+  }
+
+  // Schockwelle und Konfetti
+  const shock = new T3.Mesh(new T3.RingGeometry(0.98, 1, 128), new T3.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0, side: T3.DoubleSide }));
+  shock.position.copy(CF).setZ(CF.z + 0.05); scene.add(shock);
+  const CN = 460, conf = new T3.InstancedMesh(new T3.PlaneGeometry(0.09, 0.15), new T3.MeshBasicMaterial({ side: T3.DoubleSide }), CN);
+  const cData = [];
+  for (let i = 0; i < CN; i++) cData.push({ p: V().set(0, -50, 0), v: V(), r: new T3.Euler(), w: V().set(Math.random() * 8, Math.random() * 8, Math.random() * 8) });
+  const paintConfetti = () => { for (let i = 0; i < CN; i++) conf.setColorAt(i, i % 3 === 0 ? domCol : col.set(i % 3 === 1 ? 0xffffff : 0x111111)); conf.instanceColor.needsUpdate = true; };
+  scene.add(conf); let ck = 0;
+  const burst = (n, at) => { for (let i = 0; i < n; i++) { const d = cData[ck = (ck + 1) % CN]; d.p.copy(at); d.v.set((Math.random() - 0.5) * 11, Math.random() * 9 + 3, (Math.random() - 0.5) * 6); } };
+
+  const composer = new T3.EffectComposer(renderer); composer.addPass(new T3.RenderPass(scene, camera));
+  const bloom = new T3.UnrealBloomPass(new T3.Vector2(512, 512), 0.6, 0.5, 0.82); composer.addPass(bloom);
+  function resize() { const w = innerWidth, h = innerHeight; renderer.setSize(w, h, false); composer.setSize(w, h); camera.aspect = w / h; camera.fov = w < h ? 60 : 40; camera.updateProjectionMatrix(); }
+  addEventListener("resize", resize); resize();
+
+  $("file").addEventListener("change", (e) => {
+    const f = e.target.files && e.target.files[0]; if (!f) return;
+    const img = new Image(); img.onload = () => { crestImg = img; drawCrest(); paintConfetti(); if (!running) seek(8.0); }; img.src = URL.createObjectURL(f);
+  });
+
+  // ---------- Ablauf ----------
+  const audio = new Audio("ton/z5.mp3"); audio.preload = "auto";
+  const AUDIO_AT = 1.2, HIT = 3.35, END = 10.3;     // HIT: Einschlag genau am lautesten Moment der Vorbeifahrt
+  const seg = (t, a, b) => Math.min(1, Math.max(0, (t - a) / (b - a)));
+  const ease = (x) => 1 - Math.pow(1 - x, 3);
+  const smooth = (x) => x * x * (3 - 2 * x);
+  const expo = (x) => x >= 1 ? 1 : 1 - Math.pow(2, -10 * x);
+  let running = false, t0 = 0, lastT = 0, b1 = false, b2 = false;
+  const camA = V().set(0, 1.05, 8.6), lookA = V().set(0, 1.35, 0), camB = V().set(0.5, 2.1, 12.6), lookB = V().set(0, 2.05, -0.6);
+  const tmpV = V(), tmpL = V();
+
+  function updParticles(t) {
+    const tau = t - HIT;
+    if (tau < 0) return;
+    const wS = smooth(seg(t, HIT + 0.35, HIT + 1.5)), ek = (1 - Math.exp(-2.2 * tau)) / 2.2;
+    for (let i = 0; i < NP; i++) {
+      const i3 = i * 3, i4 = i * 4;
+      const bx = home[i3] + vel[i3] * ek, by = home[i3 + 1] + vel[i3 + 1] * ek, bz = home[i3 + 2] + vel[i3 + 2] * ek;
+      const th = orb[i4 + 1] + orb[i4 + 2] * tau, r = orb[i4];
+      const sx = 0.2 + r * Math.cos(th), sy = 1.9 + orb[i4 + 3] + 0.25 * Math.sin(2 * th), sz = -0.4 + r * Math.sin(th);
+      let px = bx + (sx - bx) * wS, py = by + (sy - by) * wS, pz = bz + (sz - bz) * wS;
+      const e = smooth(seg(t, HIT + 1.9 + delay[i] * 0.7, HIT + 3.0 + delay[i] * 0.5));
+      if (e > 0) {
+        const gx = tgt[i3], gy = tgt[i3 + 1], gz = tgt[i3 + 2], dx = px - gx, dz = pz - gz, a = e * 2.4, ca = Math.cos(a), sa = Math.sin(a), k = 1 - e;
+        px = gx + (dx * ca + dz * sa) * k; py = gy + (py - gy) * k; pz = gz + (-dx * sa + dz * ca) * k;
+      }
+      pPos[i3] = px; pPos[i3 + 1] = py; pPos[i3 + 2] = pz;
+      pCol[i3] = c0[i3] + (c1[i3] - c0[i3]) * e; pCol[i3 + 1] = c0[i3 + 1] + (c1[i3 + 1] - c0[i3 + 1]) * e; pCol[i3 + 2] = c0[i3 + 2] + (c1[i3 + 2] - c0[i3 + 2]) * e;
+    }
+    pGeo.attributes.position.needsUpdate = true; pGeo.attributes.color.needsUpdate = true;
+  }
+
+  function update(t, dt) {
+    [...$("lights").children].forEach((l, i) => l.classList.toggle("on", t > 0.15 + i * 0.18 && t < AUDIO_AT));
+    $("lights").style.opacity = t < AUDIO_AT + 0.35 ? 1 : 0;
+    flood.forEach((s, i) => { const on = seg(t, 1.3 + i * 0.25, 1.45 + i * 0.25); const fl = on > 0 && on < 1 ? (Math.random() < 0.5 ? 0.2 : 1) : on;
+      s.intensity = 1.1 * fl; s.userData.lamp.material.color.setScalar(fl * 3); });
+
+    // Wappen erscheint auf der Strecke und wartet
+    const appear = ease(seg(t, 1.6, 2.4));
+    crestMesh.visible = t < HIT; crestMesh.material.opacity = appear;
+    crestMesh.scale.setScalar(0.7 + 0.3 * appear + Math.sin(t * 3) * 0.01);
+    glow.position.set(CI.x, CI.y, CI.z - 0.1); glow.scale.setScalar(CW * 2.2);
+    glow.material.opacity = t < HIT ? appear * (0.35 + Math.sin(t * 4) * 0.05) : 0;
+
+    // Wagen: kommt von links, schlägt ein, bremst quer zur Mitte
+    let x, yaw = 0, spin;
+    if (t < HIT) { x = Math.max(-70, HIT_X - 38 * (HIT - t)); spin = 60; }
+    else { const b = seg(t, HIT, HIT + 1.3); x = HIT_X + (END_X - HIT_X) * expo(b); yaw = END_YAW * ease(seg(t, HIT + 0.1, HIT + 1.4)); spin = 60 * (1 - ease(b)); }
+    setRig(x, yaw); wheels.forEach(w => w.rotation.z -= dt * spin);
+    const braking = t > HIT && t < HIT + 1.3, rolling = t > HIT - 1.5 && t < HIT;
+    if (braking || rolling) for (let i = 0; i < (braking ? 18 : 8); i++) { const k = spNext = (spNext + 1) % SP;
+      const p = car.localToWorld(tmpV.set(4.4 + Math.random() * 0.6, 0.04, (Math.random() < 0.5 ? 1 : -1) * 0.8));
+      spPos.set([p.x, p.y, p.z], k * 3); spVel.set([-(6 + Math.random() * 10) * (braking ? 0.5 : 1), Math.random() * 3, (Math.random() - 0.5) * 3], k * 3); spLife[k] = 0.3 + Math.random() * 0.35; }
+    for (let k = 0; k < SP; k++) { if (spLife[k] <= 0) { spPos[k * 3 + 1] = -10; continue; } spLife[k] -= dt;
+      spPos[k * 3] += spVel[k * 3] * dt; spPos[k * 3 + 1] += spVel[k * 3 + 1] * dt; spPos[k * 3 + 2] += spVel[k * 3 + 2] * dt; spVel[k * 3 + 1] -= 12 * dt; }
+    spGeo.attributes.position.needsUpdate = true;
+
+    // Teilchen und Farbwechsel des Wagens
+    points.visible = t >= HIT && t < HIT + 3.9;
+    updParticles(t);
+    const pf = seg(t, HIT + 3.4, HIT + 3.8);
+    pMat.opacity = 1 - pf; pMat.size = 0.07 + 0.02 * Math.sin(seg(t, HIT, HIT + 2.2) * Math.PI);
+    mergedMesh.material.opacity = ease(pf);
+    mergedMesh.scale.setScalar(1 + Math.sin(Math.max(0, t - HIT - 3.8) * 1.4) * 0.012);
+    const pc = smooth(seg(t, HIT + 2.3, HIT + 3.3));
+    paint.color.copy(START_PAINT).lerp(domCol, pc); ringMat.color.set(0xffffff).lerp(domCol, pc);
+
+    // Kamera: tief an der Strecke, nach dem Einschlag zurück und hoch
+    const near = t < HIT ? Math.max(0, 1 - Math.abs(x) / 16) : 0;
+    const shake = near * 0.08 + (t > HIT && t < HIT + 0.45 ? 0.14 * (1 - seg(t, HIT, HIT + 0.45)) : 0) + (t > HIT + 3.3 && t < HIT + 3.6 ? 0.05 : 0);
+    const k = smooth(seg(t, HIT + 0.25, HIT + 3.0)), drift = Math.max(0, t - HIT - 3.0);
+    tmpV.lerpVectors(camA, camB, k); tmpV.x += Math.sin(drift * 0.45) * 0.9 + (Math.random() - 0.5) * shake; tmpV.y += (Math.random() - 0.5) * shake;
+    camera.position.copy(tmpV); tmpL.lerpVectors(lookA, lookB, k); camera.lookAt(tmpL);
+
+    // Einschlag und Neuzusammensetzung
+    $("flash").style.opacity = Math.max(0, 0.5 - Math.abs(t - HIT - 0.05) * 5) + Math.max(0, 0.3 - Math.abs(t - HIT - 3.4) * 3);
+    const sk = seg(t, HIT + 3.35, HIT + 4.3); shock.scale.setScalar(1 + sk * 7); shock.material.opacity = sk > 0 && sk < 1 ? (1 - sk) * 0.8 : 0;
+    if (t > HIT + 3.35 && !b1) { b1 = true; burst(320, V().copy(CF)); }
+    if (t > HIT + 4.6 && !b2) { b2 = true; burst(140, V().copy(CF).setY(CF.y + 1)); }
+    const d = new T3.Object3D();
+    cData.forEach((q, i) => { q.v.y -= 7 * dt; q.v.multiplyScalar(0.985); q.p.addScaledVector(q.v, dt); q.r.x += q.w.x * dt; q.r.y += q.w.y * dt;
+      d.position.copy(q.p); d.rotation.copy(q.r); d.updateMatrix(); conf.setMatrixAt(i, d.matrix); });
+    conf.instanceMatrix.needsUpdate = true;
+    bloom.strength = 0.55 + near * 0.3 + seg(t, HIT, HIT + 0.2) * (1 - seg(t, HIT + 0.2, HIT + 1.2)) * 1.1 + seg(t, HIT + 3.3, HIT + 3.45) * (1 - seg(t, HIT + 3.45, HIT + 4.4)) * 0.7;
+    crowd.material.size = 0.16 + (t > HIT ? Math.random() * 0.06 : 0);
+
+    const ti = ease(seg(t, HIT + 3.6, HIT + 4.3));
+    $("title").style.opacity = ti * (1 - seg(t, 9.4, 9.8)); $("title").style.transform = `translateY(${(1 - ti) * -24}px)`;
+    $("fade").style.opacity = seg(t, 9.7, END);
+  }
+  function frame(now) {
+    if (!running) return;
+    let t = (now - t0) / 1000; if (!audio.paused && audio.currentTime > 0) t = AUDIO_AT + audio.currentTime;
+    const dt = Math.min(0.05, Math.max(0.001, t - lastT)); lastT = t;
+    update(t, dt); composer.render();
+    if (t >= END + 0.6) { running = false; $("play").textContent = "↺ Nochmal"; post("done"); return; }
+    requestAnimationFrame(frame);
+  }
+  function seek(t) { b1 = b2 = true; lastT = t - 0.016; update(t, 0.016); composer.render(); }
+  function start() {
+    b1 = b2 = false; cData.forEach(q => q.p.set(0, -50, 0)); lastT = 0;
+    audio.pause(); audio.currentTime = 0; $("fade").style.opacity = 0;
+    t0 = performance.now(); running = true;
+    setTimeout(() => { if (running) { const p = audio.play(); if (p && p.catch) p.catch(() => {}); } }, AUDIO_AT * 1000);
+    requestAnimationFrame(frame);
+  }
+  $("play").addEventListener("click", start);
+  canvas.addEventListener("click", () => { if (running) { running = false; audio.pause(); $("fade").style.opacity = 1; $("play").textContent = "↺ Nochmal"; post("done"); } });
+  // Anchor-App: Wappen vom Geraet, Start mit oder ohne Ton, Rueckmeldung ans App-Fenster.
+  function post(m) { try { window.webkit.messageHandlers.anchor.postMessage(m); } catch (e) {} }
+  window.__appCrest = (url) => { const img = new Image(); img.onload = () => { crestImg = img; drawCrest(); paintConfetti(); }; img.src = url; };
+  window.__appStart = (sound) => {
+    document.body.classList.add("app"); audio.muted = !sound;
+    start(); requestAnimationFrame(() => requestAnimationFrame(() => post("started")));
+  };
+  window.__seek = (t) => { running = false; seek(t); };
+  drawCrest(); paintConfetti();
+  document.fonts && document.fonts.ready.then(() => { drawCrest(); seek(8.0); });
+  seek(8.0);
+}
+</script>
+</body>
+</html>

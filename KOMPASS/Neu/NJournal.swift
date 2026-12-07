@@ -51,8 +51,8 @@ struct NJournalView: View {
                     HStack(spacing: 12) {
                         Image(systemName: "wind").font(.title3).foregroundStyle(p.accent2)
                         VStack(alignment: .leading, spacing: 2) {
-                            Text("Gerade zu viel?").font(.system(size: 15, weight: .bold, design: .rounded)).foregroundStyle(p.ink)
-                            Text("Eine Minute atmen, dann ein kleiner nächster Schritt").font(.system(size: 13, design: .rounded)).foregroundStyle(p.sub)
+                            Text("Gerade zu viel?").font(.system(size: 15, weight: .bold)).foregroundStyle(p.ink)
+                            Text("Eine Minute atmen, dann ein kleiner nächster Schritt").font(.system(size: 13)).foregroundStyle(p.sub)
                         }
                         Spacer()
                         Image(systemName: "chevron.right").foregroundStyle(p.sub)
@@ -109,7 +109,7 @@ struct NJournalView: View {
                 Text("Liebes Tagebuch").font(.system(size: 26, weight: .bold, design: .serif)).foregroundStyle(p.ink)
                 Spacer()
                 Text(Date().formatted(.dateTime.day().month(.abbreviated).locale(Locale(identifier: "de_DE"))))
-                    .font(.system(size: 13, weight: .semibold, design: .rounded)).foregroundStyle(p.sub)
+                    .font(.system(size: 13, weight: .semibold)).foregroundStyle(p.sub)
             }
             Button { withAnimation(.spring(response: 0.35)) { promptShift += 1 }; NHaptic.tap() } label: {
                 HStack(alignment: .top, spacing: 8) {
@@ -135,7 +135,7 @@ struct NJournalView: View {
                 .accessibilityLabel("Mit der Hand schreiben")
             }
             Button { diaryHand = false; diary = NWriteRequest(prompt: nil, kind: .diary, ref: "") } label: {
-                Text("Ohne Impuls frei schreiben").font(.system(size: 13, weight: .semibold, design: .rounded)).foregroundStyle(p.sub)
+                Text("Ohne Impuls frei schreiben").font(.system(size: 13, weight: .semibold)).foregroundStyle(p.sub)
             }
             .buttonStyle(.plain)
         }
@@ -154,7 +154,7 @@ struct NJournalView: View {
             Rectangle().fill(.ultraThickMaterial).ignoresSafeArea()
             VStack(spacing: 16) {
                 Image(systemName: "lock.fill").font(.system(size: 40)).foregroundStyle(p.accent2)
-                Text("Dein Journal ist geschützt").font(.system(size: 20, weight: .bold, design: .rounded)).foregroundStyle(p.ink)
+                Text("Dein Journal ist geschützt").font(.system(size: 20, weight: .bold)).foregroundStyle(p.ink)
                 Button("Entsperren") { Task { unlocked = await NJournalSettings.unlock() } }
                     .buttonStyle(NPrimaryButtonStyle(height: 50)).frame(maxWidth: 240)
             }
@@ -165,7 +165,7 @@ struct NJournalView: View {
 
     private var writeCard: some View {
         VStack(alignment: .leading, spacing: 12) {
-            Text("Kurz festhalten: Wie geht's dir?").font(.system(size: 18, weight: .heavy, design: .rounded)).foregroundStyle(p.ink)
+            Text("Kurz festhalten: Wie geht's dir?").font(.system(size: 18, weight: .heavy)).foregroundStyle(p.ink)
             HStack(spacing: 6) {
                 ForEach(1...5, id: \.self) { n in
                     Button {
@@ -183,15 +183,15 @@ struct NJournalView: View {
                     .accessibilityAddTraits(mood == n ? .isSelected : [])
                 }
             }
-            Text("Freiwillig. Du kannst auch nur schreiben.").font(.system(size: 12, design: .rounded)).foregroundStyle(p.sub)
+            Text("Freiwillig. Du kannst auch nur schreiben.").font(.system(size: 12)).foregroundStyle(p.sub)
             TextField("Überschrift (optional)", text: $title)
                 .focused($writing)
-                .font(.system(size: 16, weight: .semibold, design: .rounded))
+                .font(.system(size: 16, weight: .semibold))
                 .padding(12).background(p.chip, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
             TextField("Was beschäftigt dich?", text: $note, axis: .vertical)
                 .focused($writing)
                 .lineLimit(3...8)
-                .font(.system(size: 16, design: .rounded))
+                .font(.system(size: 16))
                 .padding(12).background(p.chip, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
             Button(saved ? "Gespeichert" : "Speichern") { save() }
                 .buttonStyle(NPrimaryButtonStyle(height: 50))
@@ -216,7 +216,7 @@ struct NJournalView: View {
         let cal = Calendar.current
         let days = (0..<7).reversed().compactMap { cal.date(byAdding: .day, value: -$0, to: cal.startOfDay(for: Date())) }
         return VStack(alignment: .leading, spacing: 10) {
-            Text("Deine Woche").font(.system(size: 15, weight: .bold, design: .rounded)).foregroundStyle(p.ink)
+            Text("Deine Woche").font(.system(size: 15, weight: .bold)).foregroundStyle(p.ink)
             HStack(spacing: 6) {
                 ForEach(days, id: \.self) { day in
                     let moods = state.journal.filter { cal.isDate($0.date, inSameDayAs: day) }.compactMap(\.mood)
@@ -226,7 +226,7 @@ struct NJournalView: View {
                             .font(.system(size: moods.isEmpty && count == 0 ? 22 : 24)).foregroundStyle(p.sub)
                             .frame(height: 30)
                         Text(day.formatted(.dateTime.weekday(.narrow).locale(Locale(identifier: "de_DE"))))
-                            .font(.system(size: 11, weight: cal.isDateInToday(day) ? .heavy : .semibold, design: .rounded))
+                            .font(.system(size: 11, weight: cal.isDateInToday(day) ? .heavy : .semibold))
                             .foregroundStyle(cal.isDateInToday(day) ? p.accent2 : p.sub)
                     }
                     .frame(maxWidth: .infinity)
@@ -248,13 +248,13 @@ struct NJournalView: View {
 
     @ViewBuilder private var entries: some View {
         if state.journal.isEmpty {
-            Text("Noch keine Einträge. Ein Satz reicht.").font(.system(size: 14, design: .rounded)).foregroundStyle(p.sub).padding(.horizontal, 4)
+            Text("Noch keine Einträge. Ein Satz reicht.").font(.system(size: 14)).foregroundStyle(p.sub).padding(.horizontal, 4)
         } else {
             NSectionLabel(text: "Einträge")
             if state.journal.count > 4 {
                 HStack {
                     Image(systemName: "magnifyingglass").foregroundStyle(p.sub)
-                    TextField("Durchsuchen", text: $search).font(.system(size: 15, design: .rounded))
+                    TextField("Durchsuchen", text: $search).font(.system(size: 15))
                 }
                 .padding(12).background(p.chip, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
             }
@@ -268,7 +268,7 @@ struct NJournalView: View {
             HStack(spacing: 8) {
                 if let m = entry.mood, (1...5).contains(m) { Text(Self.faces[m - 1]).font(.title3) }
                 Text(entry.date.formatted(.dateTime.weekday(.wide).day().month(.wide).hour().minute().locale(Locale(identifier: "de_DE"))))
-                    .font(.system(size: 12, weight: .semibold, design: .rounded)).foregroundStyle(p.sub)
+                    .font(.system(size: 12, weight: .semibold)).foregroundStyle(p.sub)
                 Spacer()
                 Menu {
                     Button { update(entry.id) { $0.markedForDoctor.toggle() } } label: {
@@ -297,7 +297,7 @@ struct NJournalView: View {
                     .accessibilityLabel("Handschriftliche Seite")
             }
             if !entry.body.isEmpty {
-                Text(entry.body).font(.system(size: 15, design: .rounded)).foregroundStyle(p.ink.opacity(0.9))
+                Text(entry.body).font(.system(size: 15)).foregroundStyle(p.ink.opacity(0.9))
                     .lineLimit(open ? nil : 4)
                     .onTapGesture { withAnimation { if open { expanded.remove(entry.id) } else { expanded.insert(entry.id) } } }
             }

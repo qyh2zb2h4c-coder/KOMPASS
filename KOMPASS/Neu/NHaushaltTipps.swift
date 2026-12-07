@@ -98,7 +98,7 @@ struct NHouseTipsView: View {
                 HStack(spacing: 10) {
                     Image(systemName: "magnifyingglass").foregroundStyle(p.sub)
                     TextField("Was willst du sauber machen?", text: $query)
-                        .font(.system(size: 16, design: .rounded))
+                        .font(.system(size: 16))
                     if !query.isEmpty {
                         Button { query = "" } label: { Image(systemName: "xmark.circle.fill").foregroundStyle(p.faint) }
                     }
@@ -110,9 +110,9 @@ struct NHouseTipsView: View {
                         Image(systemName: "sparkles").font(.system(size: 22, weight: .semibold)).foregroundStyle(p.heroInk)
                             .frame(width: 46, height: 46).background(Color.white.opacity(0.18), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
                         VStack(alignment: .leading, spacing: 3) {
-                            Text("Frag die KI").font(.system(size: 17, weight: .bold, design: .rounded)).foregroundStyle(p.heroInk)
+                            Text("Frag die KI").font(.system(size: 17, weight: .bold)).foregroundStyle(p.heroInk)
                             Text(query.isEmpty ? "Alles, was hier nicht steht" : "„\(query)“ fragen")
-                                .font(.system(size: 13, design: .rounded)).foregroundStyle(p.heroSub).lineLimit(1)
+                                .font(.system(size: 13)).foregroundStyle(p.heroSub).lineLimit(1)
                         }
                         Spacer()
                         Image(systemName: "chevron.right").font(.caption.weight(.bold)).foregroundStyle(p.heroSub)
@@ -127,7 +127,7 @@ struct NHouseTipsView: View {
                 safetyCard
 
                 if filtered.isEmpty {
-                    Text("Dazu gibt es noch keine Anleitung. Frag einfach die KI.").font(.system(size: 15, design: .rounded)).foregroundStyle(p.sub)
+                    Text("Dazu gibt es noch keine Anleitung. Frag einfach die KI.").font(.system(size: 15)).foregroundStyle(p.sub)
                         .nCard()
                 }
                 ForEach(NHouseTip.Area.allCases, id: \.self) { area in
@@ -159,11 +159,11 @@ struct NHouseTipsView: View {
             HStack(spacing: 10) {
                 Image(systemName: "house.and.flag").foregroundStyle(p.accent2)
                 VStack(alignment: .leading, spacing: 2) {
-                    Text("Dein Haushalt").font(.system(size: 15, weight: .semibold, design: .rounded)).foregroundStyle(p.ink)
-                    Text(profileSummary).font(.system(size: 13, design: .rounded)).foregroundStyle(p.sub).lineLimit(1)
+                    Text("Dein Haushalt").font(.system(size: 15, weight: .semibold)).foregroundStyle(p.ink)
+                    Text(profileSummary).font(.system(size: 13)).foregroundStyle(p.sub).lineLimit(1)
                 }
                 Spacer()
-                Text("Ändern").font(.system(size: 13, weight: .semibold, design: .rounded)).foregroundStyle(p.accent2)
+                Text("Ändern").font(.system(size: 13, weight: .semibold)).foregroundStyle(p.accent2)
             }
             .nCard(padding: 14)
         }
@@ -183,7 +183,7 @@ struct NHouseTipsView: View {
             Button { withAnimation(.easeOut(duration: 0.2)) { showSafety.toggle() } } label: {
                 HStack {
                     Image(systemName: "exclamationmark.shield.fill").foregroundStyle(p.warm)
-                    Text("Sicherheit zuerst").font(.system(size: 15, weight: .bold, design: .rounded)).foregroundStyle(p.ink)
+                    Text("Sicherheit zuerst").font(.system(size: 15, weight: .bold)).foregroundStyle(p.ink)
                     Spacer()
                     Image(systemName: showSafety ? "chevron.up" : "chevron.down").font(.caption.weight(.bold)).foregroundStyle(p.faint)
                 }
@@ -193,7 +193,7 @@ struct NHouseTipsView: View {
                 ForEach(NHouseContent.safety, id: \.self) { line in
                     HStack(alignment: .top, spacing: 8) {
                         Circle().fill(p.warm).frame(width: 6, height: 6).padding(.top, 7)
-                        Text(line).font(.system(size: 14, design: .rounded)).foregroundStyle(p.ink)
+                        Text(line).font(.system(size: 14)).foregroundStyle(p.ink)
                             .fixedSize(horizontal: false, vertical: true)
                     }
                 }
@@ -207,8 +207,8 @@ struct NHouseTipsView: View {
             Image(systemName: tip.symbol).font(.system(size: 18, weight: .semibold)).foregroundStyle(p.accent2)
                 .frame(width: 34, height: 34).background(p.chip, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
             VStack(alignment: .leading, spacing: 2) {
-                Text(tip.title).font(.system(size: 16, weight: .semibold, design: .rounded)).foregroundStyle(p.ink)
-                Text("\(tip.steps.count) Schritte, etwa \(tip.minutes) Min. aktiv").font(.system(size: 12, design: .rounded)).foregroundStyle(p.sub)
+                Text(tip.title).font(.system(size: 16, weight: .semibold)).foregroundStyle(p.ink)
+                Text("\(tip.steps.count) Schritte, etwa \(tip.minutes) Min. aktiv").font(.system(size: 12)).foregroundStyle(p.sub)
             }
             Spacer()
             Image(systemName: "chevron.right").font(.caption.weight(.bold)).foregroundStyle(p.faint)
@@ -234,32 +234,32 @@ struct NHouseTipView: View {
                     Image(systemName: tip.symbol).font(.system(size: 24, weight: .semibold)).foregroundStyle(p.accent2)
                         .frame(width: 52, height: 52).background(p.chip, in: RoundedRectangle(cornerRadius: 15, style: .continuous))
                     VStack(alignment: .leading, spacing: 3) {
-                        Text(tip.title).font(.system(size: 24, weight: .heavy, design: .rounded)).foregroundStyle(p.ink)
+                        Text(tip.title).font(.system(size: 24, weight: .heavy)).foregroundStyle(p.ink)
                             .fixedSize(horizontal: false, vertical: true)
-                        Text("\(tip.area.rawValue), etwa \(tip.minutes) Min. aktiv").font(.system(size: 14, design: .rounded)).foregroundStyle(p.sub)
+                        Text("\(tip.area.rawValue), etwa \(tip.minutes) Min. aktiv").font(.system(size: 14)).foregroundStyle(p.sub)
                     }
                 }
                 if NHouseProfile.gentle, let gentle = tip.gentle {
                     note("Für dich: reizarm", gentle, "leaf.fill", p.good)
                 }
                 VStack(alignment: .leading, spacing: 8) {
-                    Text("Du brauchst").font(.system(size: 15, weight: .bold, design: .rounded)).foregroundStyle(p.ink)
+                    Text("Du brauchst").font(.system(size: 15, weight: .bold)).foregroundStyle(p.ink)
                     ForEach(tip.need, id: \.self) { item in
                         HStack(alignment: .top, spacing: 8) {
                             Image(systemName: "checkmark").font(.system(size: 12, weight: .bold)).foregroundStyle(p.accent2).padding(.top, 4)
-                            Text(item).font(.system(size: 16, design: .rounded)).foregroundStyle(p.ink).fixedSize(horizontal: false, vertical: true)
+                            Text(item).font(.system(size: 16)).foregroundStyle(p.ink).fixedSize(horizontal: false, vertical: true)
                         }
                     }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .nCard()
                 VStack(alignment: .leading, spacing: 12) {
-                    Text("So geht's").font(.system(size: 15, weight: .bold, design: .rounded)).foregroundStyle(p.ink)
+                    Text("So geht's").font(.system(size: 15, weight: .bold)).foregroundStyle(p.ink)
                     ForEach(Array(tip.steps.enumerated()), id: \.offset) { i, step in
                         HStack(alignment: .top, spacing: 12) {
-                            Text("\(i + 1)").font(.system(size: 14, weight: .heavy, design: .rounded)).foregroundStyle(p.accentInk)
+                            Text("\(i + 1)").font(.system(size: 14, weight: .heavy)).foregroundStyle(p.accentInk)
                                 .frame(width: 26, height: 26).background(p.accent2, in: Circle())
-                            Text(step).font(.system(size: 16, design: .rounded)).foregroundStyle(p.ink).fixedSize(horizontal: false, vertical: true)
+                            Text(step).font(.system(size: 16)).foregroundStyle(p.ink).fixedSize(horizontal: false, vertical: true)
                         }
                     }
                 }
@@ -282,7 +282,7 @@ struct NHouseTipView: View {
                         .buttonStyle(NQuietButtonStyle())
                     NavigationLink { NHouseAskView(tip: tip).nSkin() } label: {
                         Label("Nachfragen", systemImage: "bubble.left.and.text.bubble.right")
-                            .font(.system(size: 15, weight: .semibold, design: .rounded)).foregroundStyle(p.ink)
+                            .font(.system(size: 15, weight: .semibold)).foregroundStyle(p.ink)
                             .frame(maxWidth: .infinity).frame(height: 48)
                             .background(p.chip, in: RoundedRectangle(cornerRadius: 15, style: .continuous))
                     }
@@ -302,8 +302,8 @@ struct NHouseTipView: View {
         HStack(alignment: .top, spacing: 12) {
             Image(systemName: symbol).foregroundStyle(color).font(.system(size: 18))
             VStack(alignment: .leading, spacing: 4) {
-                Text(title).font(.system(size: 14, weight: .bold, design: .rounded)).foregroundStyle(p.ink)
-                Text(text).font(.system(size: 15, design: .rounded)).foregroundStyle(p.ink).fixedSize(horizontal: false, vertical: true)
+                Text(title).font(.system(size: 14, weight: .bold)).foregroundStyle(p.ink)
+                Text(text).font(.system(size: 15)).foregroundStyle(p.ink).fixedSize(horizontal: false, vertical: true)
             }
             Spacer(minLength: 0)
         }
@@ -356,7 +356,7 @@ struct NHouseAskView: View {
                         }
                         if thinking {
                             HStack(spacing: 8) { ProgressView(); Text("Die KI überlegt …").foregroundStyle(p.sub) }
-                                .font(.system(size: 15, design: .rounded))
+                                .font(.system(size: 15))
                         }
                         if let problem { Text(problem).font(.footnote).foregroundStyle(p.sub) }
                         Color.clear.frame(height: 1).id("end")
@@ -400,7 +400,7 @@ struct NHouseAskView: View {
     private var emptyState: some View {
         VStack(alignment: .leading, spacing: 12) {
             Text(tip == nil ? "Frag alles rund um Putzen, Waschen und Pflegen. Die KI kennt dein Haushaltsprofil." : "Frag nach, wenn etwas nicht passt oder fehlt. Die KI kennt diese Anleitung und dein Haushaltsprofil.")
-                .font(.system(size: 15, design: .rounded)).foregroundStyle(p.sub)
+                .font(.system(size: 15)).foregroundStyle(p.sub)
                 .fixedSize(horizontal: false, vertical: true)
             if !NAI.ready {
                 Text("Lade zuerst die KI unter Ich → KI auf dem iPhone.").font(.footnote.weight(.semibold)).foregroundStyle(p.accent2)
@@ -408,7 +408,7 @@ struct NHouseAskView: View {
             ForEach(suggestions, id: \.self) { s in
                 Button { input = s; send() } label: {
                     HStack {
-                        Text(s).font(.system(size: 15, weight: .medium, design: .rounded)).foregroundStyle(p.ink).multilineTextAlignment(.leading)
+                        Text(s).font(.system(size: 15, weight: .medium)).foregroundStyle(p.ink).multilineTextAlignment(.leading)
                         Spacer()
                         Image(systemName: "arrow.up.circle.fill").foregroundStyle(p.accent2)
                     }
@@ -423,7 +423,7 @@ struct NHouseAskView: View {
     private func userBubble(_ text: String) -> some View {
         HStack {
             Spacer(minLength: 40)
-            Text(text).font(.system(size: 16, design: .rounded)).foregroundStyle(p.heroInk)
+            Text(text).font(.system(size: 16)).foregroundStyle(p.heroInk)
                 .padding(.horizontal, 14).padding(.vertical, 10)
                 .background(p.heroTop, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
         }
@@ -434,17 +434,17 @@ struct NHouseAskView: View {
         return VStack(alignment: .leading, spacing: 10) {
             HStack(spacing: 6) {
                 Image(systemName: "sparkles").font(.system(size: 11, weight: .bold))
-                Text("KI-Antwort, bitte mit gesundem Menschenverstand prüfen").font(.system(size: 11, weight: .semibold, design: .rounded))
+                Text("KI-Antwort, bitte mit gesundem Menschenverstand prüfen").font(.system(size: 11, weight: .semibold))
             }
             .foregroundStyle(p.faint)
-            Text(rich(msg.text)).font(.system(size: 16, design: .rounded)).foregroundStyle(p.ink)
+            Text(rich(msg.text)).font(.system(size: 16)).foregroundStyle(p.ink)
                 .fixedSize(horizontal: false, vertical: true)
                 .textSelection(.enabled)
             if NHouseAI.mentionsStrong(msg.text) {
                 HStack(alignment: .top, spacing: 8) {
                     Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(p.warm)
                     Text("Starke Reiniger nie mit anderen Mitteln mischen, vor allem nicht mit Essig oder Säure. Lüften und Kinder fernhalten.")
-                        .font(.system(size: 13, weight: .semibold, design: .rounded)).foregroundStyle(p.ink)
+                        .font(.system(size: 13, weight: .semibold)).foregroundStyle(p.ink)
                         .fixedSize(horizontal: false, vertical: true)
                 }
                 .padding(10)
@@ -467,7 +467,7 @@ struct NHouseAskView: View {
                     .disabled(addedFor.contains(msg.id))
                 }
             }
-            .font(.system(size: 13, weight: .semibold, design: .rounded))
+            .font(.system(size: 13, weight: .semibold))
             .buttonStyle(.bordered)
             .tint(p.accent2)
         }
@@ -492,7 +492,7 @@ struct NHouseAskView: View {
             TextField(speech.isRecording ? (speech.transcript.isEmpty ? "Ich höre zu …" : speech.transcript) : "Deine Frage …", text: $input, axis: .vertical)
                 .lineLimit(1...4)
                 .focused($focus)
-                .font(.system(size: 16, design: .rounded))
+                .font(.system(size: 16))
                 .padding(.horizontal, 14).padding(.vertical, 11)
                 .background(p.card, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
                 .overlay(RoundedRectangle(cornerRadius: 20, style: .continuous).strokeBorder(p.cardBorder))

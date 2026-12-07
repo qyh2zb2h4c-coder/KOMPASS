@@ -126,7 +126,7 @@ struct NVoicePickerView: View {
                             Image(systemName: activeID == v.identifier ? "checkmark.circle.fill" : "circle")
                                 .font(.title3).foregroundStyle(activeID == v.identifier ? p.accent2 : p.faint)
                             VStack(alignment: .leading, spacing: 2) {
-                                Text(v.name).font(.system(size: 16, weight: .semibold, design: .rounded)).foregroundStyle(p.ink)
+                                Text(v.name).font(.system(size: 16, weight: .semibold)).foregroundStyle(p.ink)
                                 Text("\(NVoice.qualityName(v)), \(NVoice.region(v))").font(.caption).foregroundStyle(p.sub)
                             }
                             Spacer()

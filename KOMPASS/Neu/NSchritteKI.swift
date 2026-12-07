@@ -122,7 +122,7 @@ struct NStepIdeasSheet: View {
                                     Image(systemName: picked.contains(i) ? "checkmark.circle.fill" : "circle")
                                         .foregroundStyle(picked.contains(i) ? p.accent2 : p.faint).font(.title3)
                                     TextField("Schritt", text: Binding(get: { ideas[safe: i] ?? "" }, set: { if ideas.indices.contains(i) { ideas[i] = $0 } }))
-                                        .font(.system(size: 16, weight: .semibold, design: .rounded)).foregroundStyle(p.ink)
+                                        .font(.system(size: 16, weight: .semibold)).foregroundStyle(p.ink)
                                 }
                             }
                             .buttonStyle(.plain)

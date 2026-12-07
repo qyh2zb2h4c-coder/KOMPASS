@@ -43,14 +43,15 @@ struct NPalette {
     let chip: Color, chipInk: Color, selected: Color, selectedInk: Color
     let tabBar: Color, line: Color, good: Color, warm: Color
 
+    // 3.0 Anchor dunkel: Tinte statt Nachtblau, dieselben Formen und das Orange.
     static let night = NPalette(
-        dark: true, bg: nColor(0x070D24), glow1: nColor(0x3563F0, 0.45), glow2: nColor(0xFF7A28, 0.20),
-        card: Color.white.opacity(0.055), cardBorder: Color.white.opacity(0.09),
-        ink: nColor(0xEEF2FF), sub: nColor(0xA9B6E6), faint: nColor(0x7F8DC0),
-        accent: nColor(0xFFA048), accent2: nColor(0xFF6A1F), accentInk: nColor(0x1E0C00),
-        heroTop: nColor(0x3D6BFF), heroBottom: nColor(0x1A2E86), heroInk: .white, heroSub: nColor(0xD6E0FF),
-        chip: Color.white.opacity(0.08), chipInk: nColor(0xC9D4FA), selected: nColor(0xEEF2FF), selectedInk: nColor(0x0B1440),
-        tabBar: nColor(0x0C1434, 0.94), line: Color.white.opacity(0.08), good: nColor(0x7FE0D0), warm: nColor(0xFFB067))
+        dark: true, bg: nColor(0x0F1115), glow1: nColor(0x2A2D35, 0.5), glow2: nColor(0xFF7A2A, 0.14),
+        card: nColor(0x1A1D23), cardBorder: Color.white.opacity(0.06),
+        ink: nColor(0xF2F3F5), sub: nColor(0xA3A9B4), faint: nColor(0x6E7480),
+        accent: nColor(0xFFB27A), accent2: nColor(0xFF7A2A), accentInk: .white,
+        heroTop: nColor(0xE0601A), heroBottom: nColor(0xB8461A), heroInk: .white, heroSub: nColor(0xC9CDD6),
+        chip: Color.white.opacity(0.08), chipInk: nColor(0xD5D9E0), selected: nColor(0xF2F3F5), selectedInk: nColor(0x16181D),
+        tabBar: nColor(0x16181D, 0.97), line: Color.white.opacity(0.07), good: nColor(0x5FD3B8), warm: nColor(0xFFB067))
 
     // 3.0 Anchor: hell, ruhig, weisse Karten, dunkle Pillen, orange Akzent.
     static let day = NPalette(
@@ -122,8 +123,9 @@ struct NCardModifier: ViewModifier {
         content
             .padding(padding)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .background(p.card, in: RoundedRectangle(cornerRadius: radius, style: .continuous))
-            .overlay(RoundedRectangle(cornerRadius: radius, style: .continuous).strokeBorder(p.cardBorder))
+            .background(p.card, in: RoundedRectangle(cornerRadius: max(radius, 24), style: .continuous))
+            .overlay(RoundedRectangle(cornerRadius: max(radius, 24), style: .continuous).strokeBorder(p.dark ? p.cardBorder : .clear))
+            .shadow(color: .black.opacity(p.dark ? 0 : 0.05), radius: 12, y: 5)
     }
 }
 
@@ -138,12 +140,11 @@ struct NPrimaryButtonStyle: ButtonStyle {
     var height: CGFloat = 54
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
-            .font(.system(size: 17, weight: .bold, design: .rounded))
-            .foregroundStyle(p.accentInk)
+            .font(.system(size: 17, weight: .semibold))
+            .foregroundStyle(p.selectedInk)
             .frame(maxWidth: .infinity)
             .frame(height: height)
-            .background(LinearGradient(colors: [p.accent, p.accent2], startPoint: .topLeading, endPoint: .bottomTrailing),
-                        in: RoundedRectangle(cornerRadius: 17, style: .continuous))
+            .background(p.selected, in: Capsule())
             .scaleEffect(configuration.isPressed ? 0.97 : 1)
             .animation(.easeOut(duration: 0.12), value: configuration.isPressed)
     }
@@ -174,11 +175,11 @@ struct NQuietButtonStyle: ButtonStyle {
     var onHero = false
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
-            .font(.system(size: 15, weight: .semibold, design: .rounded))
+            .font(.system(size: 15, weight: .semibold))
             .foregroundStyle(onHero ? Color.white : p.ink)
             .frame(maxWidth: .infinity)
             .frame(height: height)
-            .background(onHero ? Color.white.opacity(0.17) : p.chip, in: RoundedRectangle(cornerRadius: 15, style: .continuous))
+            .background(onHero ? Color.white.opacity(0.17) : p.chip, in: Capsule())
             .scaleEffect(configuration.isPressed ? 0.97 : 1)
             .animation(.easeOut(duration: 0.12), value: configuration.isPressed)
     }
@@ -190,10 +191,10 @@ struct NChip: View {
     var selected = false
     var body: some View {
         Text(text)
-            .font(.system(size: 13, weight: .semibold, design: .rounded))
+            .font(.system(size: 13, weight: .semibold))
             .padding(.horizontal, 13).padding(.vertical, 8)
             .foregroundStyle(selected ? p.selectedInk : p.chipInk)
-            .background(selected ? p.selected : p.chip, in: RoundedRectangle(cornerRadius: 13, style: .continuous))
+            .background(selected ? p.selected : p.chip, in: Capsule())
     }
 }
 
@@ -202,7 +203,7 @@ struct NSectionLabel: View {
     let text: String
     var body: some View {
         Text(text)
-            .font(.system(size: 13, weight: .semibold, design: .rounded))
+            .font(.system(size: 13, weight: .semibold))
             .foregroundStyle(p.sub)
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(.top, 6)
@@ -219,8 +220,8 @@ struct NHeader: View {
     var body: some View {
         HStack(alignment: .top) {
             VStack(alignment: .leading, spacing: 4) {
-                Text(subtitle).font(.system(size: 13, weight: .medium, design: .rounded)).foregroundStyle(p.sub)
-                Text(title).font(.system(size: 33, weight: .bold, design: .rounded)).tracking(-0.8)
+                Text(subtitle).font(.system(size: 13, weight: .medium)).foregroundStyle(p.sub)
+                Text(title).font(.system(size: 33, weight: .bold)).tracking(-0.8)
                     .foregroundStyle(p.ink).lineLimit(2).minimumScaleFactor(0.7)
             }
             Spacer(minLength: 8)
@@ -332,7 +333,7 @@ struct NSkin: ViewModifier {
             .environment(\.nSkinned, true)
             .scrollContentBackground(.hidden)
             .background(NBackground())
-            .fontDesign(.rounded)
+            .fontDesign(.default)
             .tint(p.accent2)
             .toolbarBackground(p.bg.opacity(0.92), for: .navigationBar)
             .toolbarBackground(.visible, for: .navigationBar)
@@ -353,9 +354,11 @@ enum NAppearance {
             return UIFont(descriptor: descriptor, size: size)
         }
         let bar = UINavigationBar.appearance()
-        bar.largeTitleTextAttributes = [.font: rounded(32, .heavy)]
-        bar.titleTextAttributes = [.font: rounded(17, .bold)]
-        UISegmentedControl.appearance().selectedSegmentTintColor = UIColor(red: 1, green: 0.42, blue: 0.12, alpha: 1)
-        UISegmentedControl.appearance().setTitleTextAttributes([.foregroundColor: UIColor.white], for: .selected)
+        _ = rounded
+        bar.largeTitleTextAttributes = [.font: UIFont.systemFont(ofSize: 32, weight: .bold), .kern: -0.8]
+        bar.titleTextAttributes = [.font: UIFont.systemFont(ofSize: 17, weight: .semibold)]
+        let ink = UIColor(red: 0.086, green: 0.094, blue: 0.114, alpha: 1)
+        UISegmentedControl.appearance().selectedSegmentTintColor = UIColor { $0.userInterfaceStyle == .dark ? .white : ink }
+        UISegmentedControl.appearance().setTitleTextAttributes([.foregroundColor: UIColor { $0.userInterfaceStyle == .dark ? ink : .white }], for: .selected)
     }
 }

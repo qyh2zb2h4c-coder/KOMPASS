@@ -157,7 +157,7 @@ struct NTagesleiste: View {
                 }
             }
             Text("\(shown) von \(total)")
-                .font(.system(size: 14, weight: .bold, design: .rounded))
+                .font(.system(size: 14, weight: .bold))
                 .monospacedDigit()
                 .contentTransition(.numericText(value: Double(shown)))
                 .foregroundStyle(p.sub)

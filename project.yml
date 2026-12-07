@@ -33,7 +33,12 @@ targets:
   KOMPASS:
     type: application
     platform: iOS
-    sources: [KOMPASS, KOMPASSWidgetShared]
+    sources:
+      - KOMPASS
+      - KOMPASSWidgetShared
+      - path: Einschlag
+        type: folder
+        buildPhase: resources
     dependencies:
       - target: KOMPASSWidgets
         embed: true

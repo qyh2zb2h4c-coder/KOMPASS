@@ -23,7 +23,7 @@ struct NMedikationView: View {
                 reminders
                 if state.settings.reminderEnabled { later }
                 Text("Einnahme und Dosierung nur nach ärztlicher Anweisung. KOMPASS empfiehlt keine Dosis.")
-                    .font(.system(size: 12, design: .rounded)).foregroundStyle(p.sub)
+                    .font(.system(size: 12)).foregroundStyle(p.sub)
                     .padding(.horizontal, 4).padding(.top, 4)
             }
             .padding(16)
@@ -61,8 +61,8 @@ struct NMedikationView: View {
                     .foregroundStyle(state.takenToday ? p.good : p.accent2)
                 VStack(alignment: .leading, spacing: 2) {
                     Text(state.takenToday ? "Heute genommen" : "Heute noch offen")
-                        .font(.system(size: 24, weight: .heavy, design: .rounded)).foregroundStyle(p.ink)
-                    Text(subtitle).font(.system(size: 14, design: .rounded)).foregroundStyle(p.sub)
+                        .font(.system(size: 24, weight: .heavy)).foregroundStyle(p.ink)
+                    Text(subtitle).font(.system(size: 14)).foregroundStyle(p.sub)
                 }
             }
             if state.takenToday {
@@ -80,11 +80,11 @@ struct NMedikationView: View {
                     .disabled(state.settings.stock == 0)
                 if state.settings.stock == 0 {
                     Text("Kein Vorrat eingetragen. Trag unten ein, wie viel du hast.")
-                        .font(.system(size: 13, design: .rounded)).foregroundStyle(p.warm)
+                        .font(.system(size: 13)).foregroundStyle(p.warm)
                 }
             }
             if !status.isEmpty {
-                Text(status).font(.system(size: 13, weight: .semibold, design: .rounded)).foregroundStyle(p.sub)
+                Text(status).font(.system(size: 13, weight: .semibold)).foregroundStyle(p.sub)
             }
         }
         .nCard(radius: 24, padding: 18)
@@ -101,14 +101,14 @@ struct NMedikationView: View {
     private func effect(_ progress: Double) -> some View {
         VStack(alignment: .leading, spacing: 8) {
             HStack {
-                Text("Wirkung").font(.system(size: 15, weight: .bold, design: .rounded)).foregroundStyle(p.ink)
+                Text("Wirkung").font(.system(size: 15, weight: .bold)).foregroundStyle(p.ink)
                 Spacer()
                 Text(progress < 1 ? "noch etwa \(NFormat.minutes(Double(medHours * 3600) * (1 - progress)))" : "vorbei")
-                    .font(.system(size: 13, weight: .semibold, design: .rounded)).foregroundStyle(p.sub)
+                    .font(.system(size: 13, weight: .semibold)).foregroundStyle(p.sub)
             }
             NMedCurve(progress: progress).frame(height: 54)
             Text("Grobe Kurve aus deiner eingetragenen Wirkdauer, keine Messung.")
-                .font(.system(size: 12, design: .rounded)).foregroundStyle(p.sub)
+                .font(.system(size: 12)).foregroundStyle(p.sub)
         }
         .nCard()
     }
@@ -120,18 +120,18 @@ struct NMedikationView: View {
     private var stock: some View {
         VStack(alignment: .leading, spacing: 12) {
             HStack(alignment: .firstTextBaseline) {
-                Text("Vorrat").font(.system(size: 15, weight: .bold, design: .rounded)).foregroundStyle(p.ink)
+                Text("Vorrat").font(.system(size: 15, weight: .bold)).foregroundStyle(p.ink)
                 Spacer()
-                Text("\(state.settings.stock)").font(.system(size: 30, weight: .heavy, design: .rounded)).monospacedDigit()
+                Text("\(state.settings.stock)").font(.system(size: 30, weight: .heavy)).monospacedDigit()
                     .foregroundStyle(low ? p.warm : p.ink).contentTransition(.numericText())
-                Text("Stück").font(.system(size: 14, design: .rounded)).foregroundStyle(p.sub)
+                Text("Stück").font(.system(size: 14)).foregroundStyle(p.sub)
             }
             if low {
                 Label("Reicht noch etwa \(daysLeft) \(daysLeft == 1 ? "Tag" : "Tage"). Folgerezept organisieren.", systemImage: "exclamationmark.triangle.fill")
-                    .font(.system(size: 14, weight: .semibold, design: .rounded)).foregroundStyle(p.warm)
+                    .font(.system(size: 14, weight: .semibold)).foregroundStyle(p.warm)
             } else {
                 Text("Reicht noch etwa \(daysLeft) Tage, bei einer Einnahme pro Tag.")
-                    .font(.system(size: 13, design: .rounded)).foregroundStyle(p.sub)
+                    .font(.system(size: 13)).foregroundStyle(p.sub)
             }
             HStack(spacing: 8) {
                 stockButton("−1") { state.settings.stock = max(0, state.settings.stock - 1) }
@@ -140,7 +140,7 @@ struct NMedikationView: View {
                 stockButton("+30") { state.settings.stock = min(365, state.settings.stock + 30) }
             }
             Stepper(value: $state.settings.refillThreshold, in: 1...60) {
-                Text("Warnen ab \(state.settings.refillThreshold) Stück").font(.system(size: 14, design: .rounded)).foregroundStyle(p.ink)
+                Text("Warnen ab \(state.settings.refillThreshold) Stück").font(.system(size: 14)).foregroundStyle(p.ink)
             }
         }
         .nCard()
@@ -153,7 +153,7 @@ struct NMedikationView: View {
             withAnimation { action() }
             NHaptic.tap()
         } label: {
-            Text(label).font(.system(size: 15, weight: .bold, design: .rounded)).frame(maxWidth: .infinity, minHeight: 40)
+            Text(label).font(.system(size: 15, weight: .bold)).frame(maxWidth: .infinity, minHeight: 40)
                 .foregroundStyle(p.chipInk).background(p.chip, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
         }
         .buttonStyle(.plain)
@@ -176,16 +176,16 @@ struct NMedikationView: View {
                         state.disableReminder(); status = "Erinnerungen sind aus."
                     }
                 })) {
-                Text("Erinnerungen").font(.system(size: 15, weight: .bold, design: .rounded)).foregroundStyle(p.ink)
+                Text("Erinnerungen").font(.system(size: 15, weight: .bold)).foregroundStyle(p.ink)
             }
             TextField("Name, z. B. Medikinet 20 mg", text: $state.settings.dailyDoseLabel)
-                .font(.system(size: 15, design: .rounded))
+                .font(.system(size: 15))
                 .padding(12).background(p.chip, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
             DatePicker("Uhrzeit", selection: mainTime, displayedComponents: .hourAndMinute)
-                .font(.system(size: 15, design: .rounded))
+                .font(.system(size: 15))
             ForEach(state.settings.additionalMedicationReminderMinutes.sorted(), id: \.self) { minute in
                 HStack {
-                    Text(String(format: "Auch um %02d:%02d Uhr", minute / 60, minute % 60)).font(.system(size: 15, design: .rounded))
+                    Text(String(format: "Auch um %02d:%02d Uhr", minute / 60, minute % 60)).font(.system(size: 15))
                     Spacer()
                     Button {
                         state.settings.additionalMedicationReminderMinutes.removeAll { $0 == minute }
@@ -199,31 +199,31 @@ struct NMedikationView: View {
                     HStack {
                         DatePicker("Weitere Uhrzeit", selection: $addTime, displayedComponents: .hourAndMinute).labelsHidden()
                         Spacer()
-                        Button("Hinzufügen") { addReminder() }.font(.system(size: 15, weight: .bold, design: .rounded))
+                        Button("Hinzufügen") { addReminder() }.font(.system(size: 15, weight: .bold))
                     }
                 } else {
                     Button { showAddTime = true } label: { Label("Weitere Uhrzeit", systemImage: "plus") }
-                        .font(.system(size: 15, weight: .semibold, design: .rounded))
+                        .font(.system(size: 15, weight: .semibold))
                 }
             }
             Stepper(value: $medHours, in: 0...16) {
                 Text(medHours == 0 ? "Wirkdauer: keine Kurve" : "Wirkdauer: etwa \(medHours) Std.")
-                    .font(.system(size: 14, design: .rounded)).foregroundStyle(p.ink)
+                    .font(.system(size: 14)).foregroundStyle(p.ink)
             }
             Text("Zusätzliche Uhrzeiten sind nur Erinnerungen, keine weiteren Einnahmen.")
-                .font(.system(size: 12, design: .rounded)).foregroundStyle(p.sub)
+                .font(.system(size: 12)).foregroundStyle(p.sub)
         }
         .nCard()
     }
 
     private var later: some View {
         VStack(alignment: .leading, spacing: 10) {
-            Text("Nochmal erinnern").font(.system(size: 15, weight: .bold, design: .rounded)).foregroundStyle(p.ink)
+            Text("Nochmal erinnern").font(.system(size: 15, weight: .bold)).foregroundStyle(p.ink)
             if let date = state.settings.medicationSnoozedReminderAt, date > Date() {
                 HStack {
-                    Text("Geplant: \(NFormat.time(date)) Uhr").font(.system(size: 14, design: .rounded)).foregroundStyle(p.sub)
+                    Text("Geplant: \(NFormat.time(date)) Uhr").font(.system(size: 14)).foregroundStyle(p.sub)
                     Spacer()
-                    Button("Entfernen") { state.clearMedicationSnooze() }.font(.system(size: 14, weight: .semibold, design: .rounded))
+                    Button("Entfernen") { state.clearMedicationSnooze() }.font(.system(size: 14, weight: .semibold))
                 }
             }
             HStack(spacing: 8) {
@@ -232,7 +232,7 @@ struct NMedikationView: View {
                 snooze("Morgen", 1440)
             }
             Text("Einmalig zusätzlich. Bestätigst du die Einnahme, fällt eine heutige Nach-Erinnerung weg.")
-                .font(.system(size: 12, design: .rounded)).foregroundStyle(p.sub)
+                .font(.system(size: 12)).foregroundStyle(p.sub)
         }
         .nCard()
     }
@@ -244,7 +244,7 @@ struct NMedikationView: View {
                 else { notificationsDenied = true }
             }
         } label: {
-            Text(label).font(.system(size: 15, weight: .bold, design: .rounded)).frame(maxWidth: .infinity, minHeight: 40)
+            Text(label).font(.system(size: 15, weight: .bold)).frame(maxWidth: .infinity, minHeight: 40)
                 .foregroundStyle(p.chipInk).background(p.chip, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
         }
         .buttonStyle(.plain)

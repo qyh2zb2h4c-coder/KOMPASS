@@ -31,7 +31,7 @@ struct NKopfScreen: View {
                             Spacer()
                             Image(systemName: "plus.circle.fill").foregroundStyle(p.accent2)
                         }
-                        .font(.system(size: 15, weight: .medium, design: .rounded))
+                        .font(.system(size: 15, weight: .medium))
                         .nCard()
                     }
                     .buttonStyle(.plain)
@@ -40,7 +40,7 @@ struct NKopfScreen: View {
                         ForEach(inbox.prefix(5)) { inboxRow($0) }
                         if inbox.count > 5 {
                             NavigationLink { ThoughtsView().nSkin() } label: {
-                                Text("Alle \(inbox.count) ansehen").font(.system(size: 14, weight: .semibold, design: .rounded))
+                                Text("Alle \(inbox.count) ansehen").font(.system(size: 14, weight: .semibold))
                                     .foregroundStyle(p.heroTop).padding(.top, 10)
                             }
                         }
@@ -62,7 +62,7 @@ struct NKopfScreen: View {
                         Spacer()
                         Image(systemName: "chevron.right").font(.caption.weight(.bold)).foregroundStyle(p.faint)
                     }
-                    .font(.system(size: 15, weight: .semibold, design: .rounded))
+                    .font(.system(size: 15, weight: .semibold))
                     .nCard(padding: 14)
                 }
                 .buttonStyle(.plain)
@@ -70,8 +70,8 @@ struct NKopfScreen: View {
                     HStack(spacing: 12) {
                         Image(systemName: "wind").font(.title3).foregroundStyle(p.warm)
                         VStack(alignment: .leading, spacing: 2) {
-                            Text("Zu viel gerade").font(.system(size: 16, weight: .bold, design: .rounded)).foregroundStyle(p.ink)
-                            Text("Alles ausblenden, nur atmen und eine Mini-Sache").font(.system(size: 13, design: .rounded)).foregroundStyle(p.sub)
+                            Text("Zu viel gerade").font(.system(size: 16, weight: .bold)).foregroundStyle(p.ink)
+                            Text("Alles ausblenden, nur atmen und eine Mini-Sache").font(.system(size: 13)).foregroundStyle(p.sub)
                         }
                         Spacer()
                     }
@@ -92,15 +92,15 @@ struct NKopfScreen: View {
     private func tile(_ title: String, _ subtitle: String, _ symbol: String) -> some View {
         VStack(alignment: .leading, spacing: 8) {
             Image(systemName: symbol).font(.system(size: 20, weight: .semibold)).foregroundStyle(p.accent2)
-            Text(title).font(.system(size: 15, weight: .bold, design: .rounded)).foregroundStyle(p.ink)
-            Text(subtitle).font(.system(size: 12, design: .rounded)).foregroundStyle(p.sub).lineLimit(1)
+            Text(title).font(.system(size: 15, weight: .bold)).foregroundStyle(p.ink)
+            Text(subtitle).font(.system(size: 12)).foregroundStyle(p.sub).lineLimit(1)
         }
         .nCard(padding: 14)
     }
 
     private func inboxRow(_ thought: CapturedThought) -> some View {
         VStack(alignment: .leading, spacing: 8) {
-            Text(thought.text).font(.system(size: 15, weight: .semibold, design: .rounded)).foregroundStyle(p.ink).lineLimit(3)
+            Text(thought.text).font(.system(size: 15, weight: .semibold)).foregroundStyle(p.ink).lineLimit(3)
             HStack(spacing: 6) {
                 sortButton("Zur Aufgabe", strong: true) {
                     var task = TaskItem(title: thought.text)
@@ -132,7 +132,7 @@ struct NKopfScreen: View {
             withAnimation(.easeOut(duration: 0.2)) { action() }
             NHaptic.tap(); NSound.shared.play(.tick)
         } label: {
-            Text(title).font(.system(size: 12, weight: .semibold, design: .rounded))
+            Text(title).font(.system(size: 12, weight: .semibold))
                 .padding(.horizontal, 10).padding(.vertical, 7)
                 .foregroundStyle(strong ? p.heroInk : p.chipInk)
                 .background(strong ? p.heroTop : p.chip, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
@@ -242,7 +242,7 @@ struct NCalmView: View {
                 HStack {
                     Spacer()
                     Button("Zurück") { dismiss() }
-                        .font(.system(size: 15, weight: .semibold, design: .rounded))
+                        .font(.system(size: 15, weight: .semibold))
                         .foregroundStyle(nColor(0xA9B6E6))
                         .padding(.horizontal, 14).padding(.vertical, 9)
                         .background(Color.white.opacity(0.08), in: Capsule())
@@ -254,15 +254,15 @@ struct NCalmView: View {
                     Circle().fill(nColor(0x3D6BFF, 0.35)).frame(width: 150, height: 150)
                         .scaleEffect(breatheIn ? 1 : 0.7)
                     Text(phase)
-                        .font(.system(size: 20, weight: .semibold, design: .rounded)).foregroundStyle(.white)
+                        .font(.system(size: 20, weight: .semibold)).foregroundStyle(.white)
                 }
                 .accessibilityElement().accessibilityLabel("Atemkreis: einatmen, ausatmen")
                 Text("Alles andere ist gerade ausgeblendet.")
-                    .font(.system(size: 15, design: .rounded)).foregroundStyle(nColor(0xA9B6E6))
+                    .font(.system(size: 15)).foregroundStyle(nColor(0xA9B6E6))
                 Spacer()
                 VStack(spacing: 10) {
-                    Text("Eine Mini-Sache, nur wenn du magst").font(.system(size: 13, design: .rounded)).foregroundStyle(nColor(0x7F8DC0))
-                    Text(mini).font(.system(size: 19, weight: .bold, design: .rounded)).foregroundStyle(.white).multilineTextAlignment(.center)
+                    Text("Eine Mini-Sache, nur wenn du magst").font(.system(size: 13)).foregroundStyle(nColor(0x7F8DC0))
+                    Text(mini).font(.system(size: 19, weight: .bold)).foregroundStyle(.white).multilineTextAlignment(.center)
                     Button(miniDone ? "Gut gemacht" : "Erledigt") {
                         miniDone = true; NHaptic.success(); NSound.shared.play(.tick)
                     }
