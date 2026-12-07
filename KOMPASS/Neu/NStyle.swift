@@ -52,14 +52,15 @@ struct NPalette {
         chip: Color.white.opacity(0.08), chipInk: nColor(0xC9D4FA), selected: nColor(0xEEF2FF), selectedInk: nColor(0x0B1440),
         tabBar: nColor(0x0C1434, 0.94), line: Color.white.opacity(0.08), good: nColor(0x7FE0D0), warm: nColor(0xFFB067))
 
+    // 3.0 Anchor: hell, ruhig, weisse Karten, dunkle Pillen, orange Akzent.
     static let day = NPalette(
-        dark: false, bg: nColor(0xF2F5FF), glow1: nColor(0xB9CBFF, 0.75), glow2: nColor(0xFFB27A, 0.35),
-        card: Color.white, cardBorder: nColor(0x0B1440, 0.08),
-        ink: nColor(0x0B1440), sub: nColor(0x4A5A8E), faint: nColor(0x7A86B0),
-        accent: nColor(0xFF8A2B), accent2: nColor(0xFF5E14), accentInk: .white,
-        heroTop: nColor(0x2747FF), heroBottom: nColor(0x1530B8), heroInk: .white, heroSub: nColor(0xDCE5FF),
-        chip: nColor(0xE2E8FA), chipInk: nColor(0x24336B), selected: nColor(0x0B1440), selectedInk: .white,
-        tabBar: Color.white.opacity(0.96), line: nColor(0x0B1440, 0.08), good: nColor(0x0F8C73), warm: nColor(0xC2540A))
+        dark: false, bg: nColor(0xEEF0F3), glow1: nColor(0xFFFFFF, 0.6), glow2: nColor(0xFFB27A, 0.18),
+        card: Color.white, cardBorder: nColor(0x16181D, 0.06),
+        ink: nColor(0x16181D), sub: nColor(0x5F6570), faint: nColor(0x9097A3),
+        accent: nColor(0xFFB27A), accent2: nColor(0xFF7A2A), accentInk: .white,
+        heroTop: nColor(0x16181D), heroBottom: nColor(0x2A2D35), heroInk: .white, heroSub: nColor(0xC9CDD6),
+        chip: nColor(0xE3E6EB), chipInk: nColor(0x2A2D35), selected: nColor(0x16181D), selectedInk: .white,
+        tabBar: nColor(0x16181D, 0.96), line: nColor(0x16181D, 0.07), good: nColor(0x0F8C73), warm: nColor(0xE0601A))
 
     /// Tag zwischen 7 und 19 Uhr, sonst Nacht. Mit Einstellung ueberschreibbar.
     static func resolve(mode: String, system: ColorScheme, now: Date = Date()) -> NPalette {

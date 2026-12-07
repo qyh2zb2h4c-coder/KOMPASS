@@ -32,7 +32,9 @@ struct NLegacyShotView: View {
         case "sicherung": NavigationStack { BackupView() }.nSkin()
         case "einstellungen": NavigationStack { NDatenView() }.nSkin()
         case "nfc": NavigationStack { NNfcInfo() }.nSkin()
-        case "fokus": if let task { NFocusView(taskID: task.id) {} }
+        case "fokus": if let task { NStepFocusView(taskID: task.id) {} }
+        case "fokus-8bit": if let task { NFocusView(taskID: task.id) {} }
+        case "story": NDayStory {}
         case "kopfleeren", "kopfleeren-sprechen", "kopfleeren-gespraech":
             NavigationStack { NBrainDumpView() }.nSkin()
                 .onAppear { UserDefaults.standard.set(name == "kopfleeren" ? 0 : (name == "kopfleeren-sprechen" ? 1 : 2), forKey: "kompass.n.dumpMode.v1") }

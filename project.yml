@@ -10,7 +10,7 @@ settings:
     INFOPLIST_KEY_UIApplicationSceneManifest_Generation: YES
     INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents: YES
     INFOPLIST_KEY_UILaunchScreen_Generation: YES
-    INFOPLIST_KEY_CFBundleDisplayName: KOMPASS
+    INFOPLIST_KEY_CFBundleDisplayName: Anchor
     SUPPORTS_MACCATALYST: NO
     CODE_SIGNING_ALLOWED: NO
     ASSETCATALOG_COMPILER_GENERATE_SWIFT_ASSET_SYMBOL_EXTENSIONS: NO
@@ -50,7 +50,7 @@ targets:
     info:
       path: KOMPASS/Info.plist
       properties:
-        CFBundleDisplayName: KOMPASS
+        CFBundleDisplayName: Anchor
         CFBundleShortVersionString: $(MARKETING_VERSION)
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         LSRequiresIPhoneOS: true
@@ -93,8 +93,8 @@ targets:
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: de.kompass.privat.app
-        CURRENT_PROJECT_VERSION: 290
-        MARKETING_VERSION: 2.9.0
+        CURRENT_PROJECT_VERSION: 300
+        MARKETING_VERSION: 3.0.0
         GENERATE_INFOPLIST_FILE: YES
         OTHER_LDFLAGS: ["$(inherited)", "-weak_framework", "FoundationModels"]
   KOMPASSWidgets:
@@ -104,7 +104,7 @@ targets:
     info:
       path: KOMPASSWidgets/Info.plist
       properties:
-        CFBundleDisplayName: KOMPASS Widgets
+        CFBundleDisplayName: Anchor Widgets
         CFBundleShortVersionString: $(MARKETING_VERSION)
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         NSExtension:
@@ -117,14 +117,14 @@ targets:
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: de.kompass.privat.app.widgets
-        CURRENT_PROJECT_VERSION: 290
-        MARKETING_VERSION: 2.9.0
+        CURRENT_PROJECT_VERSION: 300
+        MARKETING_VERSION: 3.0.0
         GENERATE_INFOPLIST_FILE: YES
         APPLICATION_EXTENSION_API_ONLY: YES
         SKIP_INSTALL: YES
         INFOPLIST_KEY_UIApplicationSceneManifest_Generation: NO
         INFOPLIST_KEY_UILaunchScreen_Generation: NO
         INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents: NO
-        INFOPLIST_KEY_CFBundleDisplayName: 'KOMPASS Widgets'
+        INFOPLIST_KEY_CFBundleDisplayName: 'Anchor Widgets'
         ASSETCATALOG_COMPILER_APPICON_NAME: ''
         ASSETCATALOG_COMPILER_ALTERNATE_APPICON_NAMES: ''

@@ -43,7 +43,9 @@ struct NLiveBackground: View {
     @Environment(\.nMotion) private var motion
 
     var body: some View {
-        if #available(iOS 18.0, *), motion.any {
+        if !p.dark {
+            p.bg.ignoresSafeArea()
+        } else if #available(iOS 18.0, *), motion.any {
             TimelineView(.animation(minimumInterval: motion.full ? 1 / 24 : 1 / 8)) { context in
                 mesh(context.date.timeIntervalSinceReferenceDate * (motion.full ? 1 : 0.4))
             }
