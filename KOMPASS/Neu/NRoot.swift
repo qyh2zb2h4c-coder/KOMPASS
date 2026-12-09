@@ -121,13 +121,14 @@ struct NRoot: View {
             }
             if intro {
                 // 3.2: Split-Clash bei jedem Oeffnen der Zentrale (antippen ueberspringt)
-                if shot == "lights" {
-                    NStartLights(stay: true) { withAnimation(.easeOut(duration: 0.25)) { intro = false } }
-                } else {
-                    NClash { withAnimation(.easeOut(duration: 0.35)) { intro = false } }
-                        .transition(.opacity)
+                Group {
+                    if shot == "lights" {
+                        NStartLights(stay: true) { withAnimation(.easeOut(duration: 0.25)) { intro = false } }
+                    } else {
+                        NClash { withAnimation(.easeOut(duration: 0.35)) { intro = false } }
+                    }
                 }
-                    .transition(.opacity).zIndex(6)
+                .transition(.opacity).zIndex(6)
             }
             if splash {
                 NAnchorSplash(stay: shot == "splash") { splash = false }
