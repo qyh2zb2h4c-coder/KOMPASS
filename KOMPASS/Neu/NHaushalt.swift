@@ -89,7 +89,8 @@ struct NHaushaltView: View {
             NHaptic.tap()
         } label: {
             VStack(spacing: 8) {
-                KPixelSprite(kind: KPixelKind(device: device)).frame(width: 44, height: 44)
+                Image(systemName: AW.symbol(device: device)).font(.system(size: 24, weight: .semibold))
+                    .foregroundStyle(on ? p.selectedInk : p.ink).frame(width: 44, height: 44)
                 Text(device).font(.system(size: 13, weight: .bold)).lineLimit(1).minimumScaleFactor(0.7)
                     .foregroundStyle(on ? p.selectedInk : p.ink)
             }
@@ -105,7 +106,8 @@ struct NHaushaltView: View {
     private func running(_ record: KTimerRecord) -> some View {
         let total = Double(max(1, record.minutes * 60))
         return HStack(spacing: 14) {
-            KPixelSprite(kind: KPixelKind(device: record.title), frame: 1).frame(width: 48, height: 48)
+            Image(systemName: AW.symbol(device: record.title)).font(.system(size: 22, weight: .semibold))
+                .foregroundStyle(p.ink).frame(width: 52, height: 52).background(p.bg, in: Circle())
             VStack(alignment: .leading, spacing: 6) {
                 Text(record.title).font(.system(size: 15, weight: .bold)).foregroundStyle(p.ink)
                 Text(timerInterval: Date()...record.endsAt, countsDown: true)

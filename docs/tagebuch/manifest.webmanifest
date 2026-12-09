@@ -1,11 +1,11 @@
 {
-  "name": "KOMPASS Tagebuch",
+  "name": "Anchor Tagebuch",
   "short_name": "Tagebuch",
   "start_url": "./",
   "scope": "./",
   "display": "browser",
-  "background_color": "#F2F5FF",
-  "theme_color": "#F2F5FF",
+  "background_color": "#EEF0F3",
+  "theme_color": "#EEF0F3",
   "icons": [
     { "src": "icon-180.png", "sizes": "180x180", "type": "image/png" },
     { "src": "icon-512.png", "sizes": "512x512", "type": "image/png" }

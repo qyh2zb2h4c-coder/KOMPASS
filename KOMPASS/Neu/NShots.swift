@@ -44,6 +44,8 @@ struct NLegacyShotView: View {
         case "journal-einstellungen": NavigationStack { NJournalSettingsView() }.nSkin()
         case "widgets", "widgets-dunkel": NWidgetGallery().environment(\.colorScheme, name == "widgets" ? .light : .dark)
         case "nfc-popup": KApplianceScanView(scan: KApplianceScan(device: "Waschmaschine")) {}
+        case "stuck": if let task { NStuckSheet(taskID: task.id).environment(\.nPalette, .day) }
+        case "tagescheck": NDayCheckSheet(suggest: Array(state.tasks.filter { !$0.done }.prefix(3)), need: 240, usable: 150) {}.environment(\.nPalette, .day)
         default: Text(name)
         }
     }

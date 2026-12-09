@@ -73,6 +73,7 @@ enum NTaskActions {
         later[id.uuidString] = dayKey()
         UserDefaults.standard.set(later, forKey: laterKey)
         if pickedID() == id { clearPick() }
+        NStuck.bump(id)   // 3.4: zaehlt als Wegschieben (hoechstens einmal pro Tag)
     }
 
     @MainActor static func backToday(_ state: AppState, _ id: UUID) {

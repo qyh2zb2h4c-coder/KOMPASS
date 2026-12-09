@@ -71,6 +71,7 @@ struct NNowScreen: View {
                 // 3.0 Anchor: eine Aufgabe als Karte, Tagesleiste, Danach. Das Jump'n'Run gibt es im Fokus als 8-Bit-Ansicht.
                 VStack(spacing: 14) {
                     NAnchorDay(open: open, openTask: openTask, showSearch: showSearch, showMe: showMe, capture: capture, shotDate: shotDate)
+                    NDayCheckCard()
                     transitionCard.nEntrance(1)
                     infoRow.nEntrance(2)
                     forYouCard.nEntrance(3)

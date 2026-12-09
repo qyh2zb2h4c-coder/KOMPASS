@@ -42,7 +42,7 @@ struct NIchScreen: View {
                         .foregroundStyle(.primary)
                 }
                 Section("KI") {
-                    NavigationLink { NLocalAIView().nSkin() } label: { row("KI auf dem iPhone", NLocalAI.shared.isDownloaded ? "Geladen, privat auf dem Gerät" : "Einmal herunterladen, dann privat", "cpu") }
+                    NavigationLink { NLocalAIView().nSkin() } label: { row("KI auf dem iPhone", NLocalAI.shared.isDownloaded ? "Geladen, privat auf dem Gerät" : (NAppleAI.available ? "Apple-KI aktiv. Eigenes Modell für bessere Antworten laden" : "Einmal herunterladen, dann privat"), "cpu") }
                     NavigationLink { NVoicePickerView().nSkin() } label: { row("Vorlesestimme", "Für Gespräch und Haushalt-Tipps", "speaker.wave.2") }
                 }
                 Section("Gesundheit") {

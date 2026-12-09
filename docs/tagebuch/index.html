@@ -4,27 +4,30 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
 <meta name="robots" content="noindex">
-<meta name="theme-color" content="#F2F5FF" media="(prefers-color-scheme: light)">
-<meta name="theme-color" content="#070D24" media="(prefers-color-scheme: dark)">
+<meta name="theme-color" content="#EEF0F3" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#0F1115" media="(prefers-color-scheme: dark)">
 <meta name="apple-mobile-web-app-title" content="Tagebuch">
 <link rel="apple-touch-icon" href="icon-180.png">
 <link rel="icon" href="icon-180.png">
 <link rel="manifest" href="manifest.webmanifest">
-<title>KOMPASS Tagebuch</title>
+<title>Anchor Tagebuch</title>
 <style>
   :root {
-    --bg: #F2F5FF; --card: #FFFFFF; --border: rgba(11,20,64,.08); --ink: #0B1440; --sub: #4A5A8E; --faint: #7A86B0;
-    --accent: #FF8A2B; --accent2: #FF5E14; --hero: #2747FF; --chip: #E4E9FA; --good: #1F9D7A; --bar: rgba(255,255,255,.9);
+    /* Anchor 3.5: hell #EEF0F3, weisse Karten, Tinte, dunkle Pillen, Orange-Verlauf */
+    --bg: #EEF0F3; --card: #FFFFFF; --border: rgba(22,24,29,.06); --ink: #16181D; --sub: #5F6570; --faint: #9097A3;
+    --accent: #FFB27A; --accent2: #FF7A2A; --hero: #16181D; --chip: #E3E6EB; --good: #0F8C73; --bar: rgba(255,255,255,.92);
+    --pill: #16181D; --pillInk: #FFFFFF;
   }
   @media (prefers-color-scheme: dark) {
-    :root { --bg: #070D24; --card: #111A3D; --border: rgba(255,255,255,.09); --ink: #EEF2FF; --sub: #A9B6E6;
-            --faint: #7F8DC0; --chip: rgba(255,255,255,.09); --hero: #3D6BFF; --good: #7FE0D0; --bar: rgba(14,22,56,.92); }
+    :root { --bg: #0F1115; --card: #1A1D23; --border: rgba(255,255,255,.06); --ink: #F2F3F5; --sub: #A3A9B4;
+            --faint: #6E7480; --chip: rgba(255,255,255,.08); --hero: #F2F3F5; --good: #5FD3B8; --bar: rgba(22,24,29,.92);
+            --pill: #F2F3F5; --pillInk: #16181D; }
   }
   * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
   [hidden] { display: none !important; }
   /* Die ganze Seite steht still: nichts scrollt, nichts zoomt, nichts wird markiert. */
   html, body { margin: 0; height: 100%; overflow: hidden; overscroll-behavior: none; background: var(--bg); color: var(--ink);
-    font-family: ui-rounded, -apple-system, "SF Pro Rounded", system-ui, sans-serif;
+    font-family: -apple-system, "SF Pro Text", system-ui, sans-serif;
     -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; touch-action: none; }
   body { position: fixed; inset: 0; display: flex; flex-direction: column; gap: 10px;
     padding: max(12px, env(safe-area-inset-top)) max(14px, env(safe-area-inset-right)) max(12px, env(safe-area-inset-bottom)) max(14px, env(safe-area-inset-left)); }
@@ -33,42 +36,42 @@
   .top { display: flex; align-items: center; gap: 12px; flex: none; }
   .top .title { flex: 1; min-width: 0; }
   .top .date { color: var(--sub); font-weight: 600; font-size: 14px; }
-  .top h1 { margin: 0; font-size: 26px; font-weight: 900; letter-spacing: -.4px; line-height: 1.1; }
-  .seg { display: inline-flex; background: var(--chip); border-radius: 14px; padding: 4px; gap: 2px; flex: none; }
-  .seg button { padding: 9px 15px; border-radius: 11px; font-weight: 700; font-size: 15px; color: var(--sub); }
-  .seg button[aria-pressed="true"] { background: var(--accent2); color: #fff; box-shadow: 0 2px 10px rgba(255,94,20,.35); }
+  .top h1 { margin: 0; font-size: 30px; font-weight: 700; letter-spacing: -.8px; line-height: 1.1; }
+  .seg { display: inline-flex; background: var(--pill); border-radius: 999px; padding: 4px; gap: 2px; flex: none; }
+  .seg button { padding: 9px 16px; border-radius: 999px; font-weight: 600; font-size: 15px; color: var(--pillInk); opacity: .62; }
+  .seg button[aria-pressed="true"] { background: var(--pillInk); color: var(--pill); opacity: 1; }
 
   .prompt { flex: none; display: flex; align-items: center; gap: 12px; background: var(--card); border: 1px solid var(--border);
-    border-radius: 20px; padding: 12px 12px 12px 16px; }
-  .prompt .spark { color: var(--accent2); font-size: 20px; flex: none; }
+    border-radius: 26px; padding: 14px 14px 14px 18px; box-shadow: 0 8px 24px rgba(22,24,29,.06); }
+  .prompt .spark { flex: none; width: 14px; height: 14px; border-radius: 50%; font-size: 0; background: radial-gradient(circle at 38% 35%, #FFF3E6, var(--accent) 45%, var(--accent2)); box-shadow: 0 0 10px rgba(255,122,42,.55); }
   .prompt .body { flex: 1; min-width: 0; }
-  .prompt .area { font-size: 12px; font-weight: 800; color: var(--accent2); }
-  .prompt .text { font-family: ui-serif, Georgia, serif; font-style: italic; font-weight: 600; font-size: 19px; line-height: 1.3;
+  .prompt .area { font-size: 13px; font-weight: 600; color: var(--sub); }
+  .prompt .text { font-weight: 600; font-size: 19px; line-height: 1.3; letter-spacing: -.3px;
     display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
   .prompt select { margin-top: 6px; font-size: 15px; font-weight: 600; background: var(--chip); border-radius: 10px; padding: 7px 10px; max-width: 100%; }
   .round { width: 42px; height: 42px; border-radius: 50%; background: var(--chip); display: grid; place-items: center; color: var(--sub); flex: none; }
   .round svg { width: 19px; height: 19px; }
 
   .paper { flex: 1; min-height: 0; position: relative; display: grid; place-items: center; }
-  .page { position: relative; border-radius: 18px; overflow: hidden; background: #fff;
-    box-shadow: 0 1px 0 var(--border), 0 10px 30px rgba(11,20,64,.10); }
+  .page { position: relative; border-radius: 26px; overflow: hidden; background: #fff;
+    box-shadow: 0 1px 0 var(--border), 0 14px 34px rgba(22,24,29,.10); }
   .page canvas { position: absolute; inset: 0; width: 100%; height: 100%; touch-action: none; }
   .page .head { position: absolute; left: 0; right: 0; top: 0; padding: 14px 18px 0 calc(8.5% + 12px); font-family: ui-serif, Georgia, serif;
     font-style: italic; font-weight: 600; color: #0B1440; line-height: 1.28; pointer-events: none; }
 
-  .tools { flex: none; align-self: center; display: flex; align-items: center; gap: 7px; padding: 7px; border-radius: 24px;
+  .tools { flex: none; align-self: center; display: flex; align-items: center; gap: 7px; padding: 7px; border-radius: 999px;
     background: var(--bar); -webkit-backdrop-filter: blur(18px); backdrop-filter: blur(18px);
-    box-shadow: 0 10px 34px rgba(11,20,64,.16); border: 1px solid var(--border); max-width: 100%; }
+    box-shadow: 0 10px 34px rgba(22,24,29,.16); border: 1px solid var(--border); max-width: 100%; }
   .tools .ink { width: 36px; height: 36px; border-radius: 50%; border: 3px solid transparent; flex: none; }
   .tools .ink[aria-pressed="true"] { border-color: var(--bg); box-shadow: 0 0 0 3px var(--accent2); }
-  .tools .tool { height: 44px; min-width: 44px; padding: 0 10px; border-radius: 14px; background: var(--chip); color: var(--ink);
+  .tools .tool { height: 44px; min-width: 44px; padding: 0 12px; border-radius: 999px; background: var(--chip); color: var(--ink);
     font-weight: 700; font-size: 14px; display: inline-flex; align-items: center; justify-content: center; gap: 6px; white-space: nowrap; flex: none; }
   .tools .tool[aria-pressed="true"] { background: var(--ink); color: var(--bg); }
   .tools .tool:disabled { opacity: .35; }
   .tools .tool svg { width: 20px; height: 20px; }
   .tools .pageinfo { min-width: 50px; text-align: center; font-weight: 800; font-size: 14px; color: var(--sub); flex: none; }
-  .tools .save { height: 46px; padding: 0 20px; border-radius: 16px; color: #fff; font-weight: 800; font-size: 17px; flex: none;
-    background: linear-gradient(135deg, var(--accent), var(--accent2)); box-shadow: 0 6px 18px rgba(255,94,20,.4); }
+  .tools .save { height: 46px; padding: 0 22px; border-radius: 999px; color: var(--pillInk); font-weight: 600; font-size: 17px; flex: none;
+    background: var(--pill); box-shadow: 0 6px 18px rgba(22,24,29,.25); }
   .tools .pagenav { display: inline-flex; align-items: center; gap: 4px; flex: none; }
   .tools .sep { width: 1px; height: 28px; background: var(--border); flex: none; }
   @media (max-width: 760px) { .tools .label { display: none; } .seg button { padding: 8px 11px; } }
@@ -85,23 +88,23 @@
     .tools .save { flex-basis: 100%; }
   }
 
-  .overlay { position: fixed; inset: 0; background: rgba(7,13,36,.45); display: none; place-items: center; z-index: 10; padding: 20px; }
+  .overlay { position: fixed; inset: 0; background: rgba(15,17,21,.45); display: none; place-items: center; z-index: 10; padding: 20px; }
   .overlay.show { display: grid; }
-  .sheet { background: var(--bg); color: var(--ink); border-radius: 26px; padding: 24px; max-width: 480px; width: 100%;
+  .sheet { background: var(--bg); color: var(--ink); border-radius: 30px; padding: 24px; max-width: 480px; width: 100%;
     max-height: 90vh; overflow: auto; touch-action: pan-y; box-shadow: 0 30px 80px rgba(0,0,0,.3); }
-  .sheet h2 { margin: 0 0 6px; font-size: 23px; }
+  .sheet h2 { margin: 0 0 6px; font-size: 26px; font-weight: 700; letter-spacing: -.6px; }
   .sheet p { color: var(--sub); line-height: 1.45; margin: 0 0 14px; font-size: 16px; }
   .sheet .btns { display: flex; flex-direction: column; gap: 10px; margin-top: 6px; }
-  .sheet .primary { height: 52px; border-radius: 16px; color: #fff; font-weight: 800; font-size: 17px; background: linear-gradient(135deg, var(--accent), var(--accent2)); }
-  .sheet .quiet { height: 48px; border-radius: 15px; background: var(--chip); font-weight: 700; }
+  .sheet .primary { height: 54px; border-radius: 999px; color: var(--pillInk); font-weight: 600; font-size: 17px; background: var(--pill); }
+  .sheet .quiet { height: 50px; border-radius: 999px; background: var(--chip); font-weight: 600; }
   .moods { display: flex; gap: 8px; margin: 4px 0 16px; }
-  .moods button { flex: 1; height: 52px; border-radius: 14px; background: var(--chip); font-size: 26px; }
-  .moods button[aria-pressed="true"] { background: rgba(39,71,255,.22); outline: 2px solid var(--hero); }
-  .today { background: var(--card); border: 1px solid var(--border); border-radius: 16px; padding: 12px 14px; font-size: 15px; color: var(--sub); margin-bottom: 14px; }
+  .moods button { flex: 1; height: 54px; border-radius: 999px; background: var(--chip); font-size: 26px; }
+  .moods button[aria-pressed="true"] { background: rgba(255,122,42,.18); outline: 2px solid var(--accent2); }
+  .today { background: var(--card); border: 1px solid var(--border); border-radius: 22px; padding: 12px 14px; font-size: 15px; color: var(--sub); margin-bottom: 14px; }
   .today b { color: var(--ink); }
   .check { width: 54px; height: 54px; border-radius: 50%; background: rgba(31,157,122,.15); color: var(--good); display: grid; place-items: center; font-size: 28px; margin-bottom: 10px; }
   .toast { position: fixed; left: 50%; top: max(14px, env(safe-area-inset-top)); transform: translateX(-50%); z-index: 20; background: var(--ink); color: var(--bg);
-    padding: 10px 16px; border-radius: 14px; font-weight: 700; font-size: 14px; opacity: 0; transition: opacity .25s; pointer-events: none; }
+    padding: 10px 18px; border-radius: 999px; font-weight: 700; font-size: 14px; opacity: 0; transition: opacity .25s; pointer-events: none; }
   .toast.show { opacity: 1; }
 </style>
 </head>
@@ -452,7 +455,7 @@
   }
   async function share(file) {
     if (navigator.canShare && navigator.canShare({ files: [file] })) {
-      try { await navigator.share({ files: [file], title: "KOMPASS Tagebuch" }); return true; } catch (_) { return false; }
+      try { await navigator.share({ files: [file], title: "Anchor Tagebuch" }); return true; } catch (_) { return false; }
     }
     return false;
   }
@@ -472,8 +475,8 @@
     const file = fileFor();
     if (standalone) await share(file); else download(file);
     $("doneText").textContent = standalone
-      ? "Sichere die Datei im Ordner „KOMPASS-Tagebuch“ in iCloud Drive. KOMPASS holt den Eintrag beim nächsten Öffnen."
-      : "Die Datei liegt jetzt in deinem Download-Ordner „KOMPASS-Tagebuch“. KOMPASS holt den Eintrag beim nächsten Öffnen.";
+      ? "Sichere die Datei im Ordner „KOMPASS-Tagebuch“ in iCloud Drive. Anchor holt den Eintrag beim nächsten Öffnen."
+      : "Die Datei liegt jetzt in deinem Download-Ordner „KOMPASS-Tagebuch“. Anchor holt den Eintrag beim nächsten Öffnen.";
     $("saveAsk").hidden = true; $("saveDone").hidden = false;
   };
   $("shareAgain").onclick = () => share(fileFor());

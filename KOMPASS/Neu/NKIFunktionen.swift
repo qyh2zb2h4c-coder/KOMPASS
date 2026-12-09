@@ -6,10 +6,25 @@ import AppIntents
 
 @MainActor
 enum NAI {
-    static var ready: Bool { NLocalAI.downloadedFlag }
+    /// 3.5: Bereit, wenn das geladene Modell da ist oder die Apple-KI des iPhones laeuft.
+    static var ready: Bool { NLocalAI.downloadedFlag || NAppleAI.available }
+    /// Welche KI gerade antwortet (fuer kurze Hinweise in der Oberflaeche).
+    static var engineName: String { NLocalAI.downloadedFlag ? NLocalAI.shared.model.name : (NAppleAI.available ? "Apple-KI" : "keine") }
 
     static func ask(_ system: String, _ user: String, max: Int = 500) async throws -> String {
-        try await NLocalAI.shared.answer(instructions: system + "\nAntworte immer auf Deutsch.", messages: [(true, user)], maxTokens: max)
+        try await chat(instructions: system + "\nAntworte immer auf Deutsch.", messages: [(true, user)], maxTokens: max)
+    }
+
+    /// Eine Stelle fuer alle KI-Antworten: zuerst das geladene Modell (MLX), sonst die Apple-KI.
+    /// Alles bleibt auf dem iPhone.
+    static func chat(instructions: String, messages: [(user: Bool, text: String)], maxTokens: Int = 700) async throws -> String {
+        if NLocalAI.downloadedFlag {
+            return try await NLocalAI.shared.answer(instructions: instructions, messages: messages, maxTokens: maxTokens)
+        }
+        if NAppleAI.available {
+            return try await NAppleAI.answer(instructions: instructions, messages: messages)
+        }
+        throw NLocalAIError.notDownloaded
     }
 
     static var todayLine: String {

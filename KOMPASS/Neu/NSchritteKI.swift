@@ -40,8 +40,8 @@ enum NStepIdeas {
     @MainActor
     static func suggest(for title: String, notes: String = "") async -> (steps: [String], source: String) {
         // 2.7: Zuerst die KI auf dem iPhone (MLX), wenn geladen
-        if NLocalAI.shared.isDownloaded,
-           let raw = try? await NLocalAI.shared.answer(
+        if NAI.ready,
+           let raw = try? await NAI.chat(
                instructions: """
                Du hilfst einem Menschen mit ADHS, eine Alltagsaufgabe in kleine, machbare Schritte zu zerlegen.
                Antworte nur mit 3 bis 7 Schritten, jeder in einer eigenen Zeile, ohne Nummern, ohne Erklärungen, auf Deutsch.

@@ -64,6 +64,9 @@ jobs:
           WAIT=9 shot nfc alt-nfc-popup -NTime 10
           WAIT=9 shot ich ich -NTime 10
           WAIT=9 shot abend now -NTime 21
+          WAIT=9 shot stuck alt-stuck -NTime 10
+          WAIT=9 shot tagescheck alt-tagescheck -NTime 10
+          WAIT=10 shot journal-rat journal-shot -NTime 10
           echo "--- Absturz-Spuren 2 ---" >> out/fehler.txt
           xcrun simctl spawn "$UDID" log show --last 3m --predicate 'process == "KOMPASS"' --style compact 2>/dev/null | grep -iE "fatal|crash|terminat|exception|abort" | head -40 >> out/fehler.txt || true
       - name: Ergebnis ablegen

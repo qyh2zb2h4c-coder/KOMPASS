@@ -88,7 +88,7 @@ struct JournalAIAdviceView: View {
 
             HStack(spacing: 8) {
                 Image(systemName: "iphone.gen3")
-                Text(NLocalAI.shared.isDownloaded ? "KI auf deinem iPhone: Dein Eintrag verlässt das Gerät nicht." : "Lade die KI einmal unter Ich → KI auf dem iPhone herunter.")
+                Text(NAI.ready ? "KI auf deinem iPhone (\(NAI.engineName)): Dein Eintrag verlässt das Gerät nicht." : "Lade die KI einmal unter Ich → KI auf dem iPhone herunter.")
                     .font(.caption)
                     .fixedSize(horizontal: false, vertical: true)
                 Spacer(minLength: 0)
