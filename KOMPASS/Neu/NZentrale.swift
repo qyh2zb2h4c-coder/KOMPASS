@@ -445,17 +445,7 @@ struct NF1Screen: View {
         .toolbar(.hidden, for: .navigationBar)
         .task { if vm.f1CircuitInfo == nil || vm.f1LastRace == nil { await vm.loadF1() } }
         .onAppear { vm.startLivePolling() }
-        .overlay { NConfetti(trigger: confetti).ignoresSafeArea() }
-        .onAppear { clock.begin() }
-        .onDisappear { vm.stopLivePolling(); clock.stop() }
-        .onReceive(NotificationCenter.default.publisher(for: .nShake)) { _ in
-            confetti += 1; NHaptic.success()
-            withAnimation { egg = ["Geschüttelt, nicht gerührt.", "Konfetti-Alarm!", "Und nochmal!"].randomElement() }
-        }
-        .sheet(isPresented: $clock.guardShown) {
-            NZenGuardSheet(timeUp: true, back: { clock.guardShown = false; back() }, more: { clock.extend() })
-                .environmentObject(state)
-        }
+        .onDisappear { vm.stopLivePolling() }
         .fullScreenCover(isPresented: $live) { KF1LiveScreen() }
         .fullScreenCover(isPresented: $reaction) { KReaktionsTestScreen() }
         .sheet(isPresented: $vm.showPredictionSheet) { F1PredictionSheet(vm: vm, style: darkStyle) }

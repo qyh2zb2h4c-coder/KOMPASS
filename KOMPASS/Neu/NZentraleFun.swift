@@ -15,7 +15,7 @@ let zPapaya = nColor(0xFF8000)
 // MARK: - Klang
 
 /// Spielt Zentrale-Klaenge. Schleifen fuer die Klangteppiche, einmalige Toene fuer Spiele.
-final class NZenAudio {
+@MainActor final class NZenAudio {
     static let shared = NZenAudio()
     private var loops: [String: AVAudioPlayer] = [:]
     private var once: [AVAudioPlayer] = []
@@ -45,7 +45,7 @@ final class NZenAudio {
 }
 
 /// Siegesmusik: eigene Melodie oder ein Song, den du dir aus deinen Dateien aussuchst (bleibt auf dem iPhone).
-enum NZenSieg {
+@MainActor enum NZenSieg {
     static var songURL: URL {
         let dir = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
         try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
@@ -146,7 +146,7 @@ enum NZenSpruch {
 
 // MARK: - Pausenzeit und 20-Minuten-Karte
 
-final class NZenClock: ObservableObject {
+@MainActor final class NZenClock: ObservableObject {
     @Published var seconds = 0
     @Published var guardShown = false
     private var start = Date()
@@ -157,13 +157,15 @@ final class NZenClock: ObservableObject {
         start = Date(); limit = 20 * 60; seconds = 0; guardShown = false
         timer?.invalidate()
         timer = Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { [weak self] _ in
-            guard let self else { return }
-            self.seconds = Int(Date().timeIntervalSince(self.start))
-            if self.seconds >= self.limit && !self.guardShown {
-                self.guardShown = true
-                NHaptic.success()
-                NSound.shared.play(.calm)
-            }
+            Task { @MainActor in self?.tick() }
+        }
+    }
+    private func tick() {
+        seconds = Int(Date().timeIntervalSince(start))
+        if seconds >= limit && !guardShown {
+            guardShown = true
+            NHaptic.success()
+            NSound.shared.play(.calm)
         }
     }
     func extend() { limit = seconds + 10 * 60; guardShown = false }
