@@ -22,7 +22,7 @@ struct NMedikationView: View {
                 stock
                 reminders
                 if state.settings.reminderEnabled { later }
-                Text("Einnahme und Dosierung nur nach ärztlicher Anweisung. KOMPASS empfiehlt keine Dosis.")
+                Text("Einnahme und Dosierung nur nach ärztlicher Anweisung. Anchor empfiehlt keine Dosis.")
                     .font(.system(size: 12)).foregroundStyle(p.sub)
                     .padding(.horizontal, 4).padding(.top, 4)
             }
@@ -47,7 +47,7 @@ struct NMedikationView: View {
             Text("Nur bestätigen, wenn du es wirklich genommen hast.")
         }
         .alert("Mitteilungen nicht erlaubt", isPresented: $notificationsDenied) { Button("Okay", role: .cancel) {} } message: {
-            Text("Erlaube Mitteilungen für KOMPASS in den iOS-Einstellungen.")
+            Text("Erlaube Mitteilungen für Anchor in den iOS-Einstellungen.")
         }
     }
 

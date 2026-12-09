@@ -5,7 +5,6 @@ import UniformTypeIdentifiers
 // 3.2 Anchor: Zentrale voller Reize. Pausenzeit mit 20-Minuten-Karte, Stolz-Karte der Woche,
 // Spiele, Runterkommen-Ecke, Trophaeenraum, Siegesmusik, freche Sprueche und Easter-Eggs.
 
-let zCarbon = nColor(0x0B0B0E)
 let zPanel = nColor(0x16161B)
 let zLine = nColor(0x24242B)
 let zSub = nColor(0x9A9AA6)

@@ -254,7 +254,7 @@ struct NPlanScreen: View {
             .buttonStyle(.plain)
             Menu {
                 if task.isAvailable {
-                    Button { NStats.markStarted(task.id); open(.scene(task.id)) } label: { Label("In 8 Bit erledigen", systemImage: "gamecontroller") }
+                    if NGamify.on { Button { NStats.markStarted(task.id); open(.scene(task.id)) } label: { Label("In 8 Bit erledigen", systemImage: "gamecontroller") } }
                     Button { NStats.markStarted(task.id); open(.focus(task.id)) } label: { Label("Im Fokus", systemImage: "scope") }
                 }
                 Button { openTask(task.id) } label: { Label("Aufgabe und Schritte", systemImage: "list.number") }

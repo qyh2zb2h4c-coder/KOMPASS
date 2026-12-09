@@ -23,7 +23,7 @@ enum NSiriState {
 /// "Was ist dran?" Sagt den naechsten Schritt an.
 struct KWhatNowIntent: AppIntent {
     static var title: LocalizedStringResource = "Was ist dran?"
-    static var description = IntentDescription("Sagt dir den nächsten Schritt aus KOMPASS.")
+    static var description = IntentDescription("Sagt dir den nächsten Schritt aus Anchor.")
     static var openAppWhenRun: Bool = false
 
     @MainActor
@@ -41,7 +41,7 @@ struct KWhatNowIntent: AppIntent {
 /// "Schritt erledigt". Hakt den naechsten Schritt der aktuellen Aufgabe ab.
 struct KCompleteNowIntent: AppIntent {
     static var title: LocalizedStringResource = "Nächsten Schritt erledigen"
-    static var description = IntentDescription("Hakt den nächsten Schritt der aktuellen Aufgabe in KOMPASS ab.")
+    static var description = IntentDescription("Hakt den nächsten Schritt der aktuellen Aufgabe in Anchor ab.")
     static var openAppWhenRun: Bool = false
 
     @MainActor
@@ -62,8 +62,8 @@ struct KCompleteNowIntent: AppIntent {
 
 /// "Festhalten". Fuer den Action-Button: Text sagen oder tippen, KOMPASS sortiert ihn ein.
 struct KCaptureIntent: AppIntent {
-    static var title: LocalizedStringResource = "In KOMPASS festhalten"
-    static var description = IntentDescription("Hält einen Gedanken, eine Aufgabe oder einen Termin fest. KOMPASS sortiert ihn selbst ein.")
+    static var title: LocalizedStringResource = "In Anchor festhalten"
+    static var description = IntentDescription("Hält einen Gedanken, eine Aufgabe oder einen Termin fest. Anchor sortiert ihn selbst ein.")
     static var openAppWhenRun: Bool = false
 
     @Parameter(title: "Was?", requestValueDialog: "Was möchtest du festhalten?")
@@ -82,7 +82,7 @@ struct KCaptureIntent: AppIntent {
 /// Oeffnet KOMPASS direkt im Fokus fuer die aktuelle Aufgabe.
 struct KStartFocusIntent: AppIntent {
     static var title: LocalizedStringResource = "Fokus starten"
-    static var description = IntentDescription("Öffnet KOMPASS im Fokus für die aktuelle Aufgabe.")
+    static var description = IntentDescription("Öffnet Anchor im Fokus für die aktuelle Aufgabe.")
     static var openAppWhenRun: Bool = true
 
     @MainActor

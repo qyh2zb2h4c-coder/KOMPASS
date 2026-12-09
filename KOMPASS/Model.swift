@@ -1118,7 +1118,7 @@ struct SettingsData: Codable {
             time.hour = minute / 60
             time.minute = minute % 60
             let content = UNMutableNotificationContent()
-            content.title = "KOMPASS · Medikamentenerinnerung"
+            content.title = "Anchor · Medikamentenerinnerung"
             content.body = "Falls noch nicht eingenommen: Denk an \(settings.dailyDoseLabel). Bitte nur wie ärztlich verordnet einnehmen."
             content.sound = .default
             content.categoryIdentifier = KMedicationNotificationAction.categoryIdentifier
@@ -1130,7 +1130,7 @@ struct SettingsData: Codable {
         if let snooze = settings.medicationSnoozedReminderAt, snooze > Date(),
            !(takenToday && Calendar.current.isDateInToday(snooze)) {
             let content = UNMutableNotificationContent()
-            content.title = "KOMPASS · Nochmal an Medikation denken"
+            content.title = "Anchor · Nochmal an Medikation denken"
             content.body = "Falls noch nicht eingenommen: Denk an \(settings.dailyDoseLabel). Nur wie ärztlich verordnet einnehmen."
             content.sound = .default
             content.categoryIdentifier = KMedicationNotificationAction.categoryIdentifier
@@ -1152,7 +1152,7 @@ struct SettingsData: Codable {
         guard (try? await center.requestAuthorization(options: [.alert, .badge, .sound])) == true else { return false }
         guard let when = KMedicationQuickSnoozePolicy.reminderDate(afterMinutes: minutes) else { return false }
         let content = UNMutableNotificationContent()
-        content.title = "KOMPASS · Nochmal an Medikation denken"
+        content.title = "Anchor · Nochmal an Medikation denken"
         content.body = "Falls noch nicht eingenommen: Denk an \(settings.dailyDoseLabel). Nur wie ärztlich verordnet einnehmen."
         content.sound = .default
         content.categoryIdentifier = KMedicationNotificationAction.categoryIdentifier

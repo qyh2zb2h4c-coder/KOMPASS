@@ -210,7 +210,7 @@ struct NAutoBackupView: View {
                     Text("Wöchentlich").tag(7)
                 }
             } footer: {
-                Text("Gesichert wird beim Öffnen von KOMPASS, wenn die letzte Sicherung älter ist. Die letzten \(NAutoBackup.keep) Sicherungen bleiben erhalten.")
+                Text("Gesichert wird beim Öffnen von Anchor, wenn die letzte Sicherung älter ist. Die letzten \(NAutoBackup.keep) Sicherungen bleiben erhalten.")
             }
             Section {
                 if let folder {
@@ -221,7 +221,7 @@ struct NAutoBackupView: View {
                     Button { picking = true } label: { Label("Ordner wählen", systemImage: "folder.badge.plus") }
                 }
             } header: { Text("Sicherer Ort") } footer: {
-                Text("Wähle am besten einen Ordner in iCloud Drive, zum Beispiel „KOMPASS-Sicherung“. Der bleibt erhalten, auch wenn KOMPASS neu installiert werden muss. Zusätzlich liegt immer eine Kopie unter Dateien → Auf meinem iPhone → KOMPASS.")
+                Text("Wähle am besten einen Ordner in iCloud Drive, zum Beispiel „KOMPASS-Sicherung“. Der bleibt erhalten, auch wenn Anchor neu installiert werden muss. Zusätzlich liegt immer eine Kopie unter Dateien → Auf meinem iPhone → Anchor.")
             }
             Section {
                 Text("Die Sicherung nutzt dasselbe A2-Format wie die Sicherung von Hand. Dazu kommt eine Zusatzdatei mit Stufe, Wochenrückblick und Wegzeiten. Wiederherstellen geht nur von Hand unter Sicherung, mit Vorschau und deiner Bestätigung.")

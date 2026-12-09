@@ -286,7 +286,7 @@ struct NIPadSettingsSection: View {
         } header: {
             Text("Tagebuch vom iPad")
         } footer: {
-            Text("Auf dem iPad schreibst du mit dem Pencil auf der Tagebuch-Seite. Sie zeigt dieselben Fragen und Übungen. Gespeicherte Seiten landen im gewählten iCloud-Drive-Ordner, KOMPASS holt sie beim Öffnen ab und erkennt die Schrift.")
+            Text("Auf dem iPad schreibst du mit dem Pencil auf der Tagebuch-Seite. Sie zeigt dieselben Fragen und Übungen. Gespeicherte Seiten landen im gewählten iCloud-Drive-Ordner, Anchor holt sie beim Öffnen ab und erkennt die Schrift.")
         }
         .fileImporter(isPresented: $picking, allowedContentTypes: [.folder]) { result in
             if case .success(let url) = result {

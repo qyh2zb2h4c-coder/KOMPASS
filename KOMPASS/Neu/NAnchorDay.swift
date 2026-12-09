@@ -24,6 +24,8 @@ struct NAnchorDay: View {
     @State private var ownPending = 0
     @State private var pulse: Int?
     @State private var story = false
+    @State private var homeOrigin: CGPoint = .zero
+    @State private var stuck: NTaskRef?
 
     private var activeEnergy: String { energyDay == AppState.dayString(Date()) ? energy : "" }
     private var deck: [TaskItem] {
@@ -44,7 +46,21 @@ struct NAnchorDay: View {
             if cards.count > 1 { after(Array(cards.dropFirst().prefix(2))) }
         }
         .coordinateSpace(name: "anchorHome")
+        .background(GeometryReader { g in
+            Color.clear.onAppear { homeOrigin = g.frame(in: .global).origin }
+                .onChange(of: g.frame(in: .global).origin) { _, o in homeOrigin = o }
+        })
         .onPreferenceChange(NSlotFrameKey.self) { slots = $0 }
+        .onChange(of: slots) { _, _ in updateHandoff() }
+        .onChange(of: homeOrigin) { _, _ in updateHandoff() }
+        .onChange(of: doneToday) { _, _ in updateHandoff() }
+        .onAppear { updateHandoff() }
+        .onDisappear { NSplashHandoff.target = nil }
+        .onReceive(NotificationCenter.default.publisher(for: .nSplashLanded)) { _ in
+            let count = max(1, min(max(total, 1), 12))
+            NHaptic.tap()
+            flash(min(max(0, doneToday), count - 1))
+        }
         .overlay {
             ForEach(flights) { flight in
                 NOrbFlightView(flight: flight, duration: motion.any ? 0.75 : 0.01) { land(flight) }
@@ -56,6 +72,7 @@ struct NAnchorDay: View {
             // Im Fokus erledigt: Feld kurz aufleuchten lassen.
             flash(min(new - 1, 11))
         }
+        .sheet(item: $stuck) { ref in NStuckSheet(taskID: ref.id, openTask: openTask).environment(\.nPalette, p) }
         .fullScreenCover(isPresented: $story) { NDayStory { story = false }.environment(\.nMotion, motion) }
     }
 
@@ -147,6 +164,18 @@ struct NAnchorDay: View {
                 .padding(.horizontal, 12).padding(.vertical, 7)
                 .background(p.bg, in: Capsule())
                 Spacer()
+                // 3.4: Die Huerde senken: nur zwei Minuten anfangen, danach darf man aufhoeren.
+                Button {
+                    NStats.markStarted(task.id)
+                    open(.twoMinutes(task.id))
+                } label: {
+                    Label("2 Min.", systemImage: "timer")
+                        .font(.system(size: 13, weight: .semibold))
+                        .padding(.horizontal, 12).frame(height: 34)
+                        .background(p.bg, in: Capsule())
+                }
+                .buttonStyle(NPressStyle())
+                .accessibilityLabel("Nur 2 Minuten anfangen")
                 Image(systemName: NRoomIcon.symbol(task.title))
                     .font(.system(size: 20, weight: .semibold))
                     .frame(width: 48, height: 48)
@@ -165,7 +194,14 @@ struct NAnchorDay: View {
             .font(.system(size: 14, weight: .medium))
             .foregroundStyle(p.sub)
             .padding(.top, 10)
-            if steps > 0 {
+            if NStuck.count(task.id) >= NStuck.threshold {
+                Button { stuck = NTaskRef(id: task.id) } label: {
+                    Label("Schon öfter verschoben. Was hilft?", systemImage: "arrow.uturn.left.circle")
+                        .font(.system(size: 14, weight: .semibold)).foregroundStyle(p.accent2)
+                }
+                .buttonStyle(.plain)
+                .padding(.top, 8)
+            } else if steps > 0 {
                 Text("Als Nächstes: " + NToday.nextStepText(task))
                     .font(.system(size: 15)).foregroundStyle(p.sub)
                     .lineLimit(2).padding(.top, 8)
@@ -200,7 +236,7 @@ struct NAnchorDay: View {
 
     @ViewBuilder private func menu(_ task: TaskItem) -> some View {
         Button("Fokus starten", systemImage: "scope") { NStats.markStarted(task.id); open(.focus(task.id)) }
-        Button("8-Bit-Szene", systemImage: "gamecontroller") { NStats.markStarted(task.id); open(.scene(task.id)) }
+        if NGamify.on { Button("8-Bit-Szene", systemImage: "gamecontroller") { NStats.markStarted(task.id); open(.scene(task.id)) } }
         Button("Nur 2 Minuten", systemImage: "timer") { NStats.markStarted(task.id); open(.twoMinutes(task.id)) }
         Button("Details", systemImage: "info.circle") { openTask(task.id) }
         Button("Heute nicht", systemImage: "moon.zzz") { NTaskActions.later(state, task.id); NHaptic.tap() }
@@ -262,6 +298,7 @@ struct NAnchorDay: View {
         let from = CGPoint(x: cardFrame.midX + dx * 0.6, y: cardFrame.midY)
         let to = slots[index].map { CGPoint(x: $0.midX, y: $0.midY) } ?? CGPoint(x: from.x, y: 0)
         NSound.shared.play(.done)
+        NStuck.reset(task.id)
         if dx == 0 { NHaptic.success() }
         flights.append(NOrbFlight(from: from, to: to, size: 30))
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) {
@@ -280,6 +317,12 @@ struct NAnchorDay: View {
         flash(index)
     }
 
+    private func updateHandoff() {
+        let count = max(1, min(max(total, 1), 12))
+        guard let slot = slots[min(max(0, doneToday), count - 1)] else { NSplashHandoff.target = nil; return }
+        NSplashHandoff.target = CGPoint(x: slot.midX + homeOrigin.x, y: slot.midY + homeOrigin.y)
+    }
+
     private func flash(_ index: Int) {
         withAnimation(.easeOut(duration: 0.2)) { pulse = index }
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.7) { withAnimation(.easeOut(duration: 0.4)) { if pulse == index { pulse = nil } } }
@@ -287,6 +330,10 @@ struct NAnchorDay: View {
 
     private func later(_ task: TaskItem, next: TaskItem) {
         NTaskActions.pick(next.id)
+        // 3.4: An drei verschiedenen Tagen weggeschoben -> ruhig nachfragen, was hilft.
+        if NStuck.bump(task.id) >= NStuck.threshold {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.45) { stuck = NTaskRef(id: task.id) }
+        }
         withAnimation(.spring(response: 0.5, dampingFraction: 0.75)) { state.objectWillChange.send() }
     }
 }

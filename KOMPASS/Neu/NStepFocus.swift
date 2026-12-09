@@ -80,7 +80,7 @@ struct NStepFocusView: View {
                 }
                 Spacer()
                 Menu {
-                    Button("8-Bit-Ansicht", systemImage: "gamecontroller") { retro = true }
+                    if NGamify.on { Button("8-Bit-Ansicht", systemImage: "gamecontroller") { retro = true } }
                     Button("Klassischer Fokus mit Timern", systemImage: "timer") { classic = true }
                 } label: { circle("ellipsis") }
                 .accessibilityLabel("Mehr")

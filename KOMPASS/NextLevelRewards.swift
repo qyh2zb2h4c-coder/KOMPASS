@@ -6,10 +6,3 @@ import UIKit
 extension Notification.Name {
     static let kompassTaskCompleted = Notification.Name("kompass.task.completed.v1")
 }
-
-struct KRewardMoment: Identifiable {
-    let id = UUID()
-    let taskTitle: String
-}
-
-

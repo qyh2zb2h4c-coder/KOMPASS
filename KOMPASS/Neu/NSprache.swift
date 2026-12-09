@@ -111,7 +111,7 @@ struct NVoicePickerView: View {
     @State private var voices: [AVSpeechSynthesisVoice] = []
 
     private var activeID: String { chosen.isEmpty ? (NVoice.current?.identifier ?? "") : chosen }
-    private let sample = "Hallo, ich bin deine Stimme in KOMPASS. Erzähl mir einfach, was dir durch den Kopf geht."
+    private let sample = "Hallo, ich bin deine Stimme in Anchor. Erzähl mir einfach, was dir durch den Kopf geht."
 
     var body: some View {
         List {

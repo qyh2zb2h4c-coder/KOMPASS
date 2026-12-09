@@ -2,7 +2,7 @@ import SwiftUI
 import WidgetKit
 import ActivityKit
 
-// B222: neue 8-Bit-Widgets in Blau und Orange. Die Extension liest nur die Anzeige-Kopie
+// 3.3: Widgets im Anchor-Look (vorher B222: 8-Bit in Blau und Orange). Die Extension liest nur die Anzeige-Kopie
 // aus der gemeinsamen App-Gruppe. Sie aendert nichts und fuehrt keine Aktionen aus.
 
 struct KWidgetEntry: TimelineEntry {
@@ -64,8 +64,8 @@ struct KOverviewWidget: Widget {
         StaticConfiguration(kind: kind, provider: KWidgetProvider()) { entry in
             KOverviewView(entry: entry)
         }
-        .configurationDisplayName("KOMPASS – Mein Jetzt")
-        .description("Dein nächster Schritt, Termin und Einnahmestatus. Groß mit den Geräte-Timern.")
+        .configurationDisplayName("Anchor – Jetzt dran")
+        .description("Deine nächste Aufgabe und die Tagesleiste. Groß mit Termin und Geräten.")
         .supportedFamilies([.systemSmall, .systemMedium, .systemLarge])
         .contentMarginsDisabled()
     }
@@ -88,7 +88,7 @@ struct KDevicesWidget: Widget {
         StaticConfiguration(kind: kind, provider: KWidgetProvider()) { entry in
             KDevicesView(entry: entry)
         }
-        .configurationDisplayName("KOMPASS – Geräte")
+        .configurationDisplayName("Anchor – Geräte")
         .description("Waschmaschine, Trockner und Spülmaschine mit laufender Zeit.")
         .supportedFamilies([.systemSmall, .systemMedium])
         .contentMarginsDisabled()
@@ -103,32 +103,46 @@ private struct KLockView: View {
     var body: some View {
         let task = entry.snapshot?.nextTask(at: entry.date)
         let appointment = entry.snapshot?.nextAppointment(at: entry.date)
-        let pending = entry.snapshot?.medicationPending(at: entry.date) == true
+        let pending = entry.snapshot?.medicationPending(at: entry.date) == true && entry.snapshot?.medicationReminderEnabled == true
         let running = entry.timers.filter { $0.endsAt > entry.date }.sorted { $0.endsAt < $1.endsAt }.first
+        let done = entry.snapshot?.lapsDone ?? 0
+        let total = max(entry.snapshot?.lapsTotal ?? 0, done)
         Group {
             if family == .accessoryInline {
                 if let running {
                     Label {
                         Text(running.title + " ") + Text(timerInterval: entry.date...running.endsAt, countsDown: true)
-                    } icon: { Image(systemName: "washer") }
+                    } icon: { Image(systemName: AW.symbol(device: running.title)) }
+                } else if total > 0 {
+                    Text("Anchor · \(done) von \(total)")
                 } else {
-                    Label("KOMPASS · Mein Jetzt", systemImage: "location.north")
+                    Text("Anchor")
                 }
             } else if family == .accessoryCircular {
                 if let running {
                     VStack(spacing: 0) {
-                        Image(systemName: "washer").font(.system(size: 13))
+                        Image(systemName: AW.symbol(device: running.title)).font(.system(size: 13))
                         Text(timerInterval: entry.date...running.endsAt, countsDown: true)
                             .font(.system(size: 11, weight: .bold).monospacedDigit())
                             .minimumScaleFactor(0.6).multilineTextAlignment(.center)
                     }
+                } else if total > 0 {
+                    Gauge(value: Double(min(done, total)), in: 0...Double(max(total, 1))) {
+                        AWLogo(size: 14, color: .white, orb: false)
+                    } currentValueLabel: {
+                        Text("\(done)").font(.system(size: 15, weight: .bold))
+                    }
+                    .gaugeStyle(.accessoryCircular)
                 } else {
-                    Image(systemName: "location.north.circle.fill").font(.system(size: 26))
+                    AWLogo(size: 26, color: .white, orb: false)
                 }
             } else {
-                HStack(spacing: 6) {
-                    Image(systemName: running == nil ? "location.north.circle.fill" : "washer")
-                        .font(.system(size: 23))
+                HStack(spacing: 8) {
+                    if running == nil {
+                        AWLogo(size: 24, color: .white, orb: false).widgetAccentable()
+                    } else {
+                        Image(systemName: AW.symbol(device: running?.title ?? "")).font(.system(size: 22))
+                    }
                     VStack(alignment: .leading, spacing: 2) {
                         if let running {
                             Text(running.title).font(.caption2.weight(.semibold))
@@ -137,11 +151,11 @@ private struct KLockView: View {
                             Text("Fertig um " + running.endsAt.formatted(date: .omitted, time: .shortened))
                                 .font(.caption2).lineLimit(1)
                         } else {
-                            Text("KOMPASS · Mein Jetzt").font(.caption2.weight(.semibold))
+                            Text(total > 0 ? "Anchor · \(done) von \(total)" : "Anchor").font(.caption2.weight(.semibold))
                             if entry.snapshot?.lockShowsTitles == true, let task {
                                 Text(task.title).font(.caption.weight(.bold)).lineLimit(1)
                             } else {
-                                Text(task == nil ? "Ein Moment für dich" : "Ein Schritt wartet")
+                                Text(task == nil ? "Ein ruhiger Moment" : "Eine Aufgabe wartet")
                                     .font(.caption.weight(.bold)).lineLimit(1)
                             }
                             let hints = [appointment != nil ? "Termin" : nil,
@@ -165,52 +179,58 @@ struct KLockWidget: Widget {
     let kind = KWidgetConstants.lockKind
     var body: some WidgetConfiguration {
         StaticConfiguration(kind: kind, provider: KWidgetProvider()) { entry in KLockView(entry: entry) }
-            .configurationDisplayName("KOMPASS – Sperrbildschirm")
+            .configurationDisplayName("Anchor – Sperrbildschirm")
             .description("Ein kleiner, datensparsamer Überblick. Zeigt auch den laufenden Geräte-Timer.")
             .supportedFamilies([.accessoryRectangular, .accessoryInline, .accessoryCircular])
     }
 }
 
-// MARK: Live-Aktivitaeten
+// MARK: Live-Aktivitaeten (Tinte, weisse Schrift, oranger Lichtpunkt)
 
 private struct KFocusActivityWidget: Widget {
     var body: some WidgetConfiguration {
         ActivityConfiguration(for: KFocusActivityAttributes.self) { context in
-            HStack(spacing: 12) {
-                Image(systemName: "stopwatch.fill").font(.title2).foregroundStyle(KPal.orange)
-                VStack(alignment: .leading, spacing: 4) {
-                    Text("KOMPASS · " + (context.state.running ? "Fokus läuft" : "Fokus pausiert"))
-                        .font(.caption.weight(.semibold)).foregroundStyle(KPal.orange)
-                    Text(context.state.taskTitle).font(.headline).lineLimit(1)
-                    timer(context.state).font(.title3.monospacedDigit().weight(.semibold))
+            HStack(spacing: 14) {
+                ZStack {
+                    Circle().fill(Color.white.opacity(0.08))
+                    AWLogo(size: 30, color: .white)
+                }
+                .frame(width: 52, height: 52)
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(context.state.running ? "Fokus läuft" : "Fokus pausiert")
+                        .font(.system(size: 12, weight: .semibold)).foregroundStyle(AW.orangeA)
+                    Text(context.state.taskTitle).font(.system(size: 17, weight: .bold)).foregroundStyle(.white).lineLimit(1)
                 }
                 Spacer(minLength: 0)
+                timer(context.state).font(.system(size: 24, weight: .bold).monospacedDigit()).foregroundStyle(.white)
+                    .multilineTextAlignment(.trailing).frame(maxWidth: 96, alignment: .trailing)
             }
-            .padding(13)
-            .activityBackgroundTint(KPal.night)
+            .padding(16)
+            .activityBackgroundTint(AW.ink)
             .activitySystemActionForegroundColor(.white)
             .widgetURL(URL(string: "kompass://focus/" + context.attributes.taskID))
         } dynamicIsland: { context in
             DynamicIsland {
                 DynamicIslandExpandedRegion(.leading) {
-                    Image(systemName: "stopwatch.fill").foregroundStyle(KPal.orange)
+                    AWLogo(size: 26, color: .white).padding(.leading, 4)
                 }
                 DynamicIslandExpandedRegion(.center) {
-                    Text(context.state.taskTitle).font(.subheadline.weight(.semibold)).lineLimit(1)
+                    Text(context.state.taskTitle).font(.system(size: 15, weight: .semibold)).lineLimit(1)
                 }
                 DynamicIslandExpandedRegion(.trailing) {
-                    timer(context.state).font(.caption.monospacedDigit())
+                    timer(context.state).font(.system(size: 15, weight: .bold).monospacedDigit()).foregroundStyle(AW.orangeA)
+                        .frame(maxWidth: 70)
                 }
                 DynamicIslandExpandedRegion(.bottom) {
-                    Text(context.state.running ? "Du bist gerade dran." : "Dein Fokus ist pausiert.")
-                        .font(.caption).foregroundStyle(KPal.muted)
+                    Text(context.state.running ? "Eins nach dem anderen. Du bist dran." : "Dein Fokus ist pausiert.")
+                        .font(.system(size: 13)).foregroundStyle(Color.white.opacity(0.6))
                 }
             } compactLeading: {
-                Image(systemName: "stopwatch.fill").foregroundStyle(KPal.orange)
+                AWOrb(size: 12)
             } compactTrailing: {
-                timer(context.state).font(.caption2.monospacedDigit())
+                timer(context.state).font(.system(size: 13, weight: .semibold).monospacedDigit()).frame(maxWidth: 52)
             } minimal: {
-                Image(systemName: "stopwatch.fill").foregroundStyle(KPal.orange)
+                AWOrb(size: 12)
             }
             .widgetURL(URL(string: "kompass://focus/" + context.attributes.taskID))
         }
@@ -235,92 +255,85 @@ private struct KFocusActivityWidget: Widget {
 private struct KTimerActivityWidget: Widget {
     var body: some WidgetConfiguration {
         ActivityConfiguration(for: KTimerActivityAttributes.self) { context in
-            // 2.0: Der Wagen faehrt Richtung Ziel; die Strecke fuellt sich von selbst.
-            VStack(alignment: .leading, spacing: 10) {
-                HStack {
-                    Text(context.attributes.device + (context.isStale ? " ist fertig" : " läuft"))
-                        .font(.system(size: 15, weight: .bold, design: .rounded)).foregroundStyle(.white)
-                    Spacer()
-                    if context.isStale {
-                        Text("Ziel").font(.system(size: 20, weight: .heavy, design: .rounded)).foregroundStyle(KPal.green)
-                    } else {
+            VStack(alignment: .leading, spacing: 12) {
+                HStack(spacing: 12) {
+                    Image(systemName: context.isStale ? "checkmark" : AW.symbol(device: context.attributes.device))
+                        .font(.system(size: 20, weight: .semibold))
+                        .foregroundStyle(context.isStale ? AW.green : .white)
+                        .frame(width: 44, height: 44)
+                        .background(Color.white.opacity(0.08), in: Circle())
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(context.attributes.device).font(.system(size: 17, weight: .bold)).foregroundStyle(.white)
+                        Text(context.isStale ? "Ist fertig." : "Fertig um " + context.state.endsAt.formatted(date: .omitted, time: .shortened))
+                            .font(.system(size: 13)).foregroundStyle(Color.white.opacity(0.6))
+                    }
+                    Spacer(minLength: 0)
+                    if !context.isStale {
                         Text(timerInterval: Date()...context.state.endsAt, countsDown: true)
-                            .font(.system(size: 22, weight: .heavy, design: .rounded)).monospacedDigit()
-                            .foregroundStyle(KPal.orange).multilineTextAlignment(.trailing).frame(maxWidth: 110)
+                            .font(.system(size: 26, weight: .bold)).monospacedDigit()
+                            .foregroundStyle(AW.orangeA).multilineTextAlignment(.trailing).frame(maxWidth: 120, alignment: .trailing)
                     }
                 }
-                if let phase = context.state.phase {
-                    KRunStrip(phase: phase, height: 30)
-                } else {
-                HStack(spacing: 8) {
-                    KCarSprite().frame(width: 34)
-                    ProgressView(timerInterval: context.state.endsAt.addingTimeInterval(-TimeInterval(max(1, context.state.minutes) * 60))...context.state.endsAt,
-                                 countsDown: false) { EmptyView() } currentValueLabel: { EmptyView() }
-                        .progressViewStyle(.linear)
-                        .tint(KPal.orange)
-                    Image(systemName: "flag.checkered").foregroundStyle(.white)
+                if !context.isStale {
+                    AWTimerBar(endsAt: context.state.endsAt, minutes: context.state.minutes)
                 }
-                }
-                Text("Ziel um " + context.state.endsAt.formatted(date: .omitted, time: .shortened))
-                    .font(.system(size: 11, weight: .medium)).foregroundStyle(KPal.muted)
             }
-            .padding(14)
-            .activityBackgroundTint(KPal.night)
+            .padding(16)
+            .activityBackgroundTint(AW.ink)
             .activitySystemActionForegroundColor(.white)
             .widgetURL(KWidgetLink.timer(context.attributes.device))
         } dynamicIsland: { context in
             DynamicIsland {
                 DynamicIslandExpandedRegion(.leading) {
-                    KPixelSprite(kind: KPixelKind(device: context.attributes.device))
-                        .frame(width: 34, height: 34)
+                    Image(systemName: AW.symbol(device: context.attributes.device))
+                        .font(.system(size: 20, weight: .semibold)).foregroundStyle(AW.orangeA)
+                        .frame(width: 38, height: 38)
                 }
                 DynamicIslandExpandedRegion(.center) {
-                    Text(context.attributes.device).font(.subheadline.weight(.semibold)).lineLimit(1)
+                    Text(context.attributes.device).font(.system(size: 15, weight: .semibold)).lineLimit(1)
                 }
                 DynamicIslandExpandedRegion(.trailing) {
                     Text(timerInterval: Date()...context.state.endsAt, countsDown: true)
-                        .font(.caption.monospacedDigit()).frame(maxWidth: 70)
+                        .font(.system(size: 15, weight: .bold).monospacedDigit()).foregroundStyle(AW.orangeA).frame(maxWidth: 74)
                 }
                 DynamicIslandExpandedRegion(.bottom) {
-                    if let phase = context.state.phase {
-                        KRunStrip(phase: phase, height: 30)
-                            .animation(.easeInOut(duration: 0.45), value: phase)
-                    } else {
+                    VStack(spacing: 6) {
+                        AWTimerBar(endsAt: context.state.endsAt, minutes: context.state.minutes)
                         Text("Fertig um " + context.state.endsAt.formatted(date: .omitted, time: .shortened))
-                            .font(.caption).foregroundStyle(KPal.muted)
+                            .font(.system(size: 12)).foregroundStyle(Color.white.opacity(0.6))
                     }
                 }
             } compactLeading: {
-                KCarSprite().frame(width: 30)
+                Image(systemName: AW.symbol(device: context.attributes.device)).foregroundStyle(AW.orangeA)
             } compactTrailing: {
                 Text(timerInterval: Date()...context.state.endsAt, countsDown: true)
-                    .font(.caption2.monospacedDigit()).frame(maxWidth: 48)
+                    .font(.system(size: 13, weight: .semibold).monospacedDigit()).frame(maxWidth: 52)
             } minimal: {
-                KCarSprite().frame(width: 22)
+                Image(systemName: AW.symbol(device: context.attributes.device)).foregroundStyle(AW.orangeA)
             }
             .widgetURL(KWidgetLink.timer(context.attributes.device))
         }
     }
 }
 
-// MARK: 2.0 Rennstrecke (auch im StandBy-Modus)
+// MARK: 3.3 Dein Tag (ersetzt das Jump'n'Run-Widget, gleiche Kennung)
 
 private struct KTrackView: View {
     @Environment(\.widgetFamily) private var family
+    @Environment(\.colorScheme) private var scheme
     let entry: KWidgetEntry
     var body: some View {
+        let ink = AWInk(dark: scheme == .dark)
         let done = entry.snapshot?.lapsDone ?? 0
         let total = max(entry.snapshot?.lapsTotal ?? 0, done)
+        let next = entry.snapshot?.nextTask(at: entry.date)
         let small = family == .systemSmall
-        let mode = KJumpTheme.mode(level: done, total: total)
-        let next = mode == .rest ? nil : entry.snapshot?.nextTask(at: entry.date)
-        let title = mode == .rest ? "Feierabend" : (mode == .boss ? "Endboss" : "Level \(done + 1)/\(total)")
-        let sub = mode == .rest ? (total == 0 ? "Nichts offen" : "Alles erledigt") : (next.map { $0.nextStep ?? $0.title } ?? KJumpTheme.theme(level: done, total: total).name)
+        let title = next?.title ?? (total > 0 && done >= total ? "Alles geschafft." : "Nichts offen.")
         if family == .accessoryRectangular {
             HStack(spacing: 6) {
-                VStack(alignment: .leading, spacing: 0) {
-                    Text(title).font(.system(size: 13, weight: .heavy, design: .rounded))
-                    Text(sub).font(.system(size: 12, weight: .semibold, design: .rounded)).lineLimit(2)
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(total > 0 ? "\(done) von \(total)" : "Anchor").font(.system(size: 13, weight: .bold))
+                    Text(next.map { $0.nextStep ?? $0.title } ?? title).font(.system(size: 13, weight: .semibold)).lineLimit(2)
                 }
                 Spacer(minLength: 0)
                 if let next {
@@ -334,41 +347,31 @@ private struct KTrackView: View {
             }
             .widgetURL(KWidgetLink.now)
         } else {
-            ZStack(alignment: .bottomLeading) {
-                if let image = still(done: done, total: total, small: small) {
-                    Image(decorative: image, scale: 1).resizable().interpolation(.none).scaledToFill()
-                }
-                LinearGradient(colors: [.clear, .black.opacity(0.6)], startPoint: .center, endPoint: .bottom)
-                HStack(alignment: .bottom, spacing: 8) {
-                    VStack(alignment: .leading, spacing: 1) {
-                        Text(title).font(.system(size: small ? 14 : 18, weight: .heavy, design: .rounded)).monospacedDigit()
-                        Text(sub).font(.system(size: small ? 11 : 13, weight: .semibold, design: .rounded)).opacity(0.9).lineLimit(2)
-                    }
+            VStack(alignment: .leading, spacing: small ? 8 : 10) {
+                HStack(spacing: 6) {
+                    AWLogo(size: 15, color: ink.text)
+                    Text("Dein Tag").font(.system(size: 13, weight: .bold)).foregroundStyle(ink.text)
                     Spacer(minLength: 0)
-                    if let next {
-                        Button(intent: KCompleteStepIntent(taskID: next.id.uuidString)) {
-                            Label(small ? "" : "Erledigt", systemImage: "checkmark")
-                                .labelStyle(.titleAndIcon)
-                                .font(.system(size: 13, weight: .heavy, design: .rounded))
-                                .foregroundStyle(Color(red: 0.1, green: 0.17, blue: 0.62))
-                                .padding(.horizontal, small ? 9 : 12).padding(.vertical, 8)
-                                .background(.white, in: Capsule())
-                        }
-                        .buttonStyle(.plain)
-                    }
                 }
-                .foregroundStyle(.white)
-                .shadow(color: .black.opacity(0.5), radius: 2, y: 1)
-                .padding(12)
+                AWDayBar(done: done, total: max(total, 1), ink: ink, height: small ? 7 : 9, showCount: true)
+                VStack(alignment: .leading, spacing: 2) {
+                    if let step = next?.nextStep, !step.isEmpty, !small {
+                        Text(step).font(.system(size: 12, weight: .medium)).foregroundStyle(ink.sub).lineLimit(1)
+                    }
+                    Text(title).font(.system(size: small ? 16 : 19, weight: .bold)).tracking(-0.3)
+                        .foregroundStyle(ink.text).lineLimit(2).minimumScaleFactor(0.8)
+                }
+                Spacer(minLength: 0)
+                if let next {
+                    Button(intent: KCompleteStepIntent(taskID: next.id.uuidString)) {
+                        AWPill(title: next.nextStep == nil ? "Erledigt" : "Schritt erledigt", symbol: "checkmark", ink: ink, height: small ? 34 : 38)
+                    }
+                    .buttonStyle(.plain)
+                }
             }
+            .padding(small ? 13 : 16)
             .widgetURL(KWidgetLink.now)
         }
-    }
-
-    private func still(done: Int, total: Int, small: Bool) -> CGImage? {
-        let month = Calendar.current.component(.month, from: entry.date)
-        KJumpTheme.rotation = (month == 12 || month == 1) ? [KJumpTheme.snow] + KJumpTheme.levels : KJumpTheme.levels
-        return KJumpDraw.still(level: done, total: total, hour: KJumpLight.hour(entry.date), w: small ? 72 : 150, h: small ? 72 : 70, groundInset: small ? 22 : 18)
     }
 }
 
@@ -376,11 +379,11 @@ struct KTrackWidget: Widget {
     var body: some WidgetConfiguration {
         StaticConfiguration(kind: KWidgetConstants.trackKind, provider: KWidgetProvider()) { entry in
             KTrackView(entry: entry)
-                .containerBackground(for: .widget) { KPal.night }
+                .containerBackground(for: .widget) { KWidgetBackdrop() }
         }
         .contentMarginsDisabled()
-        .configurationDisplayName("Jump'n'Run")
-        .description("Dein Level und der nächste Schritt zum Abhaken. Auch für Sperrbildschirm und StandBy.")
+        .configurationDisplayName("Anchor – Dein Tag")
+        .description("Die Tagesleiste und die nächste Aufgabe zum Abhaken. Auch für Sperrbildschirm und StandBy.")
         .supportedFamilies([.systemSmall, .systemMedium, .accessoryRectangular])
     }
 }

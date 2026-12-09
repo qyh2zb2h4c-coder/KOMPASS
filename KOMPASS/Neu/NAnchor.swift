@@ -69,6 +69,20 @@ struct NOrbFlight: Identifiable, Equatable {
     let from: CGPoint
     let to: CGPoint
     var size: CGFloat = 26
+    /// 3.3: Lichtpunkt aus dem Splash, landet in der Tagesleiste ohne etwas abzuhaken.
+    var splash = false
+}
+
+extension Notification.Name {
+    /// 3.3: Der Splash gibt seinen Lichtpunkt ab (object = CGPoint in globalen Koordinaten).
+    static let nSplashOrb = Notification.Name("kompass.n.splashOrb")
+    /// 3.3: Der Lichtpunkt aus dem Splash ist in der Tagesleiste gelandet.
+    static let nSplashLanded = Notification.Name("kompass.n.splashLanded")
+}
+
+/// 3.3: Wohin der Lichtpunkt aus dem Splash fliegt (Mitte des aktuellen Felds der Tagesleiste, global).
+enum NSplashHandoff {
+    static var target: CGPoint?
 }
 
 private struct NOrbFlightModifier: ViewModifier, Animatable {

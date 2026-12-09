@@ -3,6 +3,9 @@ name: Build KOMPASS IPA
 
 on:
   workflow_dispatch:
+  # Anchor 3.5: Auch ein Tag "anchor-*" startet den IPA-Build (ohne API-Zugang ausloesbar).
+  push:
+    tags: ['anchor-*']
 
 permissions:
   contents: write

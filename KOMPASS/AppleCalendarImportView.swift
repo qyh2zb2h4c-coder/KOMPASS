@@ -28,7 +28,7 @@ private final class AppleCalendarReader: ObservableObject {
         }
         if status == .denied || status == .restricted || status == .writeOnly {
             loading = false
-            message = "Kein Lesezugriff auf den Apple-Kalender. Du kannst diesen in iOS unter Einstellungen → Datenschutz & Sicherheit → Kalender → KOMPASS erlauben."
+            message = "Kein Lesezugriff auf den Apple-Kalender. Du kannst diesen in iOS unter Einstellungen → Datenschutz & Sicherheit → Kalender → Anchor erlauben."
             return
         }
         if #available(iOS 17.0, *) {
@@ -38,7 +38,7 @@ private final class AppleCalendarReader: ObservableObject {
                     if granted { self.fetchEvents() }
                     else {
                         self.loading = false
-                        self.message = error?.localizedDescription ?? "Kalenderzugriff nicht erlaubt. Du kannst KOMPASS weiterhin ohne Apple-Kalender verwenden."
+                        self.message = error?.localizedDescription ?? "Kalenderzugriff nicht erlaubt. Du kannst Anchor weiterhin ohne Apple-Kalender verwenden."
                     }
                 }
             }
@@ -83,7 +83,7 @@ struct AppleCalendarImportView: View {
         NavigationStack {
             List {
                 Section {
-                    Text("Wähle einzelne Termine. KOMPASS erstellt lokale Kopien und verändert deinen Apple-Kalender nicht.")
+                    Text("Wähle einzelne Termine. Anchor erstellt lokale Kopien und verändert deinen Apple-Kalender nicht.")
                         .font(.subheadline).foregroundStyle(.secondary)
                     Text("Zeitraum: heute bis 180 Tage im Voraus. Geburtstage werden jährlich angezeigt. Jährliche Erinnerungen kannst du danach im Termin aktivieren. Keine automatische Synchronisierung.")
                         .font(.caption).foregroundStyle(.secondary)
@@ -129,7 +129,7 @@ struct AppleCalendarImportView: View {
                 }
             }
             .onAppear { reader.load() }
-            .alert("KOMPASS", isPresented: Binding(get: { !result.isEmpty }, set: { if !$0 { result = "" } })) {
+            .alert("Anchor", isPresented: Binding(get: { !result.isEmpty }, set: { if !$0 { result = "" } })) {
                 Button("Fertig") { result = ""; dismiss() }
             } message: { Text(result) }
         }

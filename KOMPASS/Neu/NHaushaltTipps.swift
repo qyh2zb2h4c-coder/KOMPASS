@@ -531,7 +531,7 @@ struct NHouseAskView: View {
         let system = NHouseAI.system(tip)
         Task {
             do {
-                let reply = try await NLocalAI.shared.answer(instructions: system, messages: history, maxTokens: 450)
+                let reply = try await NAI.chat(instructions: system, messages: history, maxTokens: 450)
                 let msg = NTalkMsg(user: false, text: reply.isEmpty ? "Dazu fällt mir gerade nichts Sicheres ein. Frag gern anders." : reply)
                 messages.append(msg)
                 thinking = false

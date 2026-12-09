@@ -368,7 +368,7 @@ struct NDumpTalkView: View {
         let history = messages.suffix(12).map { (user: $0.user, text: $0.text) }
         Task {
             do {
-                let reply = try await NLocalAI.shared.answer(instructions: Self.system, messages: history, maxTokens: 220)
+                let reply = try await NAI.chat(instructions: Self.system, messages: history, maxTokens: 220)
                 let text = reply.isEmpty ? "Ich bin da. Erzähl gern weiter." : reply
                 messages.append(NTalkMsg(user: false, text: text))
                 if readAloud {

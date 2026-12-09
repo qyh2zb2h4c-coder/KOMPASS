@@ -19,6 +19,8 @@ struct NAnchorSplash: View {
     @State private var exiting = false
     @State private var audio = NSplashAudio()
     @State private var frozen: Double?
+    @State private var canvas: CGSize = .zero
+    @State private var handedOff = false
 
 
     var body: some View {
@@ -27,6 +29,8 @@ struct NAnchorSplash: View {
                 let t = frozen ?? time(ctx.date)
                 scene(t, size: geo.size)
             }
+            .onAppear { canvas = geo.size }
+            .onChange(of: geo.size) { _, value in canvas = value }
         }
         .ignoresSafeArea()
         .opacity(exiting ? 0 : 1)
@@ -47,7 +51,10 @@ struct NAnchorSplash: View {
     private func begin() {
         start = Date()
         let today = AppState.dayString(Date())
-        full = motion.any   // 3.1.1: auf Wunsch bei jedem Oeffnen in voller Laenge
+        // 3.1.1: Standard bei jedem Oeffnen in voller Laenge. 3.4: wahlweise voll nur beim ersten Oeffnen des Tages.
+        let mode = UserDefaults.standard.string(forKey: NPrefs.splashMode) ?? "immer"
+        let firstToday = UserDefaults.standard.string(forKey: Self.dayKey) != today
+        full = motion.any && (mode == "immer" || firstToday)
         #if targetEnvironment(simulator)
         let forced = UserDefaults.standard.double(forKey: "NSplashT")
         if forced > 0 { frozen = forced; full = true; return }
@@ -72,6 +79,12 @@ struct NAnchorSplash: View {
     private func leave() {
         guard !exiting, !stay else { return }
         audio.stop()
+        // 3.3: Sitzt die Sonne schon als Lichtpunkt im Ring, fliegt sie weiter in die Tagesleiste.
+        if motion.any, frozen == nil, time(Date()) >= 4.25, canvas.width > 0, NSplashHandoff.target != nil {
+            handedOff = true
+            let socket = CGPoint(x: canvas.width / 2, y: canvas.height * 0.44 - 53)
+            NotificationCenter.default.post(name: .nSplashOrb, object: socket)
+        }
         withAnimation(.easeInOut(duration: 0.45)) { exiting = true }
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.46) { finished() }
     }
@@ -128,7 +141,7 @@ struct NAnchorSplash: View {
                 }
                 .frame(width: d, height: d)
                 .scaleEffect(0.4 + 0.6 * Self.outBack(sunIn))
-                .opacity(sunIn)
+                .opacity(handedOff ? 0 : sunIn)
                 .position(pos)
             }
             brand(t, top: anchorCenter.y + 108, w: w)

@@ -19,6 +19,8 @@ struct NIchScreen: View {
     @AppStorage(NPrefs.medHours) private var medHours = 0
     @AppStorage(NPrefs.rewards) private var rewards = true
     @AppStorage(NPrefs.haptics) private var haptics = true
+    @AppStorage(NPrefs.gamification) private var gamify = true
+    @AppStorage(NPrefs.splashMode) private var splashMode = "immer"
     @State private var showTimers = false
     @State private var showVault = false
     @State private var showReview = false
@@ -26,14 +28,21 @@ struct NIchScreen: View {
     var body: some View {
         NavigationStack {
             List {
+                Section {
+                    Toggle(isOn: $gamify) { row("Zentrale und Spiel-Elemente", "Zentrale, 8-Bit-Szenen, Stufen und Jubel", "gamecontroller") }
+                } header: { Text("Anchor") } footer: {
+                    Text("Aus: nur die ruhige Anchor-App zum Sortieren und Erledigen. Deine Stufe und alle Daten bleiben erhalten.")
+                }
                 Section("Fortschritt") {
-                    Button { showVault = true } label: { row("Deine Stufe", "Erfahrung, neue Welten und Moves", "sparkles") }
-                        .foregroundStyle(.primary)
+                    if gamify {
+                        Button { showVault = true } label: { row("Deine Stufe", "Erfahrung, neue Welten und Moves", "sparkles") }
+                            .foregroundStyle(.primary)
+                    }
                     Button { showReview = true } label: { row("Wochenrückblick", "Was diese Woche geschafft ist", "chart.bar") }
                         .foregroundStyle(.primary)
                 }
                 Section("KI") {
-                    NavigationLink { NLocalAIView().nSkin() } label: { row("KI auf dem iPhone", NLocalAI.shared.isDownloaded ? "Geladen, privat auf dem Gerät" : "Einmal herunterladen, dann privat", "cpu") }
+                    NavigationLink { NLocalAIView().nSkin() } label: { row("KI auf dem iPhone", NLocalAI.shared.isDownloaded ? "Geladen, privat auf dem Gerät" : (NAppleAI.available ? "Apple-KI aktiv. Eigenes Modell für bessere Antworten laden" : "Einmal herunterladen, dann privat"), "cpu") }
                     NavigationLink { NVoicePickerView().nSkin() } label: { row("Vorlesestimme", "Für Gespräch und Haushalt-Tipps", "speaker.wave.2") }
                 }
                 Section("Gesundheit") {
@@ -63,9 +72,19 @@ struct NIchScreen: View {
                     }
                     Toggle(isOn: $parallax) { row("Neigen", "Spielwelt bewegt sich mit dem iPhone", "gyroscope") }
                     Toggle(isOn: $haptics) { row("Vibration", "Kurzes Feedback beim Abhaken", "iphone.radiowaves.left.and.right") }
-                    Toggle(isOn: $rewards) { row("Level geschafft", "Kurzer Jubel nach jeder erledigten Aufgabe", "flag.checkered") }
+                    if gamify {
+                        Toggle(isOn: $rewards) { row("Level geschafft", "Kurzer Jubel nach jeder erledigten Aufgabe", "flag.checkered") }
+                    }
                     Toggle(isOn: $splash) { row("Splash beim Start", "Gewitter, Anker, Sonne. Antippen überspringt", "light.beacon.max") }
-                    Toggle(isOn: $zentraleIntro) { row("Einstieg in die Zentrale", "Rennwagen und Ball krachen ineinander", "flag.2.crossed") }
+                    if splash {
+                        Picker(selection: $splashMode) {
+                            Text("Immer in voller Länge").tag("immer")
+                            Text("Voll nur beim ersten Öffnen am Tag").tag("ersterTag")
+                        } label: { row("Länge", "Danach eine schnelle Kurzfassung", "timer") }
+                    }
+                    if gamify {
+                        Toggle(isOn: $zentraleIntro) { row("Einstieg in die Zentrale", "Rennwagen und Ball krachen ineinander", "flag.2.crossed") }
+                    }
                 } header: { Text("Bewegung und Töne") } footer: {
                     Text("„Bewegung reduzieren“ in den iPhone-Einstellungen stoppt alle Animationen automatisch.")
                 }
@@ -95,7 +114,7 @@ struct NIchScreen: View {
                     NavigationLink { NDatenView().nSkin() } label: { row("Datenschutz und Export", "Alles bleibt auf dem iPhone", "lock.shield") }
                 }
                 Section {
-                    Text("KOMPASS \(Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "") (\(Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? ""))")
+                    Text("Anchor \(Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "") (\(Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? ""))")
                         .font(.footnote).foregroundStyle(.secondary)
                 }
             }
@@ -129,11 +148,11 @@ struct NNfcInfo: View {
             Section("So richtest du einen Sticker ein") {
                 Label("Kurzbefehle-App öffnen, Automation, NFC", systemImage: "1.circle")
                 Label("Sticker scannen und benennen", systemImage: "2.circle")
-                Label("Aktion „Haushaltstimer starten“ von KOMPASS wählen", systemImage: "3.circle")
+                Label("Aktion „Haushaltstimer starten“ von Anchor wählen", systemImage: "3.circle")
                 Label("Gerät auswählen und „Sofort ausführen“ einschalten", systemImage: "4.circle")
             }
             Section {
-                Text("Nach dem Scan startet der Timer direkt, ohne dass die App aufgeht. In der Dynamic Island rennt der Fahrer zu seinem Wagen, dann läuft die Zeit. Ein Schritt mit „Stickerscan“ im Text hakt sich in der 8-Bit-Szene selbst ab.")
+                Text("Nach dem Scan startet der Timer direkt, ohne dass die App aufgeht. Die Zeit läuft in der Dynamic Island und auf dem Sperrbildschirm. Ein Schritt mit „Stickerscan“ im Text hakt sich selbst ab.")
                     .font(.footnote).foregroundStyle(.secondary)
             }
         }
@@ -157,7 +176,7 @@ struct NDatenView: View {
                 Text("Die Textdatei enthält persönliche Angaben. Bewahre sie geschützt auf.")
             }
             Section {
-                Text("KOMPASS ist ein Alltagsbegleiter, keine Diagnose- oder Therapie-App.")
+                Text("Anchor ist ein Alltagsbegleiter, keine Diagnose- oder Therapie-App.")
                     .font(.footnote).foregroundStyle(.secondary)
             }
         }

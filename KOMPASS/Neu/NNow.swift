@@ -71,6 +71,7 @@ struct NNowScreen: View {
                 // 3.0 Anchor: eine Aufgabe als Karte, Tagesleiste, Danach. Das Jump'n'Run gibt es im Fokus als 8-Bit-Ansicht.
                 VStack(spacing: 14) {
                     NAnchorDay(open: open, openTask: openTask, showSearch: showSearch, showMe: showMe, capture: capture, shotDate: shotDate)
+                    NDayCheckCard()
                     transitionCard.nEntrance(1)
                     infoRow.nEntrance(2)
                     forYouCard.nEntrance(3)
@@ -203,7 +204,7 @@ struct NNowScreen: View {
 
     @ViewBuilder private var transitionCard: some View {
         if let item = soon { NTimeCard(item: item, capture: capture) }
-        if let event = zentraleSoon {
+        if NGamify.on, let event = zentraleSoon {
             NZentraleSoonCard(item: event) { openURL(URL(string: "kompass://zentrale")!) }
         }
     }
@@ -633,7 +634,7 @@ struct NEstimateSheet: View {
                     .pickerStyle(.wheel)
                 } footer: {
                     Text(NStats.lastDuration(task.id).map { "Letztes Mal hat es \($0) Min. gedauert." } ??
-                         "Wenn du über „Loslegen“ startest, misst KOMPASS die echte Dauer bis zum Abschluss.")
+                         "Wenn du über „Loslegen“ startest, misst Anchor die echte Dauer bis zum Abschluss.")
                 }
             }
             .navigationTitle(task.title)

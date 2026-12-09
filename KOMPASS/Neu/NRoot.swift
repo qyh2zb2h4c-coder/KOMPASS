@@ -36,6 +36,7 @@ struct NRoot: View {
     @AppStorage(NPrefs.motion) private var motionLevel = "lebendig"
     @AppStorage(NPrefs.rewards) private var rewards = true
     @AppStorage(NPrefs.zentraleIntro) private var zentraleIntro = true
+    @AppStorage(NPrefs.gamification) private var gamify = true
     @AppStorage("kompass.today.manualFocus.v1") private var widgetManualFocus = false
     @AppStorage("kompass.today.focusIDs.v1") private var widgetFocusIDs = ""
 
@@ -63,6 +64,7 @@ struct NRoot: View {
     @State private var vaultOpen = false
     @State private var review: NReviewRef?
     @State private var sparks: Date?
+    @State private var splashFlight: NOrbFlight?
     @Namespace private var tabNS
     @Namespace private var zoomNS
 
@@ -134,6 +136,24 @@ struct NRoot: View {
                 NAnchorSplash(stay: shot == "splash") { splash = false }
                     .zIndex(8)
             }
+            if let flight = splashFlight {
+                // 3.3: Die Sonne aus dem Splash fliegt ueber allem in die Tagesleiste.
+                ZStack {
+                    NOrbFlightView(flight: flight, duration: 0.85) {
+                        splashFlight = nil
+                        NSound.shared.play(.tick)
+                        NotificationCenter.default.post(name: .nSplashLanded, object: nil)
+                    }
+                }
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .ignoresSafeArea()
+                .allowsHitTesting(false)
+                .zIndex(9)
+            }
+        }
+        .onReceive(NotificationCenter.default.publisher(for: .nSplashOrb)) { note in
+            guard let from = note.object as? CGPoint, let to = NSplashHandoff.target, tab == .jetzt else { return }
+            splashFlight = NOrbFlight(from: from, to: to, size: 24, splash: true)
         }
         .environment(\.nPalette, palette)
         .environment(\.nMotion, motion)
@@ -215,6 +235,7 @@ struct NRoot: View {
             if let scan = KApplianceScan.takePending() { scanPopup = scan }
         }
         .onChange(of: widgetManualFocus) { _, _ in publishWidgets() }
+        .onChange(of: gamify) { _, on in if !on && tab == .zentrale { tab = .jetzt } }
         .onChange(of: widgetFocusIDs) { _, _ in publishWidgets() }
         .onAppear {
             KWidgetRuntimeState.current = state
@@ -287,7 +308,7 @@ struct NRoot: View {
         let activeInk: Color = zentrale ? .white : nColor(0x16181D)
         let idle: Color = zentrale ? nColor(0x9A9AA6) : Color.white.opacity(0.6)
         return HStack(spacing: 2) {
-            ForEach(NTab.allCases.filter { $0 != .machen }) { item in
+            ForEach(NTab.allCases.filter { $0 != .machen && (gamify || $0 != .zentrale) }) { item in
                 Button { select(item) } label: {
                     VStack(spacing: 3) {
                         Image(systemName: item.symbol).font(.system(size: 17, weight: .semibold))
@@ -350,7 +371,7 @@ struct NRoot: View {
         let done = NToday.lapsDone(state.tasks)
         let total = done + NToday.available(state.tasks).count
         if done >= total { NWeekLog.bossDay(now) }
-        guard rewards else { NHaptic.success(); return }
+        guard rewards && gamify else { NHaptic.success(); return }
         // 3.0: Auf "Jetzt" fliegt der Lichtpunkt in die Tagesleiste, im Fokus gibt es "Geschafft".
         // Kein zusaetzlicher Jubel-Bildschirm darueber.
         if session == nil && tab == .jetzt { return }
@@ -395,11 +416,11 @@ struct NRoot: View {
         switch url.host?.lowercased() {
         case "now": tab = .jetzt
         case "timers": timersOpen = true
-        case "schatz", "stufe": vaultOpen = true
+        case "schatz", "stufe": if gamify { vaultOpen = true }
         case "thought": tab = .jetzt; capture = NCaptureRequest(preset: .gedanke)
         case "capture": capture = NCaptureRequest()
         case "calendar": tab = .plan; planSegment = .kalender
-        case "zentrale": tab = .zentrale
+        case "zentrale": if gamify { tab = .zentrale }
         case "medication": tab = .jetzt; medicationOpen = true
         case "timer":
             tab = .jetzt

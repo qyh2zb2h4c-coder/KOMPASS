@@ -150,8 +150,10 @@ struct NTaskPage: View {
             }
             Section {
                 HStack(spacing: 10) {
-                    Button("Loslegen in 8 Bit") { NStats.markStarted(taskID); dismiss(); open(.scene(taskID)) }
-                        .buttonStyle(NPrimaryButtonStyle(height: 54))
+                    if NGamify.on {
+                        Button("Loslegen in 8 Bit") { NStats.markStarted(taskID); dismiss(); open(.scene(taskID)) }
+                            .buttonStyle(NPrimaryButtonStyle(height: 54))
+                    }
                     Button("Fokus") { NStats.markStarted(taskID); dismiss(); open(.focus(taskID)) }
                         .buttonStyle(NQuietButtonStyle(height: 54)).frame(width: 100)
                 }
