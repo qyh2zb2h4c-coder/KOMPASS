@@ -24,7 +24,7 @@ struct NClash: View {
         }
         .onAppear {
             // Falls WebGL nicht startet: nach drei Sekunden ohne Bild weiter in die Zentrale.
-            DispatchQueue.main.asyncAfter(deadline: .now() + 3) { if !visible { leave() } }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 8) { if !visible { leave() } }
             DispatchQueue.main.asyncAfter(deadline: .now() + 14) { leave() }
         }
         .accessibilityElement(children: .ignore)
