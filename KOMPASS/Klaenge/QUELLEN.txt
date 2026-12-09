@@ -1,0 +1,8 @@
+Quellen der Zentrale-Klaenge (alle CC0, Freesound), geschnitten und normalisiert fuer Anchor:
+- zen_stadion.wav: 829454 "CRWDReac-SOCCER Millerntor Stadium Crowd Reaction General Ambience 01" von itmightgetloud (Ausschnitt 20-82 s, nahtlose Schleife)
+- zen_tor.wav: 528799 "19 Football Crowd - Reaction To Goal" von D.jones
+- zen_oh.wav: 763880 "CRWDReac Crowd Sigh In Disappointment" von ShangusBurger
+- zen_schuss.wav: 261267 "Soccer Kick" von musita182
+- zen_parade.wav: 164536 "Glove Catch 12" von martinimeniscus
+- zen_pfosten.wav: 406490 "hit - metallic - basketball hoop pipe 01" von Anthousai
+Alle anderen zen_*.wav (Regen, Feuer, Wellen, Sieg, Plopp) sind selbst erzeugt (tools/zentraleklang.py).

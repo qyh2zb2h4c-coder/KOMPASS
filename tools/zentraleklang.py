@@ -34,10 +34,7 @@ save("zen_feuer", loop(roar * (0.7 + .3 * np.sin(2 * np.pi * .13 * t)) + crack *
 wave_env = (0.5 + 0.5 * np.sin(2 * np.pi * t / 6.6 - 1.2)) ** 2
 surf = lp(noise, .08) * wave_env + lp(noise - lp(noise, .3), .6) * wave_env ** 3 * .4
 save("zen_wellen", loop(surf))
-# Stadion: Gemurmel der Menge, ab und zu ein Raunen
-crowd = lp(lp(noise, .05), .08) * 3 + lp(noise - lp(noise, .02), .15) * .5
-swell = 0.6 + 0.4 * np.clip(np.sin(2 * np.pi * t / 9.0) * 2 - 1, 0, 1)
-save("zen_stadion", loop(crowd * swell))
+# Stadion, Tor, Schuss, Parade, Pfosten, Raunen: echte Aufnahmen von Freesound (CC0), siehe KOMPASS/Klaenge/QUELLEN.txt
 # Siegesmelodie: warmer Synth-Akkordlauf aufwaerts, 2,6 s
 m = int(2.6 * SR); tm = np.arange(m) / SR
 y = np.zeros(m)
