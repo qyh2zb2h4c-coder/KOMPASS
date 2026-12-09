@@ -44,7 +44,7 @@ function frame(now){
 window.__appStart = (sound) => {
   const a = $("snd"); a.muted = !sound; a.currentTime = 0; a.play().catch(()=>{});
   running = true; t0 = performance.now(); requestAnimationFrame(frame);
-  requestAnimationFrame(() => requestAnimationFrame(() => post("started")));
+  post("started");
   setTimeout(() => post("impact"), (IMPACT + .2) * 1000);
 };
 addEventListener("click", () => { running = false; $("snd").pause(); post("done"); });

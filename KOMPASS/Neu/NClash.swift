@@ -20,7 +20,7 @@ struct NClash: View {
                 if message == "done" { leave() }
             }
             .ignoresSafeArea()
-            .opacity(visible ? 1 : 0)
+            // Nicht unsichtbar schalten: WebKit pausiert sonst die Animationsschleife. Die Seite ist ohnehin schwarz.
         }
         .onAppear {
             // Falls WebGL nicht startet: nach drei Sekunden ohne Bild weiter in die Zentrale.
