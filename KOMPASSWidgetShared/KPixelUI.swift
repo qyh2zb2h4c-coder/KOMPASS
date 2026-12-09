@@ -140,63 +140,6 @@ struct KPixelSprite: View {
 }
 
 /// Rahmen mit abgeschnittenen Ecken, wie ein Kasten im Pixelspiel.
-struct KPixelFrame: Shape {
-    var notch: CGFloat = 4
-    func path(in rect: CGRect) -> Path {
-        var path = Path()
-        let n = notch
-        path.move(to: CGPoint(x: rect.minX + n, y: rect.minY))
-        path.addLine(to: CGPoint(x: rect.maxX - n, y: rect.minY))
-        path.addLine(to: CGPoint(x: rect.maxX - n, y: rect.minY + n))
-        path.addLine(to: CGPoint(x: rect.maxX, y: rect.minY + n))
-        path.addLine(to: CGPoint(x: rect.maxX, y: rect.maxY - n))
-        path.addLine(to: CGPoint(x: rect.maxX - n, y: rect.maxY - n))
-        path.addLine(to: CGPoint(x: rect.maxX - n, y: rect.maxY))
-        path.addLine(to: CGPoint(x: rect.minX + n, y: rect.maxY))
-        path.addLine(to: CGPoint(x: rect.minX + n, y: rect.maxY - n))
-        path.addLine(to: CGPoint(x: rect.minX, y: rect.maxY - n))
-        path.addLine(to: CGPoint(x: rect.minX, y: rect.minY + n))
-        path.addLine(to: CGPoint(x: rect.minX + n, y: rect.minY + n))
-        path.closeSubpath()
-        return path
-    }
-}
-
-/// Balken aus Bloecken. Kein Prozenttext, kein Druck.
-struct KPixelBar: View {
-    var progress: Double
-    var segments = 12
-    var tint: Color = KPal.orange
-    var body: some View {
-        HStack(spacing: 2) {
-            ForEach(0..<segments, id: \.self) { index in
-                Rectangle()
-                    .fill(Double(index) < progress * Double(segments) ? tint : KPal.night2)
-                    .overlay(Rectangle().stroke(KPal.ink.opacity(0.55), lineWidth: 1))
-            }
-        }
-        .frame(height: 8)
-        .accessibilityHidden(true)
-    }
-}
-
-struct KPixelButton: View {
-    var title: String
-    var icon: String
-    var filled = true
-    var body: some View {
-        HStack(spacing: 5) {
-            Image(systemName: icon).font(.system(size: 10, weight: .black))
-            Text(title).font(.system(size: 11, weight: .heavy, design: .monospaced)).lineLimit(1)
-        }
-        .frame(maxWidth: .infinity)
-        .padding(.vertical, 7)
-        .foregroundStyle(filled ? KPal.ink : Color.white)
-        .background(filled ? KPal.orange : KPal.night2, in: KPixelFrame(notch: 3))
-        .overlay(KPixelFrame(notch: 3).stroke(filled ? KPal.yellow : KPal.blue.opacity(0.6), lineWidth: 1.5))
-    }
-}
-
 enum KPixelClock {
     /// "1:40:00" oder "12:05", wie auf dem Geraet.
     static func text(_ seconds: Int) -> String {
@@ -232,84 +175,39 @@ struct KLink<Content: View>: View {
 
 enum KWidgetLayout { case small, medium, large }
 
-/// Eine Gerätespalte: Sprite, Name, Zeit. Laufende Zeit zaehlt das System selbst.
-struct KDeviceColumn: View {
-    let device: String
-    let timer: KWidgetTimer?
-    let date: Date
-    var spriteSize: CGFloat = 38
-    var showBar = true
-
-    var body: some View {
-        let running = timer.map { $0.endsAt > date } ?? false
-        let finished = timer.map { $0.endsAt <= date && date.timeIntervalSince($0.endsAt) < 2 * 3600 } ?? false
-        VStack(spacing: 4) {
-            KPixelSprite(kind: KPixelKind(device: device), frame: running ? Int(date.timeIntervalSince1970 / 2) : 0)
-                .frame(width: spriteSize, height: spriteSize)
-                .opacity(running || finished ? 1 : 0.5)
-            Text(KPixelClock.short(device))
-                .font(.system(size: 8, weight: .heavy, design: .monospaced))
-                .foregroundStyle(KPal.muted)
-                .lineLimit(1).minimumScaleFactor(0.7)
-            if running, let timer {
-                Text(timerInterval: date...timer.endsAt, countsDown: true)
-                    .font(.system(size: 12, weight: .heavy, design: .monospaced))
-                    .foregroundStyle(.white)
-                    .multilineTextAlignment(.center)
-                    .lineLimit(1).minimumScaleFactor(0.6)
-                if showBar { KPixelBar(progress: timer.progress(at: date), segments: 8) }
-            } else if finished {
-                Text("FERTIG")
-                    .font(.system(size: 12, weight: .heavy, design: .monospaced))
-                    .foregroundStyle(KPal.green)
-                    .lineLimit(1).minimumScaleFactor(0.6)
-                if showBar { KPixelBar(progress: 1, segments: 8, tint: KPal.green) }
-            } else {
-                Text("FREI")
-                    .font(.system(size: 12, weight: .heavy, design: .monospaced))
-                    .foregroundStyle(KPal.muted)
-                    .lineLimit(1).minimumScaleFactor(0.6)
-                if showBar { KPixelBar(progress: 0, segments: 8) }
-            }
-        }
-        .frame(maxWidth: .infinity)
-    }
-}
+// MARK: - 3.3 Anchor-Inhalte fuer die Widgets
 
 struct KWDevicesContent: View {
     let timers: [KWidgetTimer]
     let date: Date
     var layout: KWidgetLayout = .medium
+    @Environment(\.colorScheme) private var scheme
 
     var body: some View {
+        let ink = AWInk(dark: scheme == .dark)
         let devices = ["Waschmaschine", "Trockner", "Spülmaschine"]
-        VStack(alignment: .leading, spacing: layout == .small ? 6 : 9) {
+        let running = devices.filter { d in timers.first(where: { $0.id == "appliance." + d }).map { $0.endsAt > date } ?? false }.count
+        VStack(alignment: .leading, spacing: layout == .small ? 8 : 12) {
             HStack(spacing: 6) {
-                KPixelSprite(kind: .compass).frame(width: 15, height: 15)
-                Text("GERÄTE").font(.system(size: 11, weight: .heavy, design: .monospaced)).foregroundStyle(.white)
-                Spacer()
-                Text(runningCount(devices) == 0 ? "ALLES RUHIG" : "\(runningCount(devices)) LÄUFT")
-                    .font(.system(size: 8, weight: .heavy, design: .monospaced))
-                    .foregroundStyle(runningCount(devices) == 0 ? KPal.muted : KPal.orange)
+                AWLogo(size: 15, color: ink.text)
+                Text("Geräte").font(.system(size: 14, weight: .bold)).foregroundStyle(ink.text)
+                Spacer(minLength: 2)
+                Text(running == 0 ? "Alles ruhig" : "\(running) läuft")
+                    .font(.system(size: 12, weight: .semibold))
+                    .foregroundStyle(running == 0 ? ink.faint : AW.orangeB)
+                    .lineLimit(1)
             }
-            HStack(alignment: .top, spacing: layout == .small ? 2 : 8) {
+            HStack(alignment: .top, spacing: layout == .small ? 4 : 10) {
                 ForEach(devices, id: \.self) { device in
                     KLink(destination: KWidgetLink.timer(device)) {
-                        KDeviceColumn(device: device,
-                                      timer: timers.first(where: { $0.id == "appliance." + device }),
-                                      date: date,
-                                      spriteSize: layout == .small ? 30 : 44,
-                                      showBar: layout != .small)
+                        AWDeviceRing(device: device, timer: timers.first(where: { $0.id == "appliance." + device }),
+                                     date: date, ink: ink, size: layout == .small ? 34 : 50, showName: layout != .small)
                     }
                 }
             }
-            if layout != .small { Spacer(minLength: 0) }
+            Spacer(minLength: 0)
         }
-        .padding(layout == .small ? 11 : 14)
-    }
-
-    private func runningCount(_ devices: [String]) -> Int {
-        devices.filter { device in timers.first(where: { $0.id == "appliance." + device }).map { $0.endsAt > date } ?? false }.count
+        .padding(layout == .small ? 13 : 16)
     }
 }
 
@@ -318,113 +216,101 @@ struct KWOverviewContent: View {
     let timers: [KWidgetTimer]
     let date: Date
     var layout: KWidgetLayout = .medium
+    @Environment(\.colorScheme) private var scheme
 
     var body: some View {
+        let ink = AWInk(dark: scheme == .dark)
         let task = snapshot?.nextTask(at: date)
         let appointment = snapshot?.nextAppointment(at: date)
-        let pending = snapshot?.medicationPending(at: date) == true
-        VStack(alignment: .leading, spacing: layout == .large ? 11 : 7) {
+        let pending = snapshot?.medicationPending(at: date) == true && snapshot?.medicationReminderEnabled == true
+        let done = snapshot?.lapsDone ?? 0
+        let total = max(snapshot?.lapsTotal ?? 0, done)
+        VStack(alignment: .leading, spacing: layout == .large ? 12 : 8) {
             HStack(spacing: 6) {
-                KPixelSprite(kind: .compass).frame(width: 17, height: 17)
-                Text("KOMPASS").font(.system(size: 12, weight: .heavy, design: .monospaced)).foregroundStyle(.white)
-                    .lineLimit(1).minimumScaleFactor(0.7)
+                AWLogo(size: 16, color: ink.text)
+                Text("Anchor").font(.system(size: 13, weight: .bold)).foregroundStyle(ink.text)
                 Spacer(minLength: 2)
                 if layout != .small {
-                    Text(date.formatted(.dateTime.weekday(.abbreviated).day().month(.abbreviated)).uppercased())
-                        .font(.system(size: 9, weight: .heavy, design: .monospaced)).foregroundStyle(KPal.muted)
-                        .lineLimit(1)
+                    Text(date.formatted(.dateTime.weekday(.wide).day().month(.wide)))
+                        .font(.system(size: 12, weight: .medium)).foregroundStyle(ink.sub).lineLimit(1)
                 }
             }
+            if total > 0 { AWDayBar(done: done, total: total, ink: ink, height: layout == .small ? 6 : 7, showCount: layout != .small) }
             VStack(alignment: .leading, spacing: 3) {
-                Text(task == nil ? "RUHIGER MOMENT" : "DEIN NÄCHSTER SCHRITT")
-                    .font(.system(size: 9, weight: .heavy, design: .monospaced)).foregroundStyle(KPal.orange)
-                Text(task?.title ?? (snapshot == nil ? "KOMPASS öffnen" : "Gerade nichts fällig"))
-                    .font(.system(size: layout == .large ? 21 : (layout == .small ? 15 : 18), weight: .heavy, design: .rounded))
-                    .foregroundStyle(.white)
+                Text(task == nil ? (total > 0 && done >= total ? "Alles geschafft" : "Ruhiger Moment") : "Jetzt dran")
+                    .font(.system(size: 12, weight: .semibold)).foregroundStyle(AW.orangeB)
+                Text(task?.title ?? (snapshot == nil ? "Anchor öffnen" : "Gerade nichts fällig"))
+                    .font(.system(size: layout == .large ? 24 : (layout == .small ? 17 : 21), weight: .bold))
+                    .tracking(-0.4)
+                    .foregroundStyle(ink.text)
                     .lineLimit(layout == .small ? 3 : 2)
-                    .minimumScaleFactor(0.8)
+                    .minimumScaleFactor(0.75)
                 if layout != .small, let step = task?.nextStep, !step.isEmpty {
                     Text("Anfangen mit: " + step)
-                        .font(.system(size: 11, weight: .medium)).foregroundStyle(KPal.muted)
+                        .font(.system(size: 12)).foregroundStyle(ink.sub)
                         .lineLimit(layout == .large ? 2 : 1)
                 }
             }
-            if layout != .small {
+            if layout == .large {
                 HStack(spacing: 8) {
                     KLink(destination: KWidgetLink.calendar) {
                         chip(icon: "calendar", text: appointment.map {
                             $0.title + " · " + $0.date.formatted(date: .omitted, time: $0.birthday ? .omitted : .shortened)
-                        } ?? "Kein Termin", hot: appointment != nil)
+                        } ?? "Kein Termin", hot: appointment != nil, ink: ink)
                     }
-                    KLink(destination: KWidgetLink.medication) {
-                        chip(icon: pending ? "pills.fill" : "checkmark",
-                             text: snapshot == nil ? "App öffnen" : (pending ? "Offen" : "Erledigt"), hot: pending)
-                            .frame(maxWidth: 104)
-                    }
-                }
-            }
-            if layout == .large {
-                Rectangle().fill(KPal.blue.opacity(0.35)).frame(height: 2)
-                HStack(alignment: .top, spacing: 6) {
-                    ForEach(["Waschmaschine", "Trockner", "Spülmaschine"], id: \.self) { device in
-                        KLink(destination: KWidgetLink.timer(device)) {
-                            KDeviceColumn(device: device,
-                                          timer: timers.first(where: { $0.id == "appliance." + device }),
-                                          date: date, spriteSize: 34, showBar: false)
+                    if snapshot?.medicationReminderEnabled == true {
+                        KLink(destination: KWidgetLink.medication) {
+                            chip(icon: pending ? "pills.fill" : "checkmark", text: pending ? "Einnahme offen" : "Eingenommen", hot: pending, ink: ink)
+                                .frame(maxWidth: 140)
                         }
                     }
                 }
+                HStack(alignment: .top, spacing: 8) {
+                    ForEach(["Waschmaschine", "Trockner", "Spülmaschine"], id: \.self) { device in
+                        KLink(destination: KWidgetLink.timer(device)) {
+                            AWDeviceRing(device: device, timer: timers.first(where: { $0.id == "appliance." + device }),
+                                         date: date, ink: ink, size: 40, showName: false)
+                        }
+                    }
+                }
+                .padding(.vertical, 10)
+                .background(ink.card, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
             }
             Spacer(minLength: 0)
             if layout == .small {
-                HStack(spacing: 5) {
-                    Image(systemName: "play.fill").font(.system(size: 9, weight: .black))
-                    Text("TIPPEN ZUM START").font(.system(size: 9, weight: .heavy, design: .monospaced)).lineLimit(1)
-                        .minimumScaleFactor(0.7)
-                }
-                .foregroundStyle(KPal.ink)
-                .frame(maxWidth: .infinity).padding(.vertical, 6)
-                .background(KPal.orange, in: KPixelFrame(notch: 3))
-            }
-            if layout != .small {
+                AWPill(title: task == nil ? "Öffnen" : "Los", symbol: "arrow.right", ink: ink, height: 34)
+            } else {
                 HStack(spacing: 8) {
                     KLink(destination: task.map { KWidgetLink.focus($0.id) } ?? KWidgetLink.now) {
-                        KPixelButton(title: "JETZT STARTEN", icon: "play.fill")
+                        AWPill(title: task == nil ? "Öffnen" : "Loslegen", symbol: "arrow.right", ink: ink, height: 38)
                     }
                     KLink(destination: KWidgetLink.thought) {
-                        KPixelButton(title: "GEDANKE", icon: "square.and.pencil", filled: false)
+                        AWPill(title: "Gedanke", symbol: "plus", ink: ink, height: 38, filled: false)
                     }
+                    .frame(maxWidth: 130)
                 }
             }
         }
-        .padding(layout == .small ? 11 : 14)
+        .padding(layout == .small ? 13 : 16)
     }
 
-    private func chip(icon: String, text: String, hot: Bool) -> some View {
-        HStack(spacing: 5) {
-            Image(systemName: icon).font(.system(size: 10, weight: .bold))
-                .foregroundStyle(hot ? KPal.orange : KPal.blue)
-            Text(text).font(.system(size: 10, weight: .bold, design: .monospaced))
-                .foregroundStyle(.white).lineLimit(1)
+    private func chip(icon: String, text: String, hot: Bool, ink: AWInk) -> some View {
+        HStack(spacing: 6) {
+            Image(systemName: icon).font(.system(size: 11, weight: .semibold))
+                .foregroundStyle(hot ? AW.orangeB : ink.faint)
+            Text(text).font(.system(size: 12, weight: .semibold)).foregroundStyle(ink.text).lineLimit(1)
             Spacer(minLength: 0)
         }
-        .padding(.horizontal, 7).padding(.vertical, 5)
+        .padding(.horizontal, 10).padding(.vertical, 8)
         .frame(maxWidth: .infinity)
-        .background(KPal.night2, in: KPixelFrame(notch: 3))
+        .background(ink.card, in: Capsule())
     }
 }
 
-/// Hintergrund fuer alle KOMPASS-Widgets.
+/// Hintergrund fuer alle Anchor-Widgets: hell #EEF0F3 oder Tinte, wie die App.
 struct KWidgetBackdrop: View {
+    @Environment(\.colorScheme) private var scheme
     var body: some View {
-        ZStack {
-            LinearGradient(colors: [KPal.night2, KPal.night], startPoint: .top, endPoint: .bottom)
-            GeometryReader { proxy in
-                KPixelFrame(notch: 5)
-                    .stroke(KPal.blue.opacity(0.55), lineWidth: 2)
-                    .padding(4)
-                    .frame(width: proxy.size.width, height: proxy.size.height)
-            }
-        }
+        AWInk(dark: scheme == .dark).back
     }
 }

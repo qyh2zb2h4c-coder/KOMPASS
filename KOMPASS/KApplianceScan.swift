@@ -30,21 +30,21 @@ struct KApplianceScan: Identifiable, Equatable {
     }
 }
 
+// 3.3: Im Anchor-Look (Tinte, Ring, Pillen) statt 8-Bit.
 struct KApplianceScanView: View {
     let scan: KApplianceScan
     var onClose: () -> Void
 
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var revision = 0
     @State private var showEdit = false
     @State private var starting = false
+    private let ink = AWInk(dark: true)
 
     var body: some View {
         let _ = revision
         let record = KTimerStore.record("appliance." + scan.device)
         ZStack {
-            LinearGradient(colors: [KPal.night2, KPal.night], startPoint: .top, endPoint: .bottom)
-                .ignoresSafeArea()
+            AW.ink.ignoresSafeArea()
             VStack(spacing: 18) {
                 Spacer(minLength: 8)
                 TimelineView(.periodic(from: .now, by: 1)) { context in
@@ -55,10 +55,6 @@ struct KApplianceScanView: View {
             }
             .padding(22)
         }
-        .overlay(
-            KPixelFrame(notch: 8).stroke(KPal.blue.opacity(0.5), lineWidth: 3)
-                .padding(10).ignoresSafeArea().allowsHitTesting(false)
-        )
         .onReceive(NotificationCenter.default.publisher(for: KTimerStore.didChange)) { _ in revision += 1 }
         .onAppear {
             #if canImport(UIKit)
@@ -73,35 +69,43 @@ struct KApplianceScanView: View {
         let running = record.map { $0.endsAt > now } ?? false
         let finished = record.map { $0.endsAt <= now } ?? false
         let seconds = record.map { max(0, Int(ceil($0.endsAt.timeIntervalSince(now)))) } ?? 0
-        let frame = reduceMotion || !running ? 0 : Int(now.timeIntervalSince1970)
-        VStack(spacing: 16) {
-            KPixelSprite(kind: KPixelKind(device: scan.device), frame: frame)
-                .frame(width: 176, height: 176)
-                .offset(x: running && !reduceMotion && frame % 2 == 1 ? 2 : 0)
-            Text(KPixelClock.short(scan.device) + (running ? " LÄUFT" : (finished ? " FERTIG" : " FREI")))
-                .font(.system(size: 15, weight: .heavy, design: .monospaced))
-                .foregroundStyle(running ? KPal.orange : (finished ? KPal.green : KPal.muted))
-            if let record, running || finished {
-                Text(KPixelClock.text(seconds))
-                    .font(.system(size: 52, weight: .heavy, design: .monospaced))
-                    .foregroundStyle(.white).monospacedDigit()
-                    .accessibilityLabel(running ? "Verbleibende Zeit" : "Abgelaufen")
-                KPixelBar(progress: running ? 1 - Double(seconds) / Double(max(1, record.minutes * 60)) : 1,
-                          segments: 16, tint: finished ? KPal.green : KPal.orange)
-                    .frame(maxWidth: 260)
-                Text(running
-                     ? "Fertig um " + record.endsAt.formatted(date: .omitted, time: .shortened)
-                     : "Du kannst jetzt weitermachen.")
-                    .font(.system(size: 14, weight: .semibold)).foregroundStyle(KPal.muted)
-            } else {
-                Text("Kein Timer aktiv")
-                    .font(.system(size: 20, weight: .heavy, design: .rounded)).foregroundStyle(.white)
-                Text("Standard: \(KTimerStore.defaultMinutes(scan.device)) Minuten")
-                    .font(.system(size: 14, weight: .semibold)).foregroundStyle(KPal.muted)
+        let progress = running ? 1 - Double(seconds) / Double(max(1, (record?.minutes ?? 1) * 60)) : (finished ? 1 : 0)
+        VStack(spacing: 18) {
+            ZStack {
+                Circle().stroke(ink.track, lineWidth: 10)
+                Circle().trim(from: 0, to: max(0.001, progress))
+                    .stroke(finished ? AnyShapeStyle(AW.green) : AnyShapeStyle(AW.orange), style: StrokeStyle(lineWidth: 10, lineCap: .round))
+                    .rotationEffect(.degrees(-90))
+                    .animation(.easeInOut(duration: 0.9), value: progress)
+                VStack(spacing: 8) {
+                    Image(systemName: finished ? "checkmark" : AW.symbol(device: scan.device))
+                        .font(.system(size: 34, weight: .semibold))
+                        .foregroundStyle(finished ? AW.green : .white)
+                    if record != nil, running || finished {
+                        Text(running ? KPixelClock.text(seconds) : "Fertig")
+                            .font(.system(size: 40, weight: .bold)).monospacedDigit()
+                            .foregroundStyle(.white)
+                            .accessibilityLabel(running ? "Verbleibende Zeit" : "Abgelaufen")
+                    }
+                }
+            }
+            .frame(width: 230, height: 230)
+            VStack(spacing: 6) {
+                Text(scan.device + (running ? " läuft" : (finished ? " ist fertig" : "")))
+                    .font(.system(size: 24, weight: .bold)).tracking(-0.4).foregroundStyle(.white)
+                if let record, running {
+                    Text("Fertig um " + record.endsAt.formatted(date: .omitted, time: .shortened))
+                        .font(.system(size: 15)).foregroundStyle(ink.sub)
+                } else if finished {
+                    Text("Du kannst jetzt weitermachen.").font(.system(size: 15)).foregroundStyle(ink.sub)
+                } else {
+                    Text("Kein Timer aktiv · Standard \(KTimerStore.defaultMinutes(scan.device)) Minuten")
+                        .font(.system(size: 15)).foregroundStyle(ink.sub)
+                }
             }
             if !scan.notificationsAllowed {
-                Text("Mitteilungen sind für KOMPASS aus. Am Ende kommt kein Hinweis. Das lässt sich in den iOS-Einstellungen ändern.")
-                    .font(.system(size: 12)).foregroundStyle(KPal.yellow)
+                Text("Mitteilungen sind für Anchor aus. Am Ende kommt kein Hinweis. Das lässt sich in den iOS-Einstellungen ändern.")
+                    .font(.system(size: 12)).foregroundStyle(AW.orangeA)
                     .multilineTextAlignment(.center).frame(maxWidth: 300)
             }
         }
@@ -121,28 +125,28 @@ struct KApplianceScanView: View {
                         revision += 1
                     }
                 } label: {
-                    KPixelButton(title: "STARTEN · \(KTimerStore.defaultMinutes(scan.device)) MIN", icon: "play.fill")
+                    AWPill(title: "Starten · \(KTimerStore.defaultMinutes(scan.device)) Min.", symbol: "play.fill", ink: ink, height: 54)
                 }
                 .buttonStyle(.plain).disabled(starting)
             }
             Button(action: onClose) {
-                KPixelButton(title: running ? "LÄUFT, DANKE" : "SCHLIESSEN", icon: "checkmark", filled: !(record == nil || !running))
+                AWPill(title: running ? "Läuft, danke" : "Schließen", symbol: "checkmark", ink: ink, height: 54, filled: running)
             }
             .buttonStyle(.plain)
             HStack(spacing: 10) {
                 Button { showEdit = true } label: {
-                    KPixelButton(title: "LAUFZEIT", icon: "slider.horizontal.3", filled: false)
+                    AWPill(title: "Laufzeit", symbol: "slider.horizontal.3", ink: ink, height: 46, filled: false)
                 }.buttonStyle(.plain)
                 if running {
                     Button {
                         KTimerStore.stop(id: "appliance." + scan.device)
                         revision += 1
                     } label: {
-                        KPixelButton(title: "BEENDEN", icon: "xmark", filled: false)
+                        AWPill(title: "Beenden", symbol: "xmark", ink: ink, height: 46, filled: false)
                     }.buttonStyle(.plain)
                 }
             }
         }
-        .frame(maxWidth: 340)
+        .frame(maxWidth: 360)
     }
 }

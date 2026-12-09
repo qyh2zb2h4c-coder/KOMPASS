@@ -348,7 +348,7 @@ enum NSWContent {
                     intro: "ADHS bringt Schwierigkeiten mit sich, aber auch Fähigkeiten. Diese Übung hilft dir, beides fair zu sehen.",
                     steps: ["Was fällt dir wegen ADHS schwer, und wofür hast du dich deshalb schon verurteilt?",
                             "Welche Stärken bringt dein Kopf mit? Zum Beispiel Kreativität, Begeisterung, schnelles Denken, Mitgefühl.",
-                            "Welche Hilfen und Tricks hast du dir schon aufgebaut? Auch KOMPASS gehört dazu.",
+                            "Welche Hilfen und Tricks hast du dir schon aufgebaut? Auch Anchor gehört dazu.",
                             "Schreib dir einen Satz, der beides anerkennt: das Schwere und das Starke."],
                     closing: "Du bist nicht dein ADHS, aber es gehört zu dir. Beides darf freundlich behandelt werden."),
         NSWExercise(id: "trotzdem", area: "adhs", title: "Was ich trotzdem geschafft habe", minutes: 6,

@@ -51,8 +51,8 @@ enum KOMPASSReminders {
             let parts = Calendar.current.dateComponents([.month, .day], from: item.start)
             guard let month = parts.month, let day = parts.day else { return }
             let content = UNMutableNotificationContent()
-            content.title = "KOMPASS · Geburtstag 🎂"
-            content.body = "Heute ist ein Geburtstag. Öffne KOMPASS für Details."
+            content.title = "Anchor · Geburtstag 🎂"
+            content.body = "Heute ist ein Geburtstag. Öffne Anchor für Details."
             content.sound = .default
             let trigger = UNCalendarNotificationTrigger(dateMatching: DateComponents(month: month, day: day, hour: 9, minute: 0), repeats: true)
             try? await UNUserNotificationCenter.current().add(UNNotificationRequest(identifier: base, content: content, trigger: trigger))
@@ -65,10 +65,10 @@ enum KOMPASSReminders {
         for (index, offset) in offsets.enumerated() {
             guard let date = Calendar.current.date(byAdding: .minute, value: -offset, to: item.start) else { continue }
             let identifier = index == 0 ? base : base + ".extra.\(index)"
-            await add(identifier, title: "KOMPASS · Termin", body: "Ein geplanter Termin steht an. Öffne KOMPASS für Details.", at: date)
+            await add(identifier, title: "Anchor · Termin", body: "Ein geplanter Termin steht an. Öffne Anchor für Details.", at: date)
         }
         if let snooze {
-            await add(base + ".snooze", title: "KOMPASS · Nochmal erinnern", body: "Du wolltest noch einmal an einen Termin erinnert werden.", at: snooze)
+            await add(base + ".snooze", title: "Anchor · Nochmal erinnern", body: "Du wolltest noch einmal an einen Termin erinnert werden.", at: snooze)
         }
     }
 
@@ -97,10 +97,10 @@ enum KOMPASSReminders {
                 }
                 let base = routineID(item.id)
                 let identifier = index == 0 ? base : base + ".extra.\(index)"
-                await add(identifier, title: "KOMPASS · Routine", body: "Deine Routine steht an. Öffne KOMPASS, wenn es für dich passt.", at: when)
+                await add(identifier, title: "Anchor · Routine", body: "Deine Routine steht an. Öffne Anchor, wenn es für dich passt.", at: when)
             }
             if let snooze {
-                await add(routineID(item.id) + ".snooze", title: "KOMPASS · Nochmal erinnern", body: "Du wolltest noch einmal an deine Routine erinnert werden.", at: snooze)
+                await add(routineID(item.id) + ".snooze", title: "Anchor · Nochmal erinnern", body: "Du wolltest noch einmal an deine Routine erinnert werden.", at: snooze)
             }
         } else {
             let dates = Array(Set(([item.reminderAt].compactMap { $0 }) + item.additionalReminderDates).filter { $0 > Date() }.sorted().prefix(3))
@@ -109,10 +109,10 @@ enum KOMPASSReminders {
             let base = taskID(item.id)
             for (index, date) in dates.enumerated() {
                 let identifier = index == 0 ? base : base + ".extra.\(index)"
-                await add(identifier, title: "KOMPASS · Erinnerung", body: "Eine Aufgabe wartet auf dich. Schau in KOMPASS, wenn du bereit bist.", at: date)
+                await add(identifier, title: "Anchor · Erinnerung", body: "Eine Aufgabe wartet auf dich. Schau in Anchor, wenn du bereit bist.", at: date)
             }
             if let snooze {
-                await add(base + ".snooze", title: "KOMPASS · Nochmal erinnern", body: "Du wolltest noch einmal an eine Aufgabe erinnert werden.", at: snooze)
+                await add(base + ".snooze", title: "Anchor · Nochmal erinnern", body: "Du wolltest noch einmal an eine Aufgabe erinnert werden.", at: snooze)
             }
         }
     }
@@ -188,7 +188,7 @@ struct TaskReminderSheet: View {
                                     }
                                 }
                             }
-                            Text("Die Uhrzeiten gelten für den jeweils nächsten Routinedurchlauf. KOMPASS aktualisiert sie beim Abschließen, Verschieben oder Öffnen.")
+                            Text("Die Uhrzeiten gelten für den jeweils nächsten Routinedurchlauf. Anchor aktualisiert sie beim Abschließen, Verschieben oder Öffnen.")
                                 .font(.footnote).foregroundStyle(.secondary)
                         } else {
                             DatePicker("Haupt-Zeitpunkt", selection: $selected, displayedComponents: [.date, .hourAndMinute])
@@ -239,7 +239,7 @@ struct TaskReminderSheet: View {
                             let status = await KOMPASSReminders.permissionStatus()
                             switch status {
                             case .authorized, .provisional, .ephemeral: permissionMessage = "Benachrichtigungen sind erlaubt."
-                            case .denied: permissionMessage = "Benachrichtigungen sind ausgeschaltet. Aktiviere sie unter iPhone-Einstellungen → Mitteilungen → KOMPASS."
+                            case .denied: permissionMessage = "Benachrichtigungen sind ausgeschaltet. Aktiviere sie unter iPhone-Einstellungen → Mitteilungen → Anchor."
                             case .notDetermined: permissionMessage = "iOS fragt beim ersten Einrichten einer Erinnerung nach Erlaubnis."
                             @unknown default: permissionMessage = "Der Berechtigungsstatus ist unbekannt."
                             }

@@ -95,42 +95,6 @@ struct KTag: View {
     }
 }
 
-struct KWorldHeader: View {
-    let kicker: String
-    let title: String
-    let subtitle: String
-    let icon: String
-    let world: KWorld
-    @Environment(\.colorScheme) private var scheme
-    var body: some View {
-        let p = KDesignPalette(theme: world.theme.id, dark: scheme == .dark)
-        HStack(alignment: .center, spacing: 14) {
-            VStack(alignment: .leading, spacing: 9) {
-                Text(kicker.uppercased())
-                    .font(.system(size: 11, weight: .semibold, design: .rounded))
-                    .tracking(1.6).foregroundStyle(p.primary)
-                Text(title)
-                    .font(.system(size: 32, weight: .bold, design: .rounded))
-                    .tracking(-0.9).foregroundStyle(p.text)
-                    .fixedSize(horizontal: false, vertical: true)
-                Text(subtitle)
-                    .font(.subheadline).foregroundStyle(p.secondaryText)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
-            Spacer(minLength: 2)
-            Image(systemName: icon)
-                .font(.system(size: 24, weight: .medium))
-                .foregroundStyle(p.primary)
-                .frame(width: 57, height: 57)
-                .background(p.primary.opacity(0.11), in: RoundedRectangle(cornerRadius: 17))
-                .accessibilityHidden(true)
-        }
-        .padding(.top, 12).padding(.bottom, 11)
-    }
-}
-
-// R1.2 Buildfix: Diese von mehreren Bestandsansichten verwendete Kachel
-// muss beim Wechsel zum neuen gemeinsamen Designsystem erhalten bleiben.
 struct KActionTile: View {
     let icon: String
     let title: String

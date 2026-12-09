@@ -369,7 +369,7 @@ struct NMessageHelperView: View {
 // MARK: - Siri: Frag KOMPASS
 
 struct KAskIntent: AppIntent {
-    static var title: LocalizedStringResource = "KOMPASS fragen"
+    static var title: LocalizedStringResource = "Anchor fragen"
     static var description = IntentDescription("Stellt der KI auf dem iPhone eine Frage. Sie kennt deine offenen Aufgaben und Termine.")
     static var openAppWhenRun: Bool = true
 
@@ -378,13 +378,13 @@ struct KAskIntent: AppIntent {
 
     @MainActor
     func perform() async throws -> some IntentResult & ProvidesDialog {
-        guard NAI.ready else { return .result(dialog: "Lade zuerst die KI in KOMPASS unter Ich, KI auf dem iPhone.") }
+        guard NAI.ready else { return .result(dialog: "Lade zuerst die KI in Anchor unter Ich, KI auf dem iPhone.") }
         let state = NSiriState.state
         let tasks = NToday.available(state.tasks).prefix(10).map(\.title).joined(separator: ", ")
         let appts = NCalendarMerge.entries.filter { $0.displayedStart > Date() && $0.displayedStart < Date().addingTimeInterval(3 * 86400) }
             .sorted { $0.displayedStart < $1.displayedStart }.prefix(6)
             .map { "\($0.title) \(NFormat.relativeDay($0.displayedStart)) \(NFormat.time($0.displayedStart))" }.joined(separator: "; ")
-        let system = "Du bist KOMPASS, ein freundlicher Alltagshelfer für einen Menschen mit ADHS. \(NAI.todayLine) Antworte in höchstens drei kurzen Sätzen, gut zum Vorlesen."
+        let system = "Du bist Anchor, ein freundlicher Alltagshelfer für einen Menschen mit ADHS. \(NAI.todayLine) Antworte in höchstens drei kurzen Sätzen, gut zum Vorlesen."
         let answer = try await NAI.ask(system, "Offene Aufgaben: \(tasks.isEmpty ? "keine" : tasks)\nTermine: \(appts.isEmpty ? "keine" : appts)\n\nFrage: \(question)", max: 160)
         return .result(dialog: IntentDialog(stringLiteral: answer))
     }

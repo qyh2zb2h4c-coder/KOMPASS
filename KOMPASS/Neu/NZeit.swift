@@ -43,8 +43,8 @@ enum NTravel {
         let settings = await center.notificationSettings()
         guard settings.authorizationStatus == .authorized || settings.authorizationStatus == .provisional else { return }
         let plan: [(String, Date, String, String)] = [
-            (ids(item.id)[0], leave.addingTimeInterval(-15 * 60), "KOMPASS · Gleich losgehen", "In 15 Minuten musst du los. Langsam abschließen."),
-            (ids(item.id)[1], leave, "KOMPASS · Jetzt losgehen", "Zeit zum Aufbrechen. Schlüssel, Handy, los."),
+            (ids(item.id)[0], leave.addingTimeInterval(-15 * 60), "Anchor · Gleich losgehen", "In 15 Minuten musst du los. Langsam abschließen."),
+            (ids(item.id)[1], leave, "Anchor · Jetzt losgehen", "Zeit zum Aufbrechen. Schlüssel, Handy, los."),
         ]
         for (id, date, title, body) in plan where date > Date() {
             let content = UNMutableNotificationContent()

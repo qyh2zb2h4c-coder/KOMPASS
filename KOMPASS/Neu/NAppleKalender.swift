@@ -426,8 +426,8 @@ struct NCalendarSettings: View {
                 Toggle("Apple-Kalender live anzeigen", isOn: $live)
                     .onChange(of: live) { _, _ in Task { await apple.start() } }
             } footer: {
-                Text(apple.access == .denied ? "Kein Zugriff. Erlaube ihn in iOS unter Einstellungen → Apps → KOMPASS → Kalender."
-                     : "KOMPASS zeigt deine Apple-Termine immer aktuell. Neue Termine aus KOMPASS landen im Apple-Kalender.")
+                Text(apple.access == .denied ? "Kein Zugriff. Erlaube ihn in iOS unter Einstellungen → Apps → Anchor → Kalender."
+                     : "Anchor zeigt deine Apple-Termine immer aktuell. Neue Termine aus Anchor landen im Apple-Kalender.")
             }
             if apple.ready {
                 Section("Kalender") {
@@ -461,9 +461,9 @@ struct NCalendarSettings: View {
                 let local = CalendarStore.shared.entries.filter { $0.appleEventIdentifier == nil && !$0.isAnnualBirthday && $0.start > Date() }
                 if !local.isEmpty {
                     Section {
-                        Button("\(local.count) KOMPASS-Termine in den Apple-Kalender kopieren") { confirmCopy = true }
+                        Button("\(local.count) Anchor-Termine in den Apple-Kalender kopieren") { confirmCopy = true }
                     } footer: {
-                        Text(copied.map { "\($0) Termine kopiert. Sie bleiben auch in KOMPASS gespeichert." } ?? "Die Termine bleiben zusätzlich in KOMPASS gespeichert, erscheinen aber nur einmal.")
+                        Text(copied.map { "\($0) Termine kopiert. Sie bleiben auch in Anchor gespeichert." } ?? "Die Termine bleiben zusätzlich in Anchor gespeichert, erscheinen aber nur einmal.")
                     }
                 }
             }
@@ -473,6 +473,6 @@ struct NCalendarSettings: View {
         .confirmationDialog("Termine in den Apple-Kalender kopieren?", isPresented: $confirmCopy, titleVisibility: .visible) {
             Button("Kopieren") { copied = apple.copyLocalAppointments() }
             Button("Abbrechen", role: .cancel) {}
-        } message: { Text("Danach erinnert der Apple-Kalender an diese Termine, nicht mehr KOMPASS.") }
+        } message: { Text("Danach erinnert der Apple-Kalender an diese Termine, nicht mehr Anchor.") }
     }
 }

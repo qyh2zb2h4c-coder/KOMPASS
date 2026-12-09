@@ -1,14 +1,6 @@
 import SwiftUI
 import UIKit
 
-struct KFocusRequest: Identifiable {
-    let id: UUID
-}
-
-// Die Stoppuhr misst die bewusste Arbeitsphase. Anders als die B5-Einwirkzeiten
-// ist sie kein Countdown und erzeugt keine Benachrichtigung.
-// Der lokale Zwischenstand wird pro Aufgaben-ID gespeichert, ohne Aufgaben- oder
-// Routine-Datenstrukturen zu ändern.
 struct KFocusClockSnapshot: Codable {
     var elapsedBeforeStart: TimeInterval = 0
     var runningSince: Date? = nil
@@ -191,7 +183,7 @@ struct KImmersiveFocusView: View {
         HStack(spacing: 11) {
             KR1Emblem(size: 39, progress: taskProgress)
             VStack(alignment: .leading, spacing: 2) {
-                KR1Brow(text: "KOMPASS / FOKUS")
+                KR1Brow(text: "Anchor / FOKUS")
                 Text("Eine Sache zur Zeit")
                     .font(.caption).foregroundStyle(world.muted)
             }
@@ -546,7 +538,7 @@ struct KImmersiveFocusView: View {
             waitRevision &+= 1
             waitStarting = false
             if !granted {
-                notificationNotice = "Timer läuft, aber die iOS-Mitteilung konnte nicht eingerichtet werden. Prüfe die Mitteilungen für KOMPASS in den Einstellungen."
+                notificationNotice = "Timer läuft, aber die iOS-Mitteilung konnte nicht eingerichtet werden. Prüfe die Mitteilungen für Anchor in den Einstellungen."
             }
         }
     }

@@ -22,10 +22,18 @@ enum NPrefs {
     static let zentraleIntro = "kompass.n.zentraleIntro.v1"
     static let rewards = "kompass.rewards.enabled.v1"    // bestehender Schalter
     static let haptics = "kompass.rewards.haptics.v1"    // bestehender Schalter
+    static let gamification = "kompass.n.gamification.v1" // 3.3: Zentrale, 8 Bit, Stufen, Jubel (Standard an)
+    static let splashMode = "kompass.n.splashMode.v1"    // 3.4: immer | ersterTag (Standard immer)
 
     static func bool(_ key: String, default value: Bool) -> Bool {
         UserDefaults.standard.object(forKey: key) as? Bool ?? value
     }
+}
+
+/// 3.3: Ein Schalter fuer alles Spielerische (Zentrale, 8-Bit-Szenen, Stufen, Jubel).
+/// Aus = die ruhige Anchor-App, wie sie spaeter auch Freunde bekommen.
+enum NGamify {
+    static var on: Bool { NPrefs.bool(NPrefs.gamification, default: true) }
 }
 
 func nColor(_ hex: UInt32, _ alpha: Double = 1) -> Color {

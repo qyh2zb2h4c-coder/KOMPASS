@@ -203,7 +203,7 @@ struct NNowScreen: View {
 
     @ViewBuilder private var transitionCard: some View {
         if let item = soon { NTimeCard(item: item, capture: capture) }
-        if let event = zentraleSoon {
+        if NGamify.on, let event = zentraleSoon {
             NZentraleSoonCard(item: event) { openURL(URL(string: "kompass://zentrale")!) }
         }
     }
@@ -633,7 +633,7 @@ struct NEstimateSheet: View {
                     .pickerStyle(.wheel)
                 } footer: {
                     Text(NStats.lastDuration(task.id).map { "Letztes Mal hat es \($0) Min. gedauert." } ??
-                         "Wenn du über „Loslegen“ startest, misst KOMPASS die echte Dauer bis zum Abschluss.")
+                         "Wenn du über „Loslegen“ startest, misst Anchor die echte Dauer bis zum Abschluss.")
                 }
             }
             .navigationTitle(task.title)

@@ -46,7 +46,7 @@ struct NMachenScreen: View {
                     }
                     .nCard(padding: 14)
                 }
-                Button { open(.samples) } label: {
+                if NGamify.on { Button { open(.samples) } label: {
                     HStack {
                         Image(systemName: "gamecontroller")
                         Text("Beispiele in 8 Bit ansehen")
@@ -57,7 +57,7 @@ struct NMachenScreen: View {
                     .foregroundStyle(p.ink)
                     .nCard(padding: 14)
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(.plain) }
             }
             .padding(.horizontal, 16).padding(.top, 8).padding(.bottom, 130)
         }
@@ -86,8 +86,10 @@ struct NMachenScreen: View {
                 .font(.system(size: 13)).foregroundStyle(p.sub).lineLimit(2)
             if !task.steps.isEmpty { NShimmerBar(progress: Double(done) / Double(task.steps.count)) }
             HStack(spacing: 10) {
-                Button("In 8 Bit") { NStats.markStarted(task.id); open(.scene(task.id)) }
-                    .buttonStyle(NPrimaryButtonStyle(height: 44))
+                if NGamify.on {
+                    Button("In 8 Bit") { NStats.markStarted(task.id); open(.scene(task.id)) }
+                        .buttonStyle(NPrimaryButtonStyle(height: 44))
+                }
                 Button("Fokus") { NStats.markStarted(task.id); open(.focus(task.id)) }
                     .buttonStyle(NQuietButtonStyle(height: 44))
                 Button("2 Min.") { NStats.markStarted(task.id); open(.twoMinutes(task.id)) }

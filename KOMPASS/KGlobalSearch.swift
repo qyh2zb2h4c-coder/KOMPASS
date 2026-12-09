@@ -171,7 +171,7 @@ struct KGlobalSearchView: View {
                         .pickerStyle(.menu)
                     }
                 } footer: {
-                    Text("Nur Daten in KOMPASS. Deine Suche wird nicht an eine KI oder einen Server gesendet.")
+                    Text("Nur Daten in Anchor. Deine Suche wird nicht an eine KI oder einen Server gesendet.")
                 }
 
                 if !hasQuery {

@@ -24,6 +24,7 @@ struct NAnchorDay: View {
     @State private var ownPending = 0
     @State private var pulse: Int?
     @State private var story = false
+    @State private var homeOrigin: CGPoint = .zero
 
     private var activeEnergy: String { energyDay == AppState.dayString(Date()) ? energy : "" }
     private var deck: [TaskItem] {
@@ -44,7 +45,21 @@ struct NAnchorDay: View {
             if cards.count > 1 { after(Array(cards.dropFirst().prefix(2))) }
         }
         .coordinateSpace(name: "anchorHome")
+        .background(GeometryReader { g in
+            Color.clear.onAppear { homeOrigin = g.frame(in: .global).origin }
+                .onChange(of: g.frame(in: .global).origin) { _, o in homeOrigin = o }
+        })
         .onPreferenceChange(NSlotFrameKey.self) { slots = $0 }
+        .onChange(of: slots) { _, _ in updateHandoff() }
+        .onChange(of: homeOrigin) { _, _ in updateHandoff() }
+        .onChange(of: doneToday) { _, _ in updateHandoff() }
+        .onAppear { updateHandoff() }
+        .onDisappear { NSplashHandoff.target = nil }
+        .onReceive(NotificationCenter.default.publisher(for: .nSplashLanded)) { _ in
+            let count = max(1, min(max(total, 1), 12))
+            NHaptic.tap()
+            flash(min(max(0, doneToday), count - 1))
+        }
         .overlay {
             ForEach(flights) { flight in
                 NOrbFlightView(flight: flight, duration: motion.any ? 0.75 : 0.01) { land(flight) }
@@ -200,7 +215,7 @@ struct NAnchorDay: View {
 
     @ViewBuilder private func menu(_ task: TaskItem) -> some View {
         Button("Fokus starten", systemImage: "scope") { NStats.markStarted(task.id); open(.focus(task.id)) }
-        Button("8-Bit-Szene", systemImage: "gamecontroller") { NStats.markStarted(task.id); open(.scene(task.id)) }
+        if NGamify.on { Button("8-Bit-Szene", systemImage: "gamecontroller") { NStats.markStarted(task.id); open(.scene(task.id)) } }
         Button("Nur 2 Minuten", systemImage: "timer") { NStats.markStarted(task.id); open(.twoMinutes(task.id)) }
         Button("Details", systemImage: "info.circle") { openTask(task.id) }
         Button("Heute nicht", systemImage: "moon.zzz") { NTaskActions.later(state, task.id); NHaptic.tap() }
@@ -278,6 +293,12 @@ struct NAnchorDay: View {
         NSound.shared.play(.tick)
         NHaptic.tap()
         flash(index)
+    }
+
+    private func updateHandoff() {
+        let count = max(1, min(max(total, 1), 12))
+        guard let slot = slots[min(max(0, doneToday), count - 1)] else { NSplashHandoff.target = nil; return }
+        NSplashHandoff.target = CGPoint(x: slot.midX + homeOrigin.x, y: slot.midY + homeOrigin.y)
     }
 
     private func flash(_ index: Int) {

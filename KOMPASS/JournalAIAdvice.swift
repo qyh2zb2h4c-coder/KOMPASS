@@ -11,11 +11,7 @@ struct JournalAIAdviceView: View {
     @Environment(\.dismiss) private var dismiss
     @FocusState private var writingReply: Bool
 
-    @State private var provider: AIProvider = .local
-    @State private var hasGroqKey = false
-    @State private var keyInput = ""
-    @State private var showKeyEntry = false
-    @State private var showCloudConfirmation = false
+    private let provider: AIProvider = .local
     @State private var pendingQuestion: String? = nil
     @State private var reply = ""
     @State private var errorText = ""
@@ -45,7 +41,7 @@ struct JournalAIAdviceView: View {
                             if busy {
                                 HStack(spacing: 10) {
                                     ProgressView()
-                                    Text("KOMPASS formuliert einen Gedanken …")
+                                    Text("Anchor formuliert einen Gedanken …")
                                         .font(.footnote)
                                         .foregroundStyle(.secondary)
                                 }
@@ -83,18 +79,6 @@ struct JournalAIAdviceView: View {
                     Button("Tastatur schließen") { writingReply = false }
                 }
             }
-            .confirmationDialog(
-                "Diesen Eintrag an Groq übermitteln?",
-                isPresented: $showCloudConfirmation,
-                titleVisibility: .visible
-            ) {
-                Button("Eintrag an Groq senden") { submitAdvice() }
-                Button("Abbrechen", role: .cancel) { pendingQuestion = nil }
-            } message: {
-                Text("Nur der ausgewählte Journaleintrag und die Rückfragen aus dieser Unterhaltung werden an Groq gesendet. Andere Einträge, Aufgaben und Termine bleiben privat.")
-            }
-            .sheet(isPresented: $showKeyEntry) { groqKeySheet }
-            .onAppear { hasGroqKey = !AIKeychain.read(for: .groq).isEmpty }
             .onDisappear { activeTask?.cancel(); activeTask = nil }
         }
     }
@@ -103,18 +87,11 @@ struct JournalAIAdviceView: View {
         VStack(alignment: .leading, spacing: 9) {
 
             HStack(spacing: 8) {
-                Image(systemName: provider == .local ? "iphone.gen3" : "cloud")
-                Text(provider == .local
-                     ? (NLocalAI.shared.isDownloaded ? "KI auf deinem iPhone: Dein Eintrag verlässt das Gerät nicht." : "Lade die KI einmal unter Ich → KI auf dem iPhone herunter.")
-                     : "Groq: freiwillige Übertragung nur nach Bestätigung; kostenloser Tarif mit Limits.")
+                Image(systemName: "iphone.gen3")
+                Text(NLocalAI.shared.isDownloaded ? "KI auf deinem iPhone: Dein Eintrag verlässt das Gerät nicht." : "Lade die KI einmal unter Ich → KI auf dem iPhone herunter.")
                     .font(.caption)
                     .fixedSize(horizontal: false, vertical: true)
                 Spacer(minLength: 0)
-                if provider == .groq {
-                    Button(hasGroqKey ? "API-Key ändern" : "API-Key") {
-                        showKeyEntry = true
-                    }.font(.caption.weight(.semibold))
-                }
             }
             .foregroundStyle(.secondary)
         }
@@ -149,7 +126,7 @@ struct JournalAIAdviceView: View {
         VStack(alignment: .leading, spacing: 13) {
             Text("Du bestimmst, ob die KI mitliest.")
                 .font(.headline)
-            Text("Dein Journal bleibt privat. Erst mit „Rat einholen“ gibst du diesen Eintrag für die ausgewählte KI frei. Die Antwort ist ein Gesprächsangebot, keine Diagnose.")
+            Text("Dein Journal bleibt privat. Erst mit „Rat einholen“ liest die KI auf deinem iPhone diesen einen Eintrag. Die Antwort ist ein Gesprächsangebot, keine Diagnose.")
                 .font(.subheadline)
                 .foregroundStyle(.secondary)
             Button(action: beginAdvice) {
@@ -157,11 +134,7 @@ struct JournalAIAdviceView: View {
                     .frame(maxWidth: .infinity)
             }
             .buttonStyle(.borderedProminent)
-            .disabled(busy || entry == nil || (provider == .groq && !hasGroqKey))
-            if provider == .groq && !hasGroqKey {
-                Button("Zuerst Groq-API-Key einrichten") { showKeyEntry = true }
-                    .font(.footnote)
-            }
+            .disabled(busy || entry == nil)
         }
         .padding(15)
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -199,41 +172,11 @@ struct JournalAIAdviceView: View {
                     .foregroundStyle(.white)
                     .background(world.accent, in: Circle())
             }
-            .disabled(busy || reply.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ||
-                      (provider == .groq && !hasGroqKey))
+            .disabled(busy || reply.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
             .accessibilityLabel("Rückfrage senden")
         }
         .padding(12)
         .background(.regularMaterial)
-    }
-
-    private var groqKeySheet: some View {
-        NavigationStack {
-            Form {
-                Section("Groq API-Key") {
-                    SecureField("API-Key", text: $keyInput)
-                        .textInputAutocapitalization(.never)
-                        .autocorrectionDisabled()
-                    Button("Sicher im Keychain speichern") {
-                        let trimmed = keyInput.trimmingCharacters(in: .whitespacesAndNewlines)
-                        guard !trimmed.isEmpty else { return }
-                        if AIKeychain.save(trimmed, for: .groq) {
-                            hasGroqKey = true
-                            keyInput = ""
-                            showKeyEntry = false
-                        } else { errorText = "Der API-Key konnte nicht gespeichert werden." }
-                    }
-                    .disabled(keyInput.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
-                }
-                Section("Datenschutz") {
-                    Text("Die Nutzung von Groq überträgt deinen ausgewählten Eintrag und diese Gesprächsrückfragen. Erst nach deiner ausdrücklichen Bestätigung wird etwas gesendet. Prüfe bei Groq die Data Controls und ggf. Zero Data Retention.")
-                        .font(.footnote)
-                }
-            }
-            .navigationTitle("Groq einrichten")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar { ToolbarItem(placement: .topBarTrailing) { Button("Schließen") { showKeyEntry = false } } }
-        }
     }
 
     private func beginAdvice() {
@@ -251,10 +194,7 @@ struct JournalAIAdviceView: View {
 
     private func requestPermissionOrSubmit() {
         guard !busy else { return }
-        if provider == .groq {
-            guard hasGroqKey else { showKeyEntry = true; return }
-            showCloudConfirmation = true
-        } else { submitAdvice() }
+        submitAdvice()
     }
 
     private func submitAdvice() {
@@ -262,8 +202,7 @@ struct JournalAIAdviceView: View {
         let question = pendingQuestion
         pendingQuestion = nil
         let chosenProvider = provider
-        let key = chosenProvider == .groq ? AIKeychain.read(for: .groq) : ""
-        let bodyLimit = chosenProvider == .local && !NLocalAI.shared.isDownloaded ? 950 : 8000
+        let bodyLimit = NLocalAI.shared.isDownloaded ? 8000 : 950
         let body = String(current.body.prefix(bodyLimit))
         let title = String(current.title.prefix(200))
         let context = """
@@ -283,9 +222,7 @@ struct JournalAIAdviceView: View {
         activeTask = Task {
             do {
                 let response = try await AIService.answer(
-                    provider: chosenProvider,
                     history: history,
-                    key: key,
                     instructionsOverride: AIService.journalInstructions
                 )
                 guard !Task.isCancelled else { return }

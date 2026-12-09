@@ -628,7 +628,7 @@ struct ThoughtEditorView: View {
                             Label("Gedanken mit Termin verknüpfen", systemImage: "calendar.badge.plus")
                         }
                         .disabled(selectedCalendarAppointmentID == nil)
-                        Text("Der Gedanke bleibt unverändert. Er wird nur dem ausgewählten bestehenden KOMPASS-Termin zugeordnet.")
+                        Text("Der Gedanke bleibt unverändert. Er wird nur dem ausgewählten bestehenden Anchor-Termin zugeordnet.")
                             .font(.footnote).foregroundStyle(.secondary)
                         Divider()
                         TextField("Neuer Termin – Titel", text: $newCalendarTitle)
@@ -679,7 +679,7 @@ struct ThoughtEditorView: View {
                              : calendarPrefillNotice)
                     }
                     Section {
-                        Text("Der Originalgedanke bleibt erhalten und wird mit dem neuen KOMPASS-Termin verknüpft. Es erfolgt keine automatische Speicherung.")
+                        Text("Der Originalgedanke bleibt erhalten und wird mit dem neuen Anchor-Termin verknüpft. Es erfolgt keine automatische Speicherung.")
                             .font(.footnote).foregroundStyle(.secondary)
                     }
                 }
@@ -718,7 +718,7 @@ struct ThoughtEditorView: View {
             Button("Termin erstellen und Gedanken verknüpfen") { createCalendarAppointment() }
             Button("Abbrechen", role: .cancel) { }
         } message: {
-            Text("Der Termin wird lokal in KOMPASS gespeichert. Der ursprüngliche Gedanke bleibt erhalten.")
+            Text("Der Termin wird lokal in Anchor gespeichert. Der ursprüngliche Gedanke bleibt erhalten.")
         }
         .confirmationDialog("Notiz endgültig löschen?", isPresented: $showDeleteConfirmation, titleVisibility: .visible) {
             Button("Endgültig löschen", role: .destructive) {

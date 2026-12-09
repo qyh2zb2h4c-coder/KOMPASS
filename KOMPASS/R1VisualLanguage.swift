@@ -100,83 +100,6 @@ struct KR1ShimmerBar: View {
 // Eine kurze, einheitliche Bewegungssprache: Hauptbereiche entfalten sich,
 // Informationsseiten nutzen das native seitliche Navigieren, Hilfsseiten
 // erhalten vor allem eine kleine Antipp-Rueckmeldung. Keine zufaelligen Effekte.
-enum KR1RouteMotion {
-    case expand, glide, subtle
-}
-
-// Native, mit ihrer Quellkachel verbundene Zoom-Navigation ab iOS 18.
-// Im Wow-Modus darf die angetippte Kachel in die neue Seite übergehen und beim
-// Zurücknavigieren wieder zu ihrer ursprünglichen Position schrumpfen.
-// Ruhig, Reduce Motion und ältere iOS-Versionen benutzen unveränderte Navigation.
-struct KR1ZoomLink<Destination: View, Label: View>: View {
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @AppStorage(KR1Motion.key) private var motion = "lebendig"
-    @Namespace private var zoomNamespace
-    private let zoomID = "kompass.card.portal"
-    private let routeMotion: KR1RouteMotion
-    private let destination: () -> Destination
-    private let label: () -> Label
-
-    init(motion: KR1RouteMotion = .expand,
-         @ViewBuilder destination: @escaping () -> Destination,
-         @ViewBuilder label: @escaping () -> Label) {
-        self.routeMotion = motion
-        self.destination = destination
-        self.label = label
-    }
-
-    @ViewBuilder var body: some View {
-        if #available(iOS 18.0, *), routeMotion == .expand, motion == "wow",
-           !reduceMotion, !ProcessInfo.processInfo.isLowPowerModeEnabled {
-            NavigationLink {
-                destination()
-                    .navigationTransition(.zoom(sourceID: zoomID, in: zoomNamespace))
-            } label: {
-                label().matchedTransitionSource(id: zoomID, in: zoomNamespace)
-            }
-        } else {
-            NavigationLink { destination() } label: { label() }
-        }
-    }
-}
-
-// Für Bereichskacheln, die ein vorhandenes SwiftUI-Sheet statt einer
-// Navigationsseite öffnen: Quellkachel und Sheet als zusammenhängender Übergang.
-struct KR1ZoomSheetButton<Destination: View, Label: View>: View {
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @AppStorage(KR1Motion.key) private var motion = "lebendig"
-    @Namespace private var zoomNamespace
-    @State private var presented = false
-    private let zoomID = "kompass.sheet.portal"
-    private let destination: () -> Destination
-    private let label: () -> Label
-
-    init(@ViewBuilder destination: @escaping () -> Destination,
-         @ViewBuilder label: @escaping () -> Label) {
-        self.destination = destination
-        self.label = label
-    }
-
-    @ViewBuilder var body: some View {
-        if #available(iOS 18.0, *), motion == "wow",
-           !reduceMotion, !ProcessInfo.processInfo.isLowPowerModeEnabled {
-            Button { presented = true } label: { label() }
-                .matchedTransitionSource(id: zoomID, in: zoomNamespace)
-                .sheet(isPresented: $presented) {
-                    destination().navigationTransition(.zoom(sourceID: zoomID, in: zoomNamespace))
-                }
-        } else {
-            Button { presented = true } label: { label() }
-                .sheet(isPresented: $presented) { destination() }
-        }
-    }
-}
-
-// Bewegte Lichtflächen für Karten, Kacheln und Buttons.
-// Im Wow-Modus deutlich kräftiger, in Lebendig spürbar, in Ruhig komplett still.
-// Helligkeitsbewegung nur INNERHALB der tatsächlichen Karten-/Buttonfläche.
-// Besonders wichtig: SwiftUI-Overlays dürfen sich nicht nach der intrinsischen
-// 150-190pt-Größe der Glow-Kreise richten, sonst übermalen sie Nachbarkarten.
 struct KR1LiveSurface: View {
     let tint: Color
     var corner: CGFloat = 23
@@ -331,28 +254,6 @@ struct KR1PressStyle: ButtonStyle {
     }
 }
 
-struct KR1Pulse: View {
-    let active: Bool
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @AppStorage(KR1Motion.key) private var motion = "lebendig"
-    @State private var expanded = false
-    var body: some View {
-        Circle()
-            .stroke(KR1Palette.cyan.opacity(active ? 0.35 : 0.13), lineWidth: 2)
-            .scaleEffect(expanded ? 1.25 : 0.77)
-            .opacity(expanded ? 0.02 : 0.8)
-            .onAppear {
-                if active && motion == "wow" && KR1Motion.shouldAnimate(reduceMotion: reduceMotion, mode: motion) {
-                    withAnimation(.easeOut(duration: 2.4).repeatForever(autoreverses: false)) { expanded = true }
-                }
-            }
-            .accessibilityHidden(true)
-            .allowsHitTesting(false)
-    }
-}
-
-
-// Kurze Auftrittschoreografie der großen Bereiche, ohne permanente Bewegung.
 private struct KR1Arrival: ViewModifier {
     let delay: Double
     @Environment(\.accessibilityReduceMotion) private var reduceMotion

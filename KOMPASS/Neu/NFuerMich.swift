@@ -402,7 +402,7 @@ struct NJournalSettingsView: View {
             Section {
                 Toggle("Journal mit Face ID schützen", isOn: $lock)
             } footer: {
-                Text("Beim Öffnen des Journals fragt KOMPASS nach Face ID oder deinem Code.")
+                Text("Beim Öffnen des Journals fragt Anchor nach Face ID oder deinem Code.")
             }
             Section {
                 Text("Deine Einträge bleiben auf deinem iPhone. Sie sind in deiner Sicherung enthalten, auch die handschriftlichen Seiten.")

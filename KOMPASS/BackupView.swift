@@ -53,7 +53,7 @@ struct BackupView: View {
                     .foregroundStyle(.secondary)
             }
             Section("Wiederherstellen") {
-                Text("Vor einem Import zeigt KOMPASS den Unterschied zu deinen aktuellen Daten. Erst nach deiner Bestätigung werden Daten ersetzt.")
+                Text("Vor einem Import zeigt Anchor den Unterschied zu deinen aktuellen Daten. Erst nach deiner Bestätigung werden Daten ersetzt.")
                     .font(.footnote)
                 Button("Backup-Datei auswählen") { importing = true }
                 if state.hasSafetyCopy {
@@ -189,7 +189,7 @@ struct BackupView: View {
                 }
             }
         }
-        .alert("KOMPASS", isPresented: Binding(get: { !message.isEmpty }, set: { if !$0 { message = "" } })) {
+        .alert("Anchor", isPresented: Binding(get: { !message.isEmpty }, set: { if !$0 { message = "" } })) {
             Button("OK") { message = "" }
         } message: { Text(message) }
     }

@@ -27,7 +27,7 @@ struct KConstellationAppointmentDetail: View {
                     KDetailAtmosphere(world: world,
                                       kicker: item.isAnnualBirthday ? "WIEDERKEHRENDER MOMENT" : "DEIN KALENDER",
                                       title: item.isAnnualBirthday ? "🎂 \(item.title)" : item.title,
-                                      subtitle: item.appleEventIdentifier == nil ? "In KOMPASS gespeichert" : "Manuell aus Apple-Kalender übernommen",
+                                      subtitle: item.appleEventIdentifier == nil ? "In Anchor gespeichert" : "Manuell aus Apple-Kalender übernommen",
                                       symbol: item.isAnnualBirthday ? "gift.fill" : "calendar.badge.clock")
                     KGlassCard(world: world, padding: 23) {
                         Text(item.displayedStart.formatted(.dateTime.weekday(.wide)).uppercased())
