@@ -4,126 +4,191 @@ import SwiftUI
 
 // MARK: - Elfmeter
 
+/// Schussarten: platziert (genau), Hammer (schnell, streut, Torwart kommt schwerer ran), Lupfer (hoher Bogen, langsam).
+enum NShotKind: String, CaseIterable { case platziert = "Platziert", hammer = "Hammer", lupfer = "Lupfer" }
+
 struct NPenaltyGame: View {
     let close: () -> Void
-    @State private var aim: CGFloat = 0.5
-    @State private var dir: CGFloat = 1
+    @State private var aim = CGPoint(x: 0.5, y: 0.5)      // 0...1 im Tor, y = 0 oben
+    @State private var aimed = false
+    @State private var kind: NShotKind = .platziert
     @State private var shooting = false
     @State private var ballT: CGFloat = 0
-    @State private var ballTarget: CGFloat = 0.5
-    @State private var keeperDive: CGFloat = 0     // -1 links, 0 Mitte, 1 rechts
-    @State private var keeperT: CGFloat = 0
+    @State private var target = CGPoint(x: 0.5, y: 0.5)
+    @State private var keeperCol: CGFloat = 0              // -1 links, 0 Mitte, 1 rechts
     @State private var keeperHigh = false
+    @State private var keeperT: CGFloat = 0
     @State private var result: String?
-    @State private var goals = 0
-    @State private var saves = 0
-    @State private var shots = 0
+    @State private var history: [Bool] = []
     @State private var net = false
     @State private var confetti = 0
     @AppStorage("kompass.n.elfmeterBest.v1") private var best = 0
+    @State private var ambience = false
     private let round = 5
-    private let timer = Timer.publish(every: 1 / 60, on: .main, in: .common).autoconnect()
+    private var goals: Int { history.filter { $0 }.count }
 
     var body: some View {
         ZStack(alignment: .topLeading) {
             LinearGradient(colors: [nColor(0x04130A), nColor(0x0B2E17)], startPoint: .top, endPoint: .bottom).ignoresSafeArea()
-            VStack(spacing: 18) {
+            VStack(spacing: 14) {
                 Text("ELFMETER").font(.system(size: 30, weight: .black).width(.expanded)).italic().foregroundStyle(.white).padding(.top, 60)
                 HStack(spacing: 6) {
                     ForEach(0..<round, id: \.self) { i in
-                        Circle().fill(i < history.count ? (history[i] ? nColor(0x3FB950) : zRed) : zLine)
-                            .frame(width: 14, height: 14)
+                        Circle().fill(i < history.count ? (history[i] ? nColor(0x3FB950) : zRed) : zLine).frame(width: 14, height: 14)
                     }
                 }
                 GeometryReader { g in
                     let w = g.size.width, h = g.size.height
                     ZStack {
-                        // Tor und Netz
                         NNetShape().stroke(Color.white.opacity(0.18), lineWidth: 1)
-                            .scaleEffect(x: net ? 1.03 : 1, y: net ? 1.06 : 1)
-                            .animation(.spring(response: 0.25, dampingFraction: 0.35), value: net)
+                            .scaleEffect(x: net ? 1.03 : 1, y: net ? 1.07 : 1, anchor: .top)
+                            .animation(.spring(response: 0.22, dampingFraction: 0.3), value: net)
+                        // Zonen-Raster dezent, damit man sieht, wohin man zielen kann
+                        Path { p in
+                            p.move(to: CGPoint(x: w / 3, y: 0)); p.addLine(to: CGPoint(x: w / 3, y: h))
+                            p.move(to: CGPoint(x: 2 * w / 3, y: 0)); p.addLine(to: CGPoint(x: 2 * w / 3, y: h))
+                            p.move(to: CGPoint(x: 0, y: h / 2)); p.addLine(to: CGPoint(x: w, y: h / 2))
+                        }
+                        .stroke(Color.white.opacity(0.06), style: StrokeStyle(lineWidth: 1, dash: [4, 6]))
                         Path { p in p.move(to: CGPoint(x: 0, y: h)); p.addLine(to: CGPoint(x: 0, y: 0)); p.addLine(to: CGPoint(x: w, y: 0)); p.addLine(to: CGPoint(x: w, y: h)) }
                             .stroke(Color.white, style: StrokeStyle(lineWidth: 7, lineCap: .round))
-                        // Zielkreis
-                        if !shooting {
-                            Circle().stroke(zPapaya, lineWidth: 3).frame(width: 30, height: 30)
-                                .shadow(color: zPapaya, radius: 8)
-                                .position(x: aim * w, y: h * 0.32)
+                        if aimed && !shooting {
+                            ZStack {
+                                Circle().stroke(zPapaya, lineWidth: 3).frame(width: 34, height: 34)
+                                Rectangle().fill(zPapaya).frame(width: 2, height: 46)
+                                Rectangle().fill(zPapaya).frame(width: 46, height: 2)
+                            }
+                            .shadow(color: zPapaya, radius: 8)
+                            .position(x: aim.x * w, y: aim.y * h)
+                            .transition(.scale.combined(with: .opacity))
                         }
-                        // Torwart
-                        NKeeper(armsUp: keeperT > 0.1)
-                            .frame(width: 76, height: 110)
-                            .rotationEffect(.degrees(Double(keeperDive * 85 * keeperT)), anchor: .bottom)
-                            .offset(x: keeperDive * w * 0.3 * keeperT, y: -(keeperHigh ? 40 : 14) * sin(keeperT * .pi * 0.9))
-                            .position(x: w / 2, y: h - 55)
-                        // Ball
-                        if shooting {
-                            let start = CGPoint(x: w / 2, y: h + 120), end = CGPoint(x: ballTarget * w, y: h * 0.32)
-                            let ctrl = CGPoint(x: (start.x + end.x) / 2, y: -40)
-                            let u = ballT, v = 1 - u
-                            NBallView(size: 44 - 18 * u, spin: Double(u) * 12)
-                                .position(x: v * v * start.x + 2 * v * u * ctrl.x + u * u * end.x,
-                                          y: v * v * start.y + 2 * v * u * ctrl.y + u * u * end.y)
+                        keeper(w: w, h: h)
+                        if shooting { ball(w: w, h: h) }
+                    }
+                    .contentShape(Rectangle())
+                    .onTapGesture { loc in
+                        guard !shooting, history.count < round else { return }
+                        withAnimation(.spring(response: 0.25, dampingFraction: 0.6)) {
+                            aim = CGPoint(x: min(1.1, max(-0.1, loc.x / w)), y: min(1, max(-0.15, loc.y / h))); aimed = true
                         }
+                        UIImpactFeedbackGenerator(style: .light).impactOccurred()
                     }
                 }
-                .frame(height: 230)
+                .frame(height: 210)
                 .padding(.horizontal, 26)
-                Text(result ?? "Tippen zum Schießen. Der Torwart ahnt die Ecke.")
+                Text(result ?? (aimed ? "Schussart wählen und schießen." : "Tippe ins Tor, wohin du schießen willst."))
                     .font(.system(size: result == nil ? 15 : 26, weight: .black)).italic()
                     .foregroundStyle(result == "TOOOR!" ? zPapaya : .white)
-                    .frame(height: 40)
-                Text("\(goals) : \(saves)").font(.system(size: 44, weight: .black).width(.condensed)).foregroundStyle(.white).monospacedDigit()
+                    .frame(height: 36)
+                HStack(spacing: 8) {
+                    ForEach(NShotKind.allCases, id: \.self) { k in
+                        Button { kind = k; NHaptic.tap() } label: {
+                            VStack(spacing: 2) {
+                                Text(k.rawValue).font(.system(size: 14, weight: .bold))
+                                Text(k == .platziert ? "genau" : (k == .hammer ? "schnell, streut" : "hoher Bogen")).font(.system(size: 11))
+                                    .foregroundStyle(kind == k ? nColor(0x0B0B0E).opacity(0.7) : zSub)
+                            }
+                            .frame(maxWidth: .infinity).frame(height: 50)
+                            .foregroundStyle(kind == k ? nColor(0x0B0B0E) : .white)
+                            .background(kind == k ? Color.white : Color.white.opacity(0.08), in: RoundedRectangle(cornerRadius: 14))
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
+                .padding(.horizontal, 20)
+                Text("\(goals) : \(history.count - goals)").font(.system(size: 40, weight: .black).width(.condensed)).foregroundStyle(.white).monospacedDigit()
                 Text("Bestwert: \(best) von \(round)").font(.system(size: 13)).foregroundStyle(zSub)
-                Spacer()
-                NPillButton(title: shots >= round ? "Neue Runde" : "Schießen", symbol: "soccerball", darkPill: false) { tap() }
-                    .disabled(shooting)
+                Spacer(minLength: 0)
+                NPillButton(title: history.count >= round ? "Neue Runde" : "Schießen", symbol: "soccerball", darkPill: false) { shoot() }
+                    .disabled(shooting || (!aimed && history.count < round))
+                    .opacity(!aimed && history.count < round ? 0.5 : 1)
                     .padding(.horizontal, 20).padding(.bottom, 20)
             }
             NConfetti(trigger: confetti).ignoresSafeArea()
             NZenClose(close: close)
         }
-        .onReceive(timer) { _ in
-            guard !shooting else { return }
-            aim += dir * 0.011
-            if aim > 0.9 || aim < 0.1 { dir *= -1 }
+        .onAppear {
+            if !NZenAudio.shared.isLooping("zen_stadion") { ambience = true; NZenAudio.shared.loop("zen_stadion", on: true, volume: 0.22) }
         }
+        .onDisappear { if ambience { NZenAudio.shared.loop("zen_stadion", on: false, volume: 0) } }
     }
 
-    @State private var history: [Bool] = []
+    // Torwart: springt in eine der sechs Zonen (links/Mitte/rechts, unten/oben)
+    private func keeper(w: CGFloat, h: CGFloat) -> some View {
+        let dx = keeperCol * w * 0.3 * keeperT
+        let lift: CGFloat = keeperHigh ? (keeperCol == 0 ? 62 : 52) : (keeperCol == 0 ? 0 : 8)
+        let up = lift * sin(min(1, keeperT) * .pi * 0.85)
+        let angle = Double(keeperCol) * (keeperHigh ? 58 : 86) * Double(keeperT)
+        let crouch: CGFloat = keeperCol == 0 && !keeperHigh ? 1 - 0.18 * keeperT : 1
+        return NKeeper(armsUp: keeperT > 0.1 && (keeperHigh || keeperCol != 0))
+            .frame(width: 78, height: 112)
+            .scaleEffect(x: keeperCol == 0 && !keeperHigh ? 1 + 0.25 * keeperT : 1, y: crouch, anchor: .bottom)
+            .rotationEffect(.degrees(angle), anchor: .bottom)
+            .offset(x: dx, y: -up)
+            .position(x: w / 2, y: h - 56)
+    }
 
-    private func tap() {
-        if shots >= round { goals = 0; saves = 0; shots = 0; history = []; result = nil; return }
-        guard !shooting else { return }
+    private func ball(w: CGFloat, h: CGFloat) -> some View {
+        let start = CGPoint(x: w / 2, y: h + 130), end = CGPoint(x: target.x * w, y: target.y * h)
+        let arc: CGFloat = kind == .lupfer ? -170 : (kind == .hammer ? end.y - 10 : -40)
+        let ctrl = CGPoint(x: (start.x + end.x) / 2, y: min(arc, end.y))
+        let u = ballT, v = 1 - u
+        return NBallView(size: 46 - 20 * u, spin: Double(u) * (kind == .hammer ? 20 : 10))
+            .position(x: v * v * start.x + 2 * v * u * ctrl.x + u * u * end.x,
+                      y: v * v * start.y + 2 * v * u * ctrl.y + u * u * end.y)
+    }
+
+    private func zone(_ p: CGPoint) -> (Int, Bool) { (p.x < 1 / 3 ? -1 : (p.x > 2 / 3 ? 1 : 0), p.y < 0.5) }
+
+    private func shoot() {
+        if history.count >= round { history = []; result = nil; aimed = false; return }
+        guard aimed, !shooting else { return }
         shooting = true; result = nil
-        ballTarget = aim; ballT = 0
-        let guess: CGFloat = Double.random(in: 0...1) < 0.55 ? (aim < 0.5 ? -1 : 1) : ([-1, 0, 1] as [CGFloat]).randomElement()!
-        keeperDive = guess; keeperHigh = Bool.random()
-        NHaptic.tap()
-        withAnimation(.timingCurve(0.2, 0.75, 0.35, 1, duration: 0.52)) { ballT = 1 }
-        withAnimation(.timingCurve(0.3, 0.7, 0.3, 1, duration: 0.6).delay(0.08)) { keeperT = 1 }
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.52) {
-            let keeperX = 0.5 + guess * 0.3
-            let saved = abs(keeperX - ballTarget) < 0.17
-            shots += 1; history.append(!saved)
-            if saved {
-                saves += 1; result = "Gehalten!"; NHaptic.heavy()
+        // Streuung je nach Schussart
+        let spread: CGFloat = kind == .hammer ? 0.09 : (kind == .platziert ? 0.035 : 0.05)
+        target = CGPoint(x: aim.x + .random(in: -spread...spread), y: aim.y + .random(in: -spread...spread))
+        // Torwart entscheidet: ahnt oft die Seite, beim Lupfer springt er meist tief
+        let (bc, bh) = zone(target)
+        let guessCol: Int = Double.random(in: 0...1) < 0.5 ? bc : [-1, 0, 1].randomElement()!
+        keeperCol = CGFloat(guessCol)
+        keeperHigh = kind == .lupfer ? Double.random(in: 0...1) < 0.3 : Bool.random()
+        let duration = kind == .hammer ? 0.32 : (kind == .platziert ? 0.5 : 0.85)
+        NZenAudio.shared.play("zen_schuss")
+        UIImpactFeedbackGenerator(style: .heavy).impactOccurred()
+        withAnimation(.timingCurve(0.2, 0.75, 0.35, 1, duration: duration)) { ballT = 1 }
+        withAnimation(.timingCurve(0.3, 0.7, 0.3, 1, duration: 0.55).delay(kind == .hammer ? 0.05 : 0.12)) { keeperT = 1 }
+        DispatchQueue.main.asyncAfter(deadline: .now() + duration) {
+            let x = target.x, y = target.y
+            let postBand: CGFloat = 0.045
+            let outside = x < -0.02 || x > 1.02 || y < -0.04
+            let post = !outside && (abs(x) < postBand || abs(x - 1) < postBand || abs(y) < postBand)
+            var goal = false
+            if outside {
+                result = y < 0 ? "Drüber!" : "Daneben!"; NZenAudio.shared.play("zen_oh", volume: 0.9)
+            } else if post {
+                result = (abs(y) < postBand ? "Latte!" : "Pfosten!"); NZenAudio.shared.play("zen_pfosten"); NZenAudio.shared.play("zen_oh", volume: 0.8); NHaptic.heavy()
             } else {
-                goals += 1; result = "TOOOR!"; net.toggle(); NHaptic.success(); NZenAudio.shared.play("zen_stadion", volume: 0.4)
-                DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) { net.toggle() }
+                let sameZone = guessCol == bc && keeperHigh == bh
+                let saved = sameZone && (kind != .hammer || Double.random(in: 0...1) < 0.55)
+                if saved {
+                    result = "Gehalten!"; NZenAudio.shared.play("zen_parade"); NZenAudio.shared.play("zen_oh", volume: 0.7); NHaptic.heavy()
+                } else {
+                    goal = true; result = "TOOOR!"; net.toggle(); NHaptic.success(); NZenAudio.shared.play("zen_tor")
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) { net.toggle() }
+                }
             }
-            if shots == round {
+            history.append(goal)
+            if history.count == round {
                 if goals > best { best = goals; NZenSieg.play(); confetti += 1 }
                 else if goals == round { confetti += 1 }
             }
-            DispatchQueue.main.asyncAfter(deadline: .now() + 1.1) {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 1.3) {
                 withAnimation(.spring(response: 0.4, dampingFraction: 0.8)) { keeperT = 0 }
-                shooting = false; ballT = 0
+                shooting = false; ballT = 0; aimed = false
             }
         }
     }
 }
-
 
 struct NNetShape: Shape {
     func path(in rect: CGRect) -> Path {
