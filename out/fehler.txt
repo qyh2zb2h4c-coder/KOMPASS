@@ -7,3 +7,9 @@ status=0
 Geraet 8670E6AF-5319-4748-8377-A0562972F623
 --- Absturz-Spuren ---
 --- Absturz-Spuren 2 ---
+2026-12-09 11:59:21.360 Df KOMPASS[26783:12ff7] [com.apple.WebKit:Process] 0x1210c40c0 - [PID=26838] WebProcessProxy::canTerminateAuxiliaryProcess: returns false (pageCount=1, remotePageCount=0, provisionalPageCount=0, suspendedPageCount=0, m_isInProcessCache=0, m_shutdownPreventingScopeCounter=0)
+2026-12-09 11:59:26.792 Df KOMPASS[26783:12ff7] [com.apple.WebKit:Process] 0x1210c40c0 - [PID=26838] WebProcessProxy::canTerminateAuxiliaryProcess: returns false (pageCount=0, remotePageCount=0, provisionalPageCount=0, suspendedPageCount=0, m_isInProcessCache=0, m_shutdownPreventingScopeCounter=1)
+2026-12-09 11:59:26.817 Df KOMPASS[26783:12ff7] [com.apple.WebKit:Process] 0x1210c40c0 - [PID=26838] WebProcessProxy::canTerminateAuxiliaryProcess: returns false (pageCount=0, remotePageCount=0, provisionalPageCount=0, suspendedPageCount=0, m_isInProcessCache=0, m_shutdownPreventingScopeCounter=1)
+2026-12-09 11:59:26.817 Df KOMPASS[26783:12ff7] [com.apple.WebKit:Process] 0x1210c40c0 - [PID=26838] WebProcessProxy::canTerminateAuxiliaryProcess: returns true
+2026-12-09 11:59:26.820 Df KOMPASS[26783:12ff7] [com.apple.WebKit:Process] 0x1210c40c0 - [PID=26838] WebProcessProxy::canTerminateAuxiliaryProcess: returns true
+2026-12-09 11:59:26.851 Df KOMPASS[26783:130d5] [com.apple.WebKit:ProcessSuspension] 0x121178540 - ProcessAssertion::acquireSync Trying to take RBS assertion 'XPCConnectionTerminationWatchdog' for process with PID=26838
