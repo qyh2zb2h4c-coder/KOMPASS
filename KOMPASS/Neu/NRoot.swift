@@ -120,7 +120,13 @@ struct NRoot: View {
                     .transition(.opacity).zIndex(5)
             }
             if intro {
-                NStartLights(stay: shot == "lights") { withAnimation(.easeOut(duration: 0.25)) { intro = false } }
+                // 3.2: Split-Clash bei jedem Oeffnen der Zentrale (antippen ueberspringt)
+                if shot == "lights" {
+                    NStartLights(stay: true) { withAnimation(.easeOut(duration: 0.25)) { intro = false } }
+                } else {
+                    NClash { withAnimation(.easeOut(duration: 0.35)) { intro = false } }
+                        .transition(.opacity)
+                }
                     .transition(.opacity).zIndex(6)
             }
             if splash {
@@ -445,7 +451,7 @@ struct NRoot: View {
                 NSLog("KTEST ipad-import n=\(n) body=\(e?.body.replacingOccurrences(of: "\n", with: " | ") ?? "-") info=\(NIPadImport.lastInfo)")
                 UserDefaults.standard.set(0, forKey: "kompass.n.journalTab.v1"); journalOpen = true
             }
-        case "zentrale", "f1", "fcn", "tor": tab = .zentrale
+        case "zentrale", "f1", "fcn", "tor", "z-elfmeter", "z-wort", "z-fidget", "z-atmen", "z-klaenge", "z-lava", "z-unten": tab = .zentrale
         case "zeit":
             let item = KAppointment(title: "Zahnarzt", start: Date().addingTimeInterval(50 * 60))
             NTravel.set(item.id, 20, appointment: item)
@@ -453,6 +459,7 @@ struct NRoot: View {
             NZentraleCache.store(fcn: FCNMatchResult(homeTeam: "1. FC Nürnberg", awayTeam: "SpVgg Greuther Fürth", homeGoals: 0, awayGoals: 0,
                                                      date: Date().addingTimeInterval(20 * 3600), matchDay: 15, isFinished: false), f1: nil)
         case "lights": tab = .zentrale; intro = true
+        case "clash": tab = .zentrale; intro = true
         case "festhalten": capture = NCaptureRequest()
         case "ich": showMe = true
         case "aufgabe": if let task = state.tasks.first(where: { $0.steps.count > 2 }) { taskPage = NTaskRef(id: task.id) }

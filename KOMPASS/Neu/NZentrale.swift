@@ -109,6 +109,11 @@ struct NZentraleHub: View {
     @State private var showF1 = false
     @State private var showFCN = false
     @State private var goal: NGoalRef?
+    @StateObject private var clock = NZenClock()
+    @EnvironmentObject private var state: AppState
+    @State private var titleTaps = 0
+    @State private var confetti = 0
+    @State private var egg: String?
     private let darkStyle = K2Style(dark: true, theme: "Mitternacht")
 
     /// Tore des FCN im laufenden Spiel, sonst nil.
@@ -118,20 +123,36 @@ struct NZentraleHub: View {
     }
 
     var body: some View {
+        ScrollViewReader { proxy in
         ScrollView {
             VStack(spacing: 12) {
                 HStack {
-                    Button(action: back) {
-                        HStack(spacing: 6) { Image(systemName: "chevron.left"); Text("KOMPASS") }
-                            .font(.system(size: 13, weight: .semibold))
-                            .foregroundStyle(nColor(0xC8C8D2))
-                            .padding(.horizontal, 12).frame(height: 40)
-                            .background(panel, in: RoundedRectangle(cornerRadius: 12))
-                            .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(panelLine))
-                    }
+                    Text("ZENTRALE").font(.system(size: 26, weight: .black).width(.expanded)).italic().foregroundStyle(.white)
+                        .onTapGesture { easterTap() }
                     Spacer()
-                    Text("ZENTRALE").font(.system(size: 22, weight: .black).width(.expanded)).italic().foregroundStyle(.white)
+                    HStack(spacing: 7) {
+                        Circle().fill(nColor(0xFF8000)).frame(width: 8, height: 8).shadow(color: nColor(0xFF8000), radius: 5)
+                        Text(clock.label).font(.system(size: 13, weight: .semibold)).monospacedDigit().foregroundStyle(.white)
+                    }
+                    .padding(.horizontal, 12).frame(height: 36)
+                    .background(Color.white.opacity(0.07), in: Capsule())
+                    .overlay(Capsule().strokeBorder(panelLine))
                 }
+                Text(egg ?? NZenSpruch.today).font(.system(size: 14)).foregroundStyle(nColor(0x9A9AA6))
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .contentTransition(.opacity)
+                Button(action: back) {
+                    HStack {
+                        Text("Zurück zum Anker").font(.system(size: 16, weight: .bold))
+                        Spacer()
+                        Image(systemName: "arrow.right").font(.system(size: 15, weight: .bold)).foregroundStyle(.white)
+                            .frame(width: 40, height: 40).background(nColor(0x16181D), in: Circle())
+                    }
+                    .foregroundStyle(nColor(0x16181D))
+                    .padding(.leading, 18).padding(.trailing, 6).frame(height: 52)
+                    .background(Color.white, in: Capsule())
+                }
+                .buttonStyle(NPressStyle())
                 Button { showF1 = true } label: { f1Card }.buttonStyle(.plain)
                 Button { showFCN = true } label: { fcnCard }.buttonStyle(.plain)
                 HStack(spacing: 10) {
@@ -139,10 +160,13 @@ struct NZentraleHub: View {
                     Button { links = true } label: { tile("Schnellzugriff", "Deine Links") }
                 }
                 .buttonStyle(.plain)
+                NZentraleExtras(startPage: startPage).id("zenExtras")
             }
             .padding(.horizontal, 16).padding(.top, 8).padding(.bottom, 120)
         }
         .scrollIndicators(.hidden)
+        .onAppear { if startPage == "z-unten" { DispatchQueue.main.asyncAfter(deadline: .now() + 1) { proxy.scrollTo("zenExtras", anchor: .top) } } }
+        }
         .background(carbon.ignoresSafeArea())
         .environment(\.colorScheme, .dark)
         .task {
@@ -158,7 +182,17 @@ struct NZentraleHub: View {
         .fullScreenCover(item: $goal) { ref in
             NGoalCelebration(score: ref.score) { goal = nil }
         }
-        .onDisappear { vm.stopLivePolling() }
+        .overlay { NConfetti(trigger: confetti).ignoresSafeArea() }
+        .onAppear { clock.begin() }
+        .onDisappear { vm.stopLivePolling(); clock.stop() }
+        .onReceive(NotificationCenter.default.publisher(for: .nShake)) { _ in
+            confetti += 1; NHaptic.success()
+            withAnimation { egg = ["Geschüttelt, nicht gerührt.", "Konfetti-Alarm!", "Und nochmal!"].randomElement() }
+        }
+        .sheet(isPresented: $clock.guardShown) {
+            NZenGuardSheet(timeUp: true, back: { clock.guardShown = false; back() }, more: { clock.extend() })
+                .environmentObject(state)
+        }
         .onChange(of: scenePhase) { _, phase in
             if phase == .active { vm.startLivePolling() } else if phase == .background { vm.stopLivePolling() }
         }
@@ -178,6 +212,16 @@ struct NZentraleHub: View {
                     .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Fertig") { links = false } } }
             }
             .preferredColorScheme(.dark)
+        }
+    }
+
+    private func easterTap() {
+        titleTaps += 1
+        UIImpactFeedbackGenerator(style: .light).impactOccurred()
+        if titleTaps % 7 == 0 {
+            confetti += 1
+            NZenSieg.play()
+            withAnimation { egg = ["Du hast das Geheimnis gefunden. Es ist: Konfetti.", "7 Mal getippt. Respekt, Ausdauer!", "Boxenfunk: Alles im grünen Bereich."].randomElement() }
         }
     }
 
@@ -401,7 +445,17 @@ struct NF1Screen: View {
         .toolbar(.hidden, for: .navigationBar)
         .task { if vm.f1CircuitInfo == nil || vm.f1LastRace == nil { await vm.loadF1() } }
         .onAppear { vm.startLivePolling() }
-        .onDisappear { vm.stopLivePolling() }
+        .overlay { NConfetti(trigger: confetti).ignoresSafeArea() }
+        .onAppear { clock.begin() }
+        .onDisappear { vm.stopLivePolling(); clock.stop() }
+        .onReceive(NotificationCenter.default.publisher(for: .nShake)) { _ in
+            confetti += 1; NHaptic.success()
+            withAnimation { egg = ["Geschüttelt, nicht gerührt.", "Konfetti-Alarm!", "Und nochmal!"].randomElement() }
+        }
+        .sheet(isPresented: $clock.guardShown) {
+            NZenGuardSheet(timeUp: true, back: { clock.guardShown = false; back() }, more: { clock.extend() })
+                .environmentObject(state)
+        }
         .fullScreenCover(isPresented: $live) { KF1LiveScreen() }
         .fullScreenCover(isPresented: $reaction) { KReaktionsTestScreen() }
         .sheet(isPresented: $vm.showPredictionSheet) { F1PredictionSheet(vm: vm, style: darkStyle) }

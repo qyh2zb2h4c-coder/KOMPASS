@@ -1,0 +1,3 @@
+Split-Clash fuer die Zentrale von Anchor.
+- index.html, clash.js, parts.js: selbst geschrieben und gezeichnet (Rennwagen eigener Entwurf ohne Marke, Ball als Ikosaeder berechnet).
+- ton/z5.mp3: F1-Vorbeifahrt und Stadionjubel aus Freesound-Aufnahmen unter CC0, selbst zusammengeschnitten.

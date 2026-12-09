@@ -33,7 +33,12 @@ targets:
   KOMPASS:
     type: application
     platform: iOS
-    sources: [KOMPASS, KOMPASSWidgetShared]
+    sources:
+      - KOMPASS
+      - KOMPASSWidgetShared
+      - path: Clash
+        type: folder
+        buildPhase: resources
     dependencies:
       - target: KOMPASSWidgets
         embed: true
@@ -93,8 +98,8 @@ targets:
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: de.kompass.privat.app
-        CURRENT_PROJECT_VERSION: 311
-        MARKETING_VERSION: 3.1.1
+        CURRENT_PROJECT_VERSION: 320
+        MARKETING_VERSION: 3.2.0
         GENERATE_INFOPLIST_FILE: YES
         OTHER_LDFLAGS: ["$(inherited)", "-weak_framework", "FoundationModels"]
   KOMPASSWidgets:
@@ -117,8 +122,8 @@ targets:
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: de.kompass.privat.app.widgets
-        CURRENT_PROJECT_VERSION: 311
-        MARKETING_VERSION: 3.1.1
+        CURRENT_PROJECT_VERSION: 320
+        MARKETING_VERSION: 3.2.0
         GENERATE_INFOPLIST_FILE: YES
         APPLICATION_EXTENSION_API_ONLY: YES
         SKIP_INSTALL: YES
