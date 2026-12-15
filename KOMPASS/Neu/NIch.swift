@@ -28,13 +28,22 @@ struct NIchScreen: View {
     var body: some View {
         NavigationStack {
             List {
-                Section {
-                    Toggle(isOn: $gamify) { row("Zentrale und Spiel-Elemente", "Zentrale, 8-Bit-Szenen, Stufen und Jubel", "gamecontroller") }
-                } header: { Text("Anchor") } footer: {
-                    Text("Aus: nur die ruhige Anchor-App zum Sortieren und Erledigen. Deine Stufe und alle Daten bleiben erhalten.")
+                if NVariante.freunde {
+                    Section("Anchor") {
+                        Button { UserDefaults.standard.set(false, forKey: NVariante.onboardedKey) } label: {
+                            row("Einführung ansehen", "So funktioniert Anchor, in einer Minute", "sparkles.rectangle.stack")
+                        }
+                        .foregroundStyle(.primary)
+                    }
+                } else {
+                    Section {
+                        Toggle(isOn: $gamify) { row("Zentrale und Spiel-Elemente", "Zentrale, 8-Bit-Szenen, Stufen und Jubel", "gamecontroller") }
+                    } header: { Text("Anchor") } footer: {
+                        Text("Aus: nur die ruhige Anchor-App zum Sortieren und Erledigen. Deine Stufe und alle Daten bleiben erhalten.")
+                    }
                 }
                 Section("Fortschritt") {
-                    if gamify {
+                    if gamify && !NVariante.freunde {
                         Button { showVault = true } label: { row("Deine Stufe", "Erfahrung, neue Welten und Moves", "sparkles") }
                             .foregroundStyle(.primary)
                     }
@@ -72,7 +81,7 @@ struct NIchScreen: View {
                     }
                     Toggle(isOn: $parallax) { row("Neigen", "Spielwelt bewegt sich mit dem iPhone", "gyroscope") }
                     Toggle(isOn: $haptics) { row("Vibration", "Kurzes Feedback beim Abhaken", "iphone.radiowaves.left.and.right") }
-                    if gamify {
+                    if gamify && !NVariante.freunde {
                         Toggle(isOn: $rewards) { row("Level geschafft", "Kurzer Jubel nach jeder erledigten Aufgabe", "flag.checkered") }
                     }
                     Toggle(isOn: $splash) { row("Splash beim Start", "Gewitter, Anker, Sonne. Antippen überspringt", "light.beacon.max") }
@@ -82,7 +91,7 @@ struct NIchScreen: View {
                             Text("Voll nur beim ersten Öffnen am Tag").tag("ersterTag")
                         } label: { row("Länge", "Danach eine schnelle Kurzfassung", "timer") }
                     }
-                    if gamify {
+                    if gamify && !NVariante.freunde {
                         Toggle(isOn: $zentraleIntro) { row("Einstieg in die Zentrale", "Rennwagen und Ball krachen ineinander", "flag.2.crossed") }
                     }
                 } header: { Text("Bewegung und Töne") } footer: {

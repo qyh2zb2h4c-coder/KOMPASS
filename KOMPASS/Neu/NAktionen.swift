@@ -393,10 +393,10 @@ enum KQuickAction {
 
     static func url(for type: String) -> URL? {
         switch type {
-        case "de.kompass.capture": return URL(string: "kompass://capture")
-        case "de.kompass.next": return URL(string: "kompass://now")
-        case "de.kompass.timers": return URL(string: "kompass://timers")
-        case "de.kompass.medication": return URL(string: "kompass://medication")
+        case "de.kompass.capture": return URL(string: "\(KWidgetConstants.scheme)://capture")
+        case "de.kompass.next": return URL(string: "\(KWidgetConstants.scheme)://now")
+        case "de.kompass.timers": return URL(string: "\(KWidgetConstants.scheme)://timers")
+        case "de.kompass.medication": return URL(string: "\(KWidgetConstants.scheme)://medication")
         default: return nil
         }
     }

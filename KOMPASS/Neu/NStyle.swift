@@ -33,7 +33,18 @@ enum NPrefs {
 /// 3.3: Ein Schalter fuer alles Spielerische (Zentrale, 8-Bit-Szenen, Stufen, Jubel).
 /// Aus = die ruhige Anchor-App, wie sie spaeter auch Freunde bekommen.
 enum NGamify {
-    static var on: Bool { NPrefs.bool(NPrefs.gamification, default: true) }
+    static var on: Bool { NVariante.freunde ? false : NPrefs.bool(NPrefs.gamification, default: true) }
+}
+
+/// Freunde-Version: eigener Build (Bedingung FREUNDE in project-freunde.yml) ohne Zentrale,
+/// ohne Spiel-Elemente und ohne persoenliche Voreinstellungen, mit Einfuehrung beim ersten Start.
+enum NVariante {
+    #if FREUNDE
+    static let freunde = true
+    #else
+    static let freunde = false
+    #endif
+    static let onboardedKey = "kompass.n.onboarded.v1"
 }
 
 func nColor(_ hex: UInt32, _ alpha: Double = 1) -> Color {

@@ -6,7 +6,15 @@ import ActivityKit
 // W-01: Ausschliesslich Anzeige-Daten fuer Widgets. Bestehende AppState-/Kalender-
 // und Backup-Modelle werden NICHT in die Extension gegeben oder veraendert.
 enum KWidgetConstants {
+    // Freunde-Version: eigene App-Gruppe und eigenes URL-Schema, damit beide Apps
+    // nebeneinander auf einem iPhone laufen koennen, ohne sich Daten oder Links zu teilen.
+    #if FREUNDE
+    static let defaultSuite = "group.de.anchor.freunde.app"
+    static let scheme = "anchorfreunde"
+    #else
     static let defaultSuite = "group.de.kompass.privat.app"
+    static let scheme = "kompass"
+    #endif
     // SideStore schreibt die tatsaechlich registrierte App-Gruppe als "ALTAppGroups" in die
     // Info.plist (oft mit angehaengter Team-ID). App und Widget lesen dieselbe Gruppe,
     // sonst bleibt das Widget leer. Ohne Eintrag gilt die feste Kennung.
@@ -152,14 +160,14 @@ struct KFocusActivityAttributes: ActivityAttributes {
 #endif
 
 enum KWidgetLink {
-    static let now = URL(string: "kompass://now")!
-    static let thought = URL(string: "kompass://thought")!
-    static let calendar = URL(string: "kompass://calendar")!
-    static let medication = URL(string: "kompass://medication")!
+    static let now = URL(string: "\(KWidgetConstants.scheme)://now")!
+    static let thought = URL(string: "\(KWidgetConstants.scheme)://thought")!
+    static let calendar = URL(string: "\(KWidgetConstants.scheme)://calendar")!
+    static let medication = URL(string: "\(KWidgetConstants.scheme)://medication")!
     static func timer(_ device: String) -> URL {
         var parts = URLComponents()
-        parts.scheme = "kompass"; parts.host = "timer"; parts.path = "/" + device
-        return parts.url ?? URL(string: "kompass://timer")!
+        parts.scheme = KWidgetConstants.scheme; parts.host = "timer"; parts.path = "/" + device
+        return parts.url ?? URL(string: "\(KWidgetConstants.scheme)://timer")!
     }
-    static func focus(_ id: UUID) -> URL { URL(string: "kompass://focus/\(id.uuidString)")! }
+    static func focus(_ id: UUID) -> URL { URL(string: "\(KWidgetConstants.scheme)://focus/\(id.uuidString)")! }
 }

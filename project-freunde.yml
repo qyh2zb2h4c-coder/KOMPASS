@@ -1,0 +1,139 @@
+# Freunde-Version von Anchor: gleiche Quellen, Bedingung FREUNDE, eigene Kennungen.
+# Bauen: xcodegen generate --spec project-freunde.yml
+name: KOMPASS
+options:
+  bundleIdPrefix: de.anchor.freunde
+settings:
+  base:
+    IPHONEOS_DEPLOYMENT_TARGET: '17.0'
+    SWIFT_VERSION: '5.0'
+    TARGETED_DEVICE_FAMILY: '1'
+    GENERATE_INFOPLIST_FILE: YES
+    INFOPLIST_KEY_UIApplicationSceneManifest_Generation: YES
+    INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents: YES
+    INFOPLIST_KEY_UILaunchScreen_Generation: YES
+    INFOPLIST_KEY_CFBundleDisplayName: Anchor
+    SUPPORTS_MACCATALYST: NO
+    CODE_SIGNING_ALLOWED: NO
+    ASSETCATALOG_COMPILER_GENERATE_SWIFT_ASSET_SYMBOL_EXTENSIONS: NO
+    ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+    ASSETCATALOG_COMPILER_ALTERNATE_APPICON_NAMES: "AppIconZen AppIconNoir AppIconSunset AppIconForest AppIconLavender AppIconMono AppIconKlarNah"
+packages:
+  MLXSwiftLM:
+    url: https://github.com/ml-explore/mlx-swift-lm
+    minorVersion: 3.33.0
+  MLXSwift:
+    url: https://github.com/ml-explore/mlx-swift
+    minorVersion: 0.33.0
+  SwiftHuggingFace:
+    url: https://github.com/huggingface/swift-huggingface
+    from: 0.9.0
+  SwiftTransformers:
+    url: https://github.com/huggingface/swift-transformers
+    from: 1.3.0
+targets:
+  KOMPASS:
+    type: application
+    platform: iOS
+    sources:
+      - KOMPASS
+      - KOMPASSWidgetShared
+      - path: Clash
+        type: folder
+        buildPhase: resources
+    dependencies:
+      - target: KOMPASSWidgets
+        embed: true
+      - package: MLXSwiftLM
+        product: MLXLLM
+      - package: MLXSwiftLM
+        product: MLXLMCommon
+      - package: MLXSwift
+        product: MLX
+      - package: SwiftHuggingFace
+        product: HuggingFace
+      - package: SwiftTransformers
+        product: Tokenizers
+    info:
+      path: KOMPASS/Info.plist
+      properties:
+        CFBundleDisplayName: Anchor
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        LSRequiresIPhoneOS: true
+        UISupportedInterfaceOrientations:
+          - UIInterfaceOrientationPortrait
+          - UIInterfaceOrientationLandscapeLeft
+          - UIInterfaceOrientationLandscapeRight
+        UILaunchScreen: {}
+        NSSupportsLiveActivities: true
+        UIFileSharingEnabled: true
+        NSFaceIDUsageDescription: 'Anchor schützt dein Journal auf Wunsch mit Face ID.'
+        LSSupportsOpeningDocumentsInPlace: true
+        NSMicrophoneUsageDescription: 'Anchor benötigt das Mikrofon nur, wenn du einen Gedanken einsprechen möchtest.'
+        NSSpeechRecognitionUsageDescription: 'Anchor wandelt deine Sprache auf deinen Wunsch in bearbeitbaren Text um.'
+        NSCalendarsFullAccessUsageDescription: 'Anchor zeigt deine Termine live, rechnet Countdown und Losgeh-Zeit aus und speichert neue Termine im Apple-Kalender.'
+        NSLocationWhenInUseUsageDescription: 'Anchor berechnet mit Apple Karten, wann du zu einem Termin losgehen musst. Der Standort wird nur dafür und nur während der Nutzung verwendet.'
+        NSUserNotificationsUsageDescription: 'Anchor erinnert dich an Medikamente und wichtige Aufgaben.'
+        UIApplicationShortcutItems:
+          - UIApplicationShortcutItemType: de.kompass.capture
+            UIApplicationShortcutItemTitle: Festhalten
+            UIApplicationShortcutItemIconType: UIApplicationShortcutIconTypeAdd
+          - UIApplicationShortcutItemType: de.kompass.next
+            UIApplicationShortcutItemTitle: Nächster Schritt
+            UIApplicationShortcutItemIconType: UIApplicationShortcutIconTypePlay
+          - UIApplicationShortcutItemType: de.kompass.timers
+            UIApplicationShortcutItemTitle: Haushaltstimer
+            UIApplicationShortcutItemIconType: UIApplicationShortcutIconTypeTime
+          - UIApplicationShortcutItemType: de.kompass.medication
+            UIApplicationShortcutItemTitle: Medikation
+            UIApplicationShortcutItemIconType: UIApplicationShortcutIconTypeConfirmation
+        CFBundleURLTypes:
+          - CFBundleURLName: de.anchor.freunde.app
+            CFBundleURLSchemes:
+              - anchorfreunde
+    entitlements:
+      path: KOMPASS/KOMPASS.entitlements
+      properties:
+        com.apple.security.application-groups:
+          - group.de.anchor.freunde.app
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: de.anchor.freunde.app
+        SWIFT_ACTIVE_COMPILATION_CONDITIONS: "$(inherited) FREUNDE"
+        CURRENT_PROJECT_VERSION: 100
+        MARKETING_VERSION: 1.0
+        GENERATE_INFOPLIST_FILE: YES
+        OTHER_LDFLAGS: ["$(inherited)", "-weak_framework", "FoundationModels"]
+  KOMPASSWidgets:
+    type: app-extension
+    platform: iOS
+    sources: [KOMPASSWidgets, KOMPASSWidgetShared]
+    info:
+      path: KOMPASSWidgets/Info.plist
+      properties:
+        CFBundleDisplayName: Anchor Widgets
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.widgetkit-extension
+    entitlements:
+      path: KOMPASSWidgets/KOMPASSWidgets.entitlements
+      properties:
+        com.apple.security.application-groups:
+          - group.de.anchor.freunde.app
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: de.anchor.freunde.app.widgets
+        SWIFT_ACTIVE_COMPILATION_CONDITIONS: "$(inherited) FREUNDE"
+        CURRENT_PROJECT_VERSION: 100
+        MARKETING_VERSION: 1.0
+        GENERATE_INFOPLIST_FILE: YES
+        APPLICATION_EXTENSION_API_ONLY: YES
+        SKIP_INSTALL: YES
+        INFOPLIST_KEY_UIApplicationSceneManifest_Generation: NO
+        INFOPLIST_KEY_UILaunchScreen_Generation: NO
+        INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents: NO
+        INFOPLIST_KEY_CFBundleDisplayName: 'Anchor Widgets'
+        ASSETCATALOG_COMPILER_APPICON_NAME: ''
+        ASSETCATALOG_COMPILER_ALTERNATE_APPICON_NAMES: ''

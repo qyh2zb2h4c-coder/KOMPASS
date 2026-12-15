@@ -208,7 +208,7 @@ private struct KFocusActivityWidget: Widget {
             .padding(16)
             .activityBackgroundTint(AW.ink)
             .activitySystemActionForegroundColor(.white)
-            .widgetURL(URL(string: "kompass://focus/" + context.attributes.taskID))
+            .widgetURL(URL(string: "\(KWidgetConstants.scheme)://focus/" + context.attributes.taskID))
         } dynamicIsland: { context in
             DynamicIsland {
                 DynamicIslandExpandedRegion(.leading) {
@@ -232,7 +232,7 @@ private struct KFocusActivityWidget: Widget {
             } minimal: {
                 AWOrb(size: 12)
             }
-            .widgetURL(URL(string: "kompass://focus/" + context.attributes.taskID))
+            .widgetURL(URL(string: "\(KWidgetConstants.scheme)://focus/" + context.attributes.taskID))
         }
     }
 

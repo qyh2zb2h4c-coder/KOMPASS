@@ -205,7 +205,7 @@ struct NNowScreen: View {
     @ViewBuilder private var transitionCard: some View {
         if let item = soon { NTimeCard(item: item, capture: capture) }
         if NGamify.on, let event = zentraleSoon {
-            NZentraleSoonCard(item: event) { openURL(URL(string: "kompass://zentrale")!) }
+            NZentraleSoonCard(item: event) { openURL(URL(string: "\(KWidgetConstants.scheme)://zentrale")!) }
         }
     }
 
@@ -413,7 +413,7 @@ struct NNowScreen: View {
 
     /// 2.6: Ein Satz fuer dich, fuehrt ins Journal ("Fuer mich").
     private var forYouCard: some View {
-        Button { openURL(URL(string: "kompass://journal")!) } label: {
+        Button { openURL(URL(string: "\(KWidgetConstants.scheme)://journal")!) } label: {
             HStack(alignment: .center, spacing: 14) {
                 Image(systemName: "heart.text.square.fill").font(.system(size: 30)).foregroundStyle(.white.opacity(0.9))
                 VStack(alignment: .leading, spacing: 4) {

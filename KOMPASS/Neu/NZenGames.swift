@@ -24,6 +24,7 @@ struct NPenaltyGame: View {
     @State private var confetti = 0
     @AppStorage("kompass.n.elfmeterBest.v1") private var best = 0
     @State private var ambience = false
+    @State private var goalSize = CGSize(width: 320, height: 210)
     private let round = 5
     private var goals: Int { history.filter { $0 }.count }
 
@@ -66,6 +67,8 @@ struct NPenaltyGame: View {
                         if shooting { ball(w: w, h: h) }
                     }
                     .contentShape(Rectangle())
+                    .onAppear { goalSize = g.size }
+                    .onChange(of: g.size) { _, v in goalSize = v }
                     .onTapGesture { loc in
                         guard !shooting, history.count < round else { return }
                         withAnimation(.spring(response: 0.25, dampingFraction: 0.6)) {
@@ -113,19 +116,71 @@ struct NPenaltyGame: View {
         .onDisappear { if ambience { NZenAudio.shared.loop("zen_stadion", on: false, volume: 0) } }
     }
 
-    // Torwart: springt in eine der sechs Zonen (links/Mitte/rechts, unten/oben)
+    // Torwart: springt in eine der sechs Zonen (links/Mitte/rechts, unten/oben).
+    // Fix (Backlog 3.2.1): Pose und Trefferpruefung kommen aus derselben Rechnung (keeperPose),
+    // damit jeder Koerperteil, der sichtbar am Ball ist, auch wirklich haelt.
+    private struct KeeperPose { var dx: CGFloat; var up: CGFloat; var angle: Double; var sx: CGFloat; var sy: CGFloat }
+
+    private func keeperPose(t: CGFloat) -> KeeperPose {
+        let t = min(1, max(0, t))
+        let side = keeperCol != 0
+        // Die Fuesse bleiben nah an der Mitte, der Koerper streckt sich zur Seite ins Eck.
+        let dx = keeperCol * 0.14 * t
+        let lift: CGFloat = keeperHigh ? (side ? 80 : 62) : (side ? 4 : 0)
+        let up = lift * sin(t * .pi / 2)
+        let angle = Double(keeperCol) * (keeperHigh ? 50 : 72) * Double(t)
+        let squat = !side && !keeperHigh
+        return KeeperPose(dx: dx, up: up, angle: angle, sx: squat ? 1 + 0.25 * t : 1, sy: squat ? 1 - 0.18 * t : 1)
+    }
+
     private func keeper(w: CGFloat, h: CGFloat) -> some View {
-        let dx = keeperCol * w * 0.3 * keeperT
-        let lift: CGFloat = keeperHigh ? (keeperCol == 0 ? 62 : 52) : (keeperCol == 0 ? 0 : 8)
-        let up = lift * sin(min(1, keeperT) * .pi * 0.85)
-        let angle = Double(keeperCol) * (keeperHigh ? 58 : 86) * Double(keeperT)
-        let crouch: CGFloat = keeperCol == 0 && !keeperHigh ? 1 - 0.18 * keeperT : 1
+        let pose = keeperPose(t: keeperT)
         return NKeeper(armsUp: keeperT > 0.1 && (keeperHigh || keeperCol != 0))
             .frame(width: 78, height: 112)
-            .scaleEffect(x: keeperCol == 0 && !keeperHigh ? 1 + 0.25 * keeperT : 1, y: crouch, anchor: .bottom)
-            .rotationEffect(.degrees(angle), anchor: .bottom)
-            .offset(x: dx, y: -up)
+            .scaleEffect(x: pose.sx, y: pose.sy, anchor: .bottom)
+            .rotationEffect(.degrees(pose.angle), anchor: .bottom)
+            .offset(x: pose.dx * w, y: -pose.up)
             .position(x: w / 2, y: h - 56)
+    }
+
+    /// Koerper des Torwarts als Kreise (Kopf, Rumpf, Beine, Arme, Handschuhe) in der Endpose,
+    /// in Tor-Pixeln. Gleiche Masse wie NKeeper (64 x 92 Einheiten auf 78 x 112 Punkte).
+    private func keeperBody(w: CGFloat, h: CGFloat) -> [(CGPoint, CGFloat, Bool)] {
+        let pose = keeperPose(t: 1)
+        let ux: CGFloat = 78 / 64, uy: CGFloat = 112 / 92
+        let armsUp = keeperHigh || keeperCol != 0
+        let handY: CGFloat = (armsUp ? 4 : 30) + 8
+        var parts: [(CGFloat, CGFloat, CGFloat, Bool)] = [(32, 22, 10, false)]               // Kopf
+        for y in stride(from: CGFloat(36), through: 62, by: 8) {                              // Rumpf
+            for x in [CGFloat(22), 32, 42] { parts.append((x, y, 8, false)) }
+        }
+        for y in [CGFloat(68), 78, 88] { parts.append((24, y, 6, false)); parts.append((40, y, 6, false)) }   // Beine
+        for (sx, hx) in [(CGFloat(20), CGFloat(4)), (CGFloat(44), CGFloat(60))] {                 // Arme
+            for k in 1...3 {
+                let f = CGFloat(k) / 4
+                parts.append((sx + (hx - sx) * f, 38 + (handY - 38) * f, 6, false))
+            }
+            parts.append((hx, handY, 9, true))                                                // Handschuh
+        }
+        let rad = pose.angle * .pi / 180
+        let c = CGFloat(cos(rad)), sn = CGFloat(sin(rad))
+        // Rahmen 78 x 112, Drehpunkt unten Mitte, Rahmenmitte bei (w/2 + dx, h - 56 - up)
+        let foot = CGPoint(x: w / 2 + pose.dx * w, y: h - pose.up)
+        return parts.map { part in
+            let lx = (part.0 * ux - 39) * pose.sx, ly = (part.1 * uy - 112) * pose.sy
+            let p = CGPoint(x: foot.x + c * lx - sn * ly, y: foot.y + sn * lx + c * ly)
+            return (p, part.2 * ux, part.3)
+        }
+    }
+
+    /// Haelt der Torwart den Ball? 0 = vorbei, 1 = Koerper, 2 = Handschuh.
+    private func keeperTouch(_ ball: CGPoint, w: CGFloat, h: CGFloat) -> Int {
+        let ballRadius: CGFloat = 13
+        var best = 0
+        for (p, r, glove) in keeperBody(w: w, h: h) where hypot(ball.x - p.x, ball.y - p.y) < r + ballRadius * 0.85 {
+            best = max(best, glove ? 2 : 1)
+        }
+        return best
     }
 
     private func ball(w: CGFloat, h: CGFloat) -> some View {
@@ -148,7 +203,7 @@ struct NPenaltyGame: View {
         let spread: CGFloat = kind == .hammer ? 0.09 : (kind == .platziert ? 0.035 : 0.05)
         target = CGPoint(x: aim.x + .random(in: -spread...spread), y: aim.y + .random(in: -spread...spread))
         // Torwart entscheidet: ahnt oft die Seite, beim Lupfer springt er meist tief
-        let (bc, bh) = zone(target)
+        let (bc, _) = zone(target)
         let guessCol: Int = Double.random(in: 0...1) < 0.5 ? bc : [-1, 0, 1].randomElement()!
         keeperCol = CGFloat(guessCol)
         keeperHigh = kind == .lupfer ? Double.random(in: 0...1) < 0.3 : Bool.random()
@@ -168,8 +223,9 @@ struct NPenaltyGame: View {
             } else if post {
                 result = (abs(y) < postBand ? "Latte!" : "Pfosten!"); NZenAudio.shared.play("zen_pfosten"); NZenAudio.shared.play("zen_oh", volume: 0.8); NHaptic.heavy()
             } else {
-                let sameZone = guessCol == bc && keeperHigh == bh
-                let saved = sameZone && (kind != .hammer || Double.random(in: 0...1) < 0.55)
+                // Jeder Koerperteil zaehlt. Ein Hammer kann nur durch die Handschuhe durchrutschen.
+                let touch = keeperTouch(CGPoint(x: x * goalSize.width, y: y * goalSize.height), w: goalSize.width, h: goalSize.height)
+                let saved = touch == 2 ? (kind != .hammer || Double.random(in: 0...1) < 0.7) : touch == 1
                 if saved {
                     result = "Gehalten!"; NZenAudio.shared.play("zen_parade"); NZenAudio.shared.play("zen_oh", volume: 0.7); NHaptic.heavy()
                 } else {

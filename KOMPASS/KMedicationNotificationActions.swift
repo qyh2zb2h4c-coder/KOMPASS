@@ -62,7 +62,7 @@ final class KOMPASSNotificationAppDelegate: NSObject, UIApplicationDelegate, UNU
         // 2.6: Abend-Impuls oeffnet das Journal
         if request.identifier == NJournalSettings.notificationID {
             Task { @MainActor in
-                let url = URL(string: "kompass://journal")!
+                let url = URL(string: "\(KWidgetConstants.scheme)://journal")!
                 KQuickAction.pending = url
                 NotificationCenter.default.post(name: KQuickAction.note, object: url)
                 completionHandler()

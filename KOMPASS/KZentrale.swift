@@ -1731,8 +1731,8 @@ struct LinksPanel: View {
         ("WhatsApp",      "message.fill",         "whatsapp://",      Color(red: 0.1, green: 0.75, blue: 0.35)),
         ("YouTube",       "play.rectangle.fill",  "youtube://",       Color(red: 0.9, green: 0.1, blue: 0.1)),
         ("Maps",          "map.fill",              "maps://",          Color(red: 0.0, green: 0.48, blue: 1.0)),
-        ("Anchor Suche", "magnifyingglass",       "kompass://search", .purple),
-        ("Mein Jetzt",    "house.fill",            "kompass://now",    .orange)
+        ("Anchor Suche", "magnifyingglass",       "\(KWidgetConstants.scheme)://search", .purple),
+        ("Mein Jetzt",    "house.fill",            "\(KWidgetConstants.scheme)://now",    .orange)
     ]
 
     var body: some View {

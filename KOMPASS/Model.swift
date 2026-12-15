@@ -163,7 +163,7 @@ struct JournalEntry: Identifiable, Codable {
 
 struct SettingsData: Codable {
     var theme: String = "Mitternacht"
-    var dailyDoseLabel: String = "Elvanse"
+    var dailyDoseLabel: String = NVariante.freunde ? "" : "Elvanse"
     var reminderHour: Int = 8
     var reminderMinute: Int = 0
     var stock: Int = 30
@@ -184,7 +184,7 @@ struct SettingsData: Codable {
     init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         theme = try c.decodeIfPresent(String.self, forKey: .theme) ?? "Mitternacht"
-        dailyDoseLabel = try c.decodeIfPresent(String.self, forKey: .dailyDoseLabel) ?? "Elvanse"
+        dailyDoseLabel = try c.decodeIfPresent(String.self, forKey: .dailyDoseLabel) ?? (NVariante.freunde ? "" : "Elvanse")
         reminderHour = try c.decodeIfPresent(Int.self, forKey: .reminderHour) ?? 8
         reminderMinute = try c.decodeIfPresent(Int.self, forKey: .reminderMinute) ?? 0
         stock = try c.decodeIfPresent(Int.self, forKey: .stock) ?? 30
