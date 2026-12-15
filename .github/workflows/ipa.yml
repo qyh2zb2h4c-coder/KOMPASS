@@ -3,9 +3,12 @@ name: Build KOMPASS IPA
 
 on:
   workflow_dispatch:
-  # Anchor 3.5: Auch ein Tag "anchor-*" startet den IPA-Build (ohne API-Zugang ausloesbar).
-  push:
-    tags: ['anchor-*']
+    inputs:
+      variante:
+        description: 'Welche App? anchor = meine Version, freunde = Freunde-Version'
+        type: choice
+        options: [anchor, freunde]
+        default: anchor
 
 permissions:
   contents: write
@@ -49,7 +52,13 @@ jobs:
         run: xcodebuild -downloadComponent MetalToolchain || echo 'bereits vorhanden'
 
       - name: Xcode Projekt erstellen
-        run: xcodegen generate
+        shell: bash
+        run: |
+          if [ "${{ inputs.variante }}" = "freunde" ]; then
+            xcodegen generate --spec project-freunde.yml
+          else
+            xcodegen generate
+          fi
 
       - name: App kompilieren
         shell: bash
@@ -129,7 +138,11 @@ jobs:
           }
 
           # Neue Kennung auch fuer wiederholte Ausfuehrungen eines Builds.
-          TAG="iphone-build-${GITHUB_RUN_NUMBER}-attempt-${GITHUB_RUN_ATTEMPT}"
+          if [ "${{ inputs.variante }}" = "freunde" ]; then
+            TAG="freunde-build-${GITHUB_RUN_NUMBER}-attempt-${GITHUB_RUN_ATTEMPT}"
+          else
+            TAG="iphone-build-${GITHUB_RUN_NUMBER}-attempt-${GITHUB_RUN_ATTEMPT}"
+          fi
           IPA_SHA256=$(shasum -a 256 KOMPASS.ipa | awk '{print $1}')
           IPA_SIZE=$(stat -f '%z' KOMPASS.ipa)
 

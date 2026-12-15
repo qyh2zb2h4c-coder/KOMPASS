@@ -87,7 +87,7 @@ struct KStartFocusIntent: AppIntent {
 
     @MainActor
     func perform() async throws -> some IntentResult {
-        let url = URL(string: "kompass://fokus")!
+        let url = URL(string: "\(KWidgetConstants.scheme)://fokus")!
         KQuickAction.pending = url
         NotificationCenter.default.post(name: KQuickAction.note, object: url)
         return .result()

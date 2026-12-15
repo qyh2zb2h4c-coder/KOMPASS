@@ -36,7 +36,10 @@ struct NRoot: View {
     @AppStorage(NPrefs.motion) private var motionLevel = "lebendig"
     @AppStorage(NPrefs.rewards) private var rewards = true
     @AppStorage(NPrefs.zentraleIntro) private var zentraleIntro = true
-    @AppStorage(NPrefs.gamification) private var gamify = true
+    @AppStorage(NPrefs.gamification) private var gamifyPref = true
+    @AppStorage(NVariante.onboardedKey) private var onboarded = false
+    /// Spiel-Elemente an? In der Freunde-Version nie.
+    private var gamify: Bool { gamifyPref && !NVariante.freunde }
     @AppStorage("kompass.today.manualFocus.v1") private var widgetManualFocus = false
     @AppStorage("kompass.today.focusIDs.v1") private var widgetFocusIDs = ""
 
@@ -132,6 +135,12 @@ struct NRoot: View {
                 }
                 .transition(.opacity).zIndex(6)
             }
+            if NVariante.freunde && !onboarded && shot == nil {
+                NWillkommen { withAnimation(.easeInOut(duration: 0.4)) { onboarded = true } }
+                    .environment(\.nPalette, palette)
+                    .transition(.opacity)
+                    .zIndex(7)
+            }
             if splash {
                 NAnchorSplash(stay: shot == "splash") { splash = false }
                     .zIndex(8)
@@ -152,7 +161,8 @@ struct NRoot: View {
             }
         }
         .onReceive(NotificationCenter.default.publisher(for: .nSplashOrb)) { note in
-            guard let from = note.object as? CGPoint, let to = NSplashHandoff.target, tab == .jetzt else { return }
+            guard let from = note.object as? CGPoint, let to = NSplashHandoff.target, tab == .jetzt,
+                  !NVariante.freunde || onboarded else { return }
             splashFlight = NOrbFlight(from: from, to: to, size: 24, splash: true)
         }
         .environment(\.nPalette, palette)
@@ -235,7 +245,7 @@ struct NRoot: View {
             if let scan = KApplianceScan.takePending() { scanPopup = scan }
         }
         .onChange(of: widgetManualFocus) { _, _ in publishWidgets() }
-        .onChange(of: gamify) { _, on in if !on && tab == .zentrale { tab = .jetzt } }
+        .onChange(of: gamifyPref) { _, on in if !on && tab == .zentrale { tab = .jetzt } }
         .onChange(of: widgetFocusIDs) { _, _ in publishWidgets() }
         .onAppear {
             KWidgetRuntimeState.current = state
@@ -411,7 +421,7 @@ struct NRoot: View {
     }
 
     private func handle(_ url: URL) {
-        guard url.scheme?.lowercased() == "kompass" else { return }
+        guard url.scheme?.lowercased() == KWidgetConstants.scheme else { return }
         splash = false
         switch url.host?.lowercased() {
         case "now": tab = .jetzt

@@ -139,6 +139,7 @@ final class NAppleCalendar: ObservableObject {
     }
 
     static func isSportsFeed(_ c: EKCalendar) -> Bool {
+        if NVariante.freunde { return false }   // Freunde-Version hat keine Zentrale: alle Kalender zeigen
         let t = c.title
         let sports = ["Nürnberg", "Nuernberg", "FCN", "1. FC", "Club", "Formel 1", "Formula 1", "F1", "Grand Prix"].contains { t.localizedCaseInsensitiveContains($0) }
         return sports && (c.type == .subscription || !c.allowsContentModifications)
