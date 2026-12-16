@@ -21,6 +21,7 @@ struct NIchScreen: View {
     @AppStorage(NPrefs.haptics) private var haptics = true
     @AppStorage(NPrefs.gamification) private var gamify = true
     @AppStorage(NPrefs.splashMode) private var splashMode = "immer"
+    @AppStorage(NDrift.key) private var driftMinutes = 5
     @State private var showTimers = false
     @State private var showVault = false
     @State private var showReview = false
@@ -85,6 +86,12 @@ struct NIchScreen: View {
                         Toggle(isOn: $rewards) { row("Level geschafft", "Kurzer Jubel nach jeder erledigten Aufgabe", "flag.checkered") }
                     }
                     Toggle(isOn: $splash) { row("Splash beim Start", "Gewitter, Anker, Sonne. Antippen überspringt", "light.beacon.max") }
+                    Picker(selection: $driftMinutes) {
+                        Text("Aus").tag(0)
+                        Text("Nach 3 Min.").tag(3)
+                        Text("Nach 5 Min.").tag(5)
+                        Text("Nach 10 Min.").tag(10)
+                    } label: { row("Drift-Check im Fokus", "Fragt sanft nach, wenn das Handy still liegt oder du woanders bist", "figure.walk.motion") }
                     if splash {
                         Picker(selection: $splashMode) {
                             Text("Immer in voller Länge").tag("immer")

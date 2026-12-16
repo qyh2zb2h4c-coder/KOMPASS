@@ -48,6 +48,7 @@ struct NPlanScreen: View {
                         NHeader(title: "Plan", subtitle: "Was ansteht", onMe: showMe)
                         segments
                         weekStrip
+                        NLaterBoxRow()
                         content
                         HStack(spacing: 10) {
                             Button { addTask = true } label: { Label("Aufgabe", systemImage: "plus") }

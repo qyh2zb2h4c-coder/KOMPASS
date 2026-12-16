@@ -68,6 +68,7 @@ struct NRoot: View {
     @State private var review: NReviewRef?
     @State private var sparks: Date?
     @State private var splashFlight: NOrbFlight?
+    @State private var comeback: NComeback?
     @Namespace private var tabNS
     @Namespace private var zoomNS
 
@@ -160,6 +161,11 @@ struct NRoot: View {
                 .zIndex(9)
             }
         }
+        .sheet(item: $comeback) { item in
+            NComebackSheet(days: item.days, boxed: item.boxed) { id in session = .focus(id) }
+                .environment(\.nPalette, palette)
+                .presentationDetents([.large])
+        }
         .onReceive(NotificationCenter.default.publisher(for: .nSplashOrb)) { note in
             guard let from = note.object as? CGPoint, let to = NSplashHandoff.target, tab == .jetzt,
                   !NVariante.freunde || onboarded else { return }
@@ -237,6 +243,7 @@ struct NRoot: View {
             for id in KStepIntentHook.drain() { NWidgetSteps.complete(id) }
             if let url = KQuickAction.take() { handle(url) }
             checkReview()
+            checkComeback()
             if shot == nil { NAutoBackup.runIfDue(state) }
             if shot == nil { pullIPad() }
             NAppleCalendar.shared.reload()
@@ -248,6 +255,7 @@ struct NRoot: View {
         .onChange(of: gamifyPref) { _, on in if !on && tab == .zentrale { tab = .jetzt } }
         .onChange(of: widgetFocusIDs) { _, _ in publishWidgets() }
         .onAppear {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 1) { checkComeback() }
             KWidgetRuntimeState.current = state
             NAppearance.apply()
             NStufe.migrate()
@@ -420,6 +428,17 @@ struct NRoot: View {
         KWidgetBridge.publish(tasks: state.tasks, settings: state.settings, appointments: NCalendarMerge.entries)
     }
 
+    /// 4.0: Nach drei oder mehr Tagen Pause freundlich begruessen und Altes in die Spaeter-Kiste legen.
+    private func checkComeback() {
+        guard shot == nil, !NVariante.freunde || onboarded, comeback == nil else { return }
+        // Erst nach dem Splash, damit die Begruessung ihn nicht verdeckt.
+        if splash { DispatchQueue.main.asyncAfter(deadline: .now() + 1) { checkComeback() }; return }
+        if let result = NLaterBox.comeback(state) {
+            comeback = NComeback(days: result.days, boxed: result.boxed)
+            publishWidgets()
+        }
+    }
+
     private func handle(_ url: URL) {
         guard url.scheme?.lowercased() == KWidgetConstants.scheme else { return }
         splash = false
@@ -543,4 +562,10 @@ struct NRoot: View {
         }
         #endif
     }
+}
+
+struct NComeback: Identifiable {
+    let id = UUID()
+    let days: Int
+    let boxed: Int
 }

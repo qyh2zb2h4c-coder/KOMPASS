@@ -43,7 +43,8 @@ struct NAnchorDay: View {
             NTagesleiste(done: max(0, doneToday - inFlight), total: max(total, 1), pulse: pulse)
                 .animation(.spring(response: 0.45, dampingFraction: 0.7), value: doneToday - inFlight)
             stack(cards)
-            if cards.count > 1 { after(Array(cards.dropFirst().prefix(2))) }
+            // 4.0 Thread: statt "Danach" der Rest des Tages als Faden mit Zeit, Terminen und Luecken.
+            NThreadView(current: cards.first, next: Array(cards.dropFirst()), openTask: openTask)
         }
         .coordinateSpace(name: "anchorHome")
         .background(GeometryReader { g in

@@ -6,7 +6,7 @@ import ActivityKit
 // Kein Lesen/Schreiben des bestehenden AppState-Snapshots durch Widgets.
 @MainActor enum KWidgetBridge {
     static func publish(tasks: [TaskItem], settings: SettingsData, appointments: [KAppointment]) {
-        let ordered = tasks.filter { !$0.done && !$0.routinePaused }.sorted {
+        let ordered = tasks.filter { !$0.done && !$0.routinePaused && !NLaterBox.contains($0.id) }.sorted {
             let a = $0.nextDueDate ?? .distantFuture
             let b = $1.nextDueDate ?? .distantFuture
             if a != b { return a < b }

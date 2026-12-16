@@ -1,7 +1,7 @@
 import SwiftUI
 
 // 3.0 Anchor: Tagesrueckblick als Story. Vier Seiten, tippen rechts = weiter, links = zurueck.
-// 1 geschafft (zaehlt hoch), 2 laengster Fokus (Ring), 3 der Tag als Zeitleiste, 4 Blick auf morgen.
+// 1 geschafft (zaehlt hoch), 2 laengster Fokus (Ring), 3 der Tag als Thread mit Knoten, 4 Blick auf morgen.
 
 struct NDayStory: View {
     @EnvironmentObject private var state: AppState
@@ -138,23 +138,31 @@ struct NDayStory: View {
         }
     }
 
+    // 4.0 Thread: der Tag als Faden, jede erledigte Sache ein Knoten, der laengste Fokus leuchtet.
     private var slideTimeline: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            Text("Dein Tag").font(.system(size: 20, weight: .semibold)).foregroundStyle(.white.opacity(0.7))
-            if entries.isEmpty {
+        let list = entries
+        let longest = list.indices.max { (list[$0].minutes ?? 0) < (list[$1].minutes ?? 0) }
+        return VStack(alignment: .leading, spacing: 14) {
+            Text("Dein Thread heute").font(.system(size: 20, weight: .semibold)).foregroundStyle(.white.opacity(0.7))
+            if list.isEmpty {
                 Text("Heute ist noch nichts eingetragen.").font(.system(size: 22, weight: .semibold))
-            }
-            ForEach(Array(entries.suffix(7).enumerated()), id: \.offset) { pair in
-                HStack(spacing: 14) {
-                    Text(NFormat.time(Date(timeIntervalSince1970: pair.element.date)))
-                        .font(.system(size: 15, weight: .medium)).monospacedDigit().foregroundStyle(.white.opacity(0.6))
-                        .frame(width: 52, alignment: .leading)
-                    NOrb(size: 12, glow: 0.7)
-                    Text(pair.element.title).font(.system(size: 19, weight: .semibold)).lineLimit(1)
-                    Spacer(minLength: 0)
-                    if let m = pair.element.minutes { Text("\(m) Min.").font(.system(size: 14)).foregroundStyle(.white.opacity(0.6)) }
+            } else {
+                NThreadArt(times: list.map { Date(timeIntervalSince1970: $0.date) },
+                           highlight: (longest.flatMap { list[$0].minutes } ?? 0) > 0 ? longest : nil)
+                    .frame(height: 170)
+                    .padding(.horizontal, -24)
+                Text("\(list.count) Knoten im Faden.")
+                    .font(.system(size: 28, weight: .bold)).tracking(-0.5)
+                ForEach(Array(list.suffix(4).enumerated()), id: \.offset) { pair in
+                    HStack(spacing: 14) {
+                        Text(NFormat.time(Date(timeIntervalSince1970: pair.element.date)))
+                            .font(.system(size: 15, weight: .medium)).monospacedDigit().foregroundStyle(.white.opacity(0.6))
+                            .frame(width: 52, alignment: .leading)
+                        Text(pair.element.title).font(.system(size: 17, weight: .semibold)).lineLimit(1)
+                        Spacer(minLength: 0)
+                        if let m = pair.element.minutes { Text("\(m) Min.").font(.system(size: 14)).foregroundStyle(.white.opacity(0.6)) }
+                    }
                 }
-                .transition(.move(edge: .leading).combined(with: .opacity))
             }
         }
     }
@@ -165,7 +173,17 @@ struct NDayStory: View {
             Text("Morgen").font(.system(size: 20, weight: .semibold)).foregroundStyle(.white.opacity(0.7))
             Text(list.isEmpty ? "Morgen ist noch frei." : "\(list.count) \(list.count == 1 ? "Sache wartet" : "Sachen warten"). Ganz ruhig, eine nach der anderen.")
                 .font(.system(size: 26, weight: .bold)).tracking(-0.5)
-            ForEach(list.prefix(3)) { task in
+            if let first = list.first {
+                VStack(alignment: .leading, spacing: 4) {
+                    Text("Morgen fängst du an mit").font(.system(size: 12, weight: .bold)).tracking(0.8).textCase(.uppercase)
+                        .foregroundStyle(NAnchorColor.orangeA)
+                    Text("\(first.title) · ca. \(NDayCheck.text(NDayCheck.minutes(first)))").font(.system(size: 18, weight: .semibold)).lineLimit(2)
+                }
+                .padding(16)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .background(Color.white.opacity(0.08), in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+            }
+            ForEach(list.dropFirst().prefix(2)) { task in
                 HStack(spacing: 12) {
                     Image(systemName: NRoomIcon.symbol(task.title)).frame(width: 34, height: 34).background(Color.white.opacity(0.1), in: Circle())
                     Text(task.title).font(.system(size: 17, weight: .medium)).lineLimit(1)

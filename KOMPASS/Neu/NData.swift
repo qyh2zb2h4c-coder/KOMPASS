@@ -15,7 +15,7 @@ enum NToday {
     }
 
     static func available(_ tasks: [TaskItem], now: Date = Date()) -> [TaskItem] {
-        tasks.filter { !$0.done && !$0.routinePaused && ($0.nextDueDate.map { $0 <= now } ?? true) }
+        tasks.filter { !$0.done && !$0.routinePaused && ($0.nextDueDate.map { $0 <= now } ?? true) && !NLaterBox.contains($0.id) }
             .sorted {
                 let a = $0.nextDueDate ?? .distantFuture, b = $1.nextDueDate ?? .distantFuture
                 if a != b { return a < b }
