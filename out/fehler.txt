@@ -1,0 +1,9 @@
+status=0
+    cd /Users/runner/work/KOMPASS/KOMPASS
+    /usr/bin/touch -c /Users/runner/work/KOMPASS/KOMPASS/build/Build/Products/Debug-iphonesimulator/KOMPASS.app
+
+** BUILD SUCCEEDED **
+
+Geraet EDC6EEC2-B004-4673-96EA-C5EA1FF59B25
+--- Absturz-Spuren ---
+--- Absturz-Spuren 2 ---
