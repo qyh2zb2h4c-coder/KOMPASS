@@ -27,7 +27,7 @@ enum NLaterBox {
 
     static func contains(_ id: UUID) -> Bool { map[id.uuidString] != nil }
 
-    static func put(_ ids: [UUID], now: Date = Date()) {
+    @MainActor static func put(_ ids: [UUID], now: Date = Date()) {
         var m = map
         for id in ids { m[id.uuidString] = AppState.dayString(now) }
         map = m
