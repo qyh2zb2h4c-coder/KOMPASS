@@ -39,6 +39,8 @@ struct NStepFocusView: View {
         }
         .foregroundStyle(NAnchorColor.ink)
         .preferredColorScheme(.light)
+        // 4.0: sanft nachfragen, wenn das Handy lange still liegt oder man in eine andere App gewechselt ist.
+        .nDriftCheck(title: task?.title ?? "", paused: waitEnd != nil || finished != nil || retro || classic, onPause: onClose)
         .fullScreenCover(isPresented: $retro) { NFocusView(taskID: taskID) { retro = false } }
         .fullScreenCover(isPresented: $classic) { KImmersiveFocusView(taskID: taskID) { classic = false } }
         .sheet(item: $tipsFor) { step in

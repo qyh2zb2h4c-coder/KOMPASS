@@ -44,6 +44,8 @@ struct NLegacyShotView: View {
         case "journal-einstellungen": NavigationStack { NJournalSettingsView() }.nSkin()
         case "widgets", "widgets-dunkel": NWidgetGallery().environment(\.colorScheme, name == "widgets" ? .light : .dark)
         case "willkommen": NWillkommen {}
+        case "comeback": NComebackSheet(days: 9, boxed: 12) { _ in }
+        case "kiste": NLaterBoxView()
         case "elfmeter": NPenaltyGame {}
         case "nfc-popup": KApplianceScanView(scan: KApplianceScan(device: "Waschmaschine")) {}
         case "stuck": if let task { NStuckSheet(taskID: task.id).environment(\.nPalette, .day) }
