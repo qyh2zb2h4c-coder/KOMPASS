@@ -142,7 +142,7 @@ struct NBackground: View {
     var body: some View {
         ZStack {
             p.bg
-            if p.paper { NPaperLines() }
+            if p.paper { NPaperRuling() }
             RadialGradient(colors: [p.glow1, p.glow1.opacity(0)], center: UnitPoint(x: 0.12, y: -0.05),
                            startRadius: 0, endRadius: 420)
             RadialGradient(colors: [p.glow2, p.glow2.opacity(0)], center: UnitPoint(x: 1.1, y: 1.05),
@@ -176,7 +176,7 @@ struct NCardModifier: ViewModifier {
 }
 
 /// Feine Linien wie auf Schreibpapier, alle 32 Punkte.
-struct NPaperLines: View {
+struct NPaperRuling: View {
     var body: some View {
         Canvas { ctx, size in
             var y: CGFloat = 31

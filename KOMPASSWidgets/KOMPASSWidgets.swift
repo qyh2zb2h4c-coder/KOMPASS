@@ -252,6 +252,70 @@ private struct KFocusActivityWidget: Widget {
     }
 }
 
+// 4.2 Fusion: Aufbruch (aus Tagwerk). Zaehlt bis zum Losfahren herunter.
+private struct KLeaveActivityWidget: Widget {
+    var body: some WidgetConfiguration {
+        ActivityConfiguration(for: KLeaveActivityAttributes.self) { context in
+            HStack(spacing: 14) {
+                Image(systemName: "figure.walk.departure")
+                    .font(.system(size: 20, weight: .semibold)).foregroundStyle(.white)
+                    .frame(width: 48, height: 48)
+                    .background(Color.white.opacity(0.08), in: Circle())
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(context.isStale ? "Los geht's" : "Aufbruch").font(.system(size: 12, weight: .semibold)).foregroundStyle(AW.orangeA)
+                    Text(context.attributes.title).font(.system(size: 17, weight: .bold)).foregroundStyle(.white).lineLimit(1)
+                    Text(Self.line(context.state)).font(.system(size: 12)).foregroundStyle(Color.white.opacity(0.6)).lineLimit(1)
+                }
+                Spacer(minLength: 0)
+                if context.state.leaveAt > Date() {
+                    Text(timerInterval: Date()...context.state.leaveAt, countsDown: true)
+                        .font(.system(size: 24, weight: .bold)).monospacedDigit().foregroundStyle(.white)
+                        .multilineTextAlignment(.trailing).frame(maxWidth: 96, alignment: .trailing)
+                } else {
+                    Text("Jetzt los").font(.system(size: 18, weight: .bold)).foregroundStyle(AW.orangeA)
+                }
+            }
+            .padding(16)
+            .activityBackgroundTint(AW.ink)
+            .activitySystemActionForegroundColor(.white)
+            .widgetURL(URL(string: "\(KWidgetConstants.scheme)://aufbruch"))
+        } dynamicIsland: { context in
+            DynamicIsland {
+                DynamicIslandExpandedRegion(.leading) {
+                    Image(systemName: "figure.walk.departure").font(.system(size: 20, weight: .semibold)).foregroundStyle(AW.orangeA)
+                }
+                DynamicIslandExpandedRegion(.center) {
+                    Text(context.attributes.title).font(.system(size: 15, weight: .semibold)).lineLimit(1)
+                }
+                DynamicIslandExpandedRegion(.trailing) {
+                    Text(timerInterval: Date()...max(Date(), context.state.leaveAt), countsDown: true)
+                        .font(.system(size: 15, weight: .bold)).monospacedDigit().foregroundStyle(AW.orangeA).frame(maxWidth: 70)
+                }
+                DynamicIslandExpandedRegion(.bottom) {
+                    Text(Self.line(context.state)).font(.system(size: 13)).foregroundStyle(Color.white.opacity(0.6))
+                }
+            } compactLeading: {
+                Image(systemName: "figure.walk.departure").foregroundStyle(AW.orangeA)
+            } compactTrailing: {
+                Text(timerInterval: Date()...max(Date(), context.state.leaveAt), countsDown: true)
+                    .font(.system(size: 13, weight: .semibold)).monospacedDigit().frame(maxWidth: 52)
+            } minimal: {
+                Image(systemName: "figure.walk.departure").foregroundStyle(AW.orangeA)
+            }
+            .widgetURL(URL(string: "\(KWidgetConstants.scheme)://aufbruch"))
+        }
+    }
+
+    private static func line(_ s: KLeaveActivityAttributes.ContentState) -> String {
+        let f = DateFormatter()
+        f.locale = Locale(identifier: "de_DE")
+        f.dateFormat = "H:mm"
+        var parts = ["Los \(f.string(from: s.leaveAt))", "Beginn \(f.string(from: s.startAt))"]
+        if s.driveMinutes > 0 { parts.append("Fahrt \(s.driveMinutes) Min") }
+        return parts.joined(separator: " · ")
+    }
+}
+
 private struct KTimerActivityWidget: Widget {
     var body: some WidgetConfiguration {
         ActivityConfiguration(for: KTimerActivityAttributes.self) { context in
@@ -395,6 +459,7 @@ struct KTrackWidget: Widget {
         KLockWidget()
         KFocusActivityWidget()
         KTimerActivityWidget()
+        KLeaveActivityWidget()
         KTrackWidget()
     }
 }

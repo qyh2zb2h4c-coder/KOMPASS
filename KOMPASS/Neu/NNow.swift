@@ -71,7 +71,6 @@ struct NNowScreen: View {
                 VStack(spacing: 14) {
                     NAnchorDay(open: open, openTask: openTask, showSearch: showSearch, showMe: showMe, capture: capture, shotDate: shotDate)
                     NDayCheckCard()
-                    transitionCard.nEntrance(1)
                     infoRow.nEntrance(2)
                     forYouCard.nEntrance(3)
                 }
@@ -99,6 +98,7 @@ struct NNowScreen: View {
         .onReceive(NotificationCenter.default.publisher(for: KTimerStore.didChange)) { _ in timerRevision += 1 }
         .task {
             NTravel.scheduleAll()
+            NTWToday.syncNotes(state.tasks)
         }
         .confirmationDialog("Einnahme bestätigen?", isPresented: $confirmMed, titleVisibility: .visible) {
             Button("Ja, \(state.settings.dailyDoseLabel) eingenommen") {

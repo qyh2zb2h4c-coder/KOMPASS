@@ -15,12 +15,21 @@ enum NToday {
     }
 
     static func available(_ tasks: [TaskItem], now: Date = Date()) -> [TaskItem] {
-        tasks.filter { !$0.done && !$0.routinePaused && ($0.nextDueDate.map { $0 <= now } ?? true) && !NLaterBox.contains($0.id) }
+        let dayStart = Calendar.current.startOfDay(for: now)
+        return tasks.filter { isOpen($0, now: now, dayStart: dayStart) }
             .sorted {
                 let a = $0.nextDueDate ?? .distantFuture, b = $1.nextDueDate ?? .distantFuture
                 if a != b { return a < b }
                 return $0.created < $1.created
             }
+    }
+
+    private static func isOpen(_ t: TaskItem, now: Date, dayStart: Date) -> Bool {
+        if t.done || t.routinePaused || NLaterBox.contains(t.id) { return false }
+        if let due = t.nextDueDate, due > now { return false }
+        // 4.2: In der Abendplanung fuer spaeter eingeplante Aufgaben erscheinen erst an ihrem Tag.
+        if let planned = t.plannedDay, Calendar.current.startOfDay(for: planned) > dayStart { return false }
+        return true
     }
 
     /// Die eine Aufgabe fuer "Jetzt". Eine im Fokus gewaehlte Aufgabe hat Vorrang;
@@ -117,6 +126,54 @@ enum NStats {
 enum NNotify {
     private static let countKey = "kompass.n.notifyCount.v1"
 
+    // MARK: 4.2 Eine Stelle fuer alle Mitteilungen
+    // iOS behaelt hoechstens 64 geplante Mitteilungen. Wird es eng, fliegen zuerst die unwichtigen
+    // mit dem spaetesten Termin raus. Aufbruch und Medikation kommen immer zuerst.
+
+    enum Priority: Int, Comparable {
+        case low = 0, normal = 1, high = 2, critical = 3
+        static func < (a: Priority, b: Priority) -> Bool { a.rawValue < b.rawValue }
+    }
+
+    static let limit = 60   // etwas Luft unter den 64 von iOS
+
+    static func priority(of id: String) -> Priority {
+        if id.hasPrefix("kompass.elvanse") || id.hasPrefix("kompass.n.leave") || id.hasPrefix("kompass.n.transition") || id.hasPrefix("kompass.n.tw.leave") { return .critical }
+        if id.hasPrefix("kompass.b5.timer") || id.hasPrefix("kompass.n.stall") || id.hasPrefix("kompass.n.plan") { return .high }
+        if id.hasPrefix("kompass.n.journal") || id.hasPrefix("kompass.n.drift") { return .low }
+        return .normal
+    }
+
+    private static func fireDate(_ r: UNNotificationRequest) -> Date {
+        (r.trigger as? UNCalendarNotificationTrigger)?.nextTriggerDate()
+            ?? (r.trigger as? UNTimeIntervalNotificationTrigger)?.nextTriggerDate()
+            ?? .distantFuture
+    }
+
+    /// Plant eine Mitteilung ueber die gemeinsame Stelle. Ist kein Platz, weicht die unwichtigste.
+    static func add(_ request: UNNotificationRequest, priority: Priority? = nil) {
+        Task {
+            let center = UNUserNotificationCenter.current()
+            await makeRoom(for: priority ?? self.priority(of: request.identifier), except: request.identifier)
+            try? await center.add(request)
+        }
+    }
+
+    /// Haelt die Zahl der geplanten Mitteilungen unter der Grenze.
+    static func makeRoom(for incoming: Priority = .low, except: String? = nil) async {
+        let center = UNUserNotificationCenter.current()
+        let pending = await center.pendingNotificationRequests().filter { $0.identifier != except }
+        let overflow = pending.count + (except == nil ? 0 : 1) - limit
+        guard overflow > 0 else { return }
+        let sorted = pending.sorted {
+            let pa = priority(of: $0.identifier), pb = priority(of: $1.identifier)
+            if pa != pb { return pa < pb }
+            return fireDate($0) > fireDate($1)
+        }
+        let drop = sorted.prefix(overflow).filter { priority(of: $0.identifier) <= incoming }.map(\.identifier)
+        if !drop.isEmpty { center.removePendingNotificationRequests(withIdentifiers: drop) }
+    }
+
     private static func dayKey(_ date: Date) -> String {
         let parts = Calendar.current.dateComponents([.year, .month, .day], from: date)
         return String(format: "%04d-%02d-%02d", parts.year ?? 0, parts.month ?? 0, parts.day ?? 0)
@@ -152,6 +209,7 @@ enum NNotify {
         let parts = Calendar.current.dateComponents([.year, .month, .day, .hour, .minute], from: date)
         let request = UNNotificationRequest(identifier: id, content: content,
                                             trigger: UNCalendarNotificationTrigger(dateMatching: parts, repeats: false))
+        await makeRoom(for: priority(of: id), except: id)
         do { try await center.add(request) } catch { return false }
         if !already {
             counts[day] = (counts[day] ?? 0) + 1

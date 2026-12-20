@@ -157,3 +157,36 @@ import ActivityKit
         }
     }
 }
+
+
+/// 4.2 Fusion: Aufbruch als Live-Aktivitaet und in der Dynamic Island.
+@MainActor enum KLeaveLiveActivity {
+    static func start(anchorID: String, title: String, prepAt: Date, leaveAt: Date, startAt: Date, drive: Int) {
+        guard ActivityAuthorizationInfo().areActivitiesEnabled else { return }
+        let state = KLeaveActivityAttributes.ContentState(prepAt: prepAt, leaveAt: leaveAt, startAt: startAt, driveMinutes: drive)
+        let content = ActivityContent(state: state, staleDate: startAt)
+        let existing = Activity<KLeaveActivityAttributes>.activities
+        for other in existing where other.attributes.anchorID != anchorID {
+            Task { await other.end(nil, dismissalPolicy: .immediate) }
+        }
+        if let current = existing.first(where: { $0.attributes.anchorID == anchorID }) {
+            Task { await current.update(content) }
+        } else {
+            do {
+                _ = try Activity<KLeaveActivityAttributes>.request(
+                    attributes: KLeaveActivityAttributes(anchorID: anchorID, title: title),
+                    content: content, pushType: nil)
+            } catch {
+                // Live-Aktivitaeten koennen abgelehnt werden (Berechtigung, SideStore). Der Aufbruch in der App geht trotzdem.
+            }
+        }
+    }
+
+    static func endAll() {
+        for activity in Activity<KLeaveActivityAttributes>.activities {
+            Task { await activity.end(nil, dismissalPolicy: .after(Date().addingTimeInterval(15 * 60))) }
+        }
+    }
+
+    static var running: Bool { !Activity<KLeaveActivityAttributes>.activities.isEmpty }
+}

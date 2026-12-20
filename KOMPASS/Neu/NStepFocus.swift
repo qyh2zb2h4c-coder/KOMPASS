@@ -39,8 +39,11 @@ struct NStepFocusView: View {
         }
         .foregroundStyle(NAnchorColor.ink)
         .preferredColorScheme(.light)
-        // 4.0: sanft nachfragen, wenn das Handy lange still liegt oder man in eine andere App gewechselt ist.
-        .nDriftCheck(title: task?.title ?? "", paused: waitEnd != nil || finished != nil || retro || classic, onPause: onClose)
+        // 4.2: Stillstand-Nachfrage aus Tagwerk: fragt nach, wenn eine Weile kein Schritt abgehakt wurde.
+        .nDriftCheck(title: task?.title ?? "", progress: task?.steps.filter(\.done).count ?? 0,
+                     paused: waitEnd != nil || finished != nil || retro || classic) {
+            if let task, let step = NStepActions.current(task) { tipsFor = step }
+        }
         .fullScreenCover(isPresented: $retro) { NFocusView(taskID: taskID) { retro = false } }
         .fullScreenCover(isPresented: $classic) { KImmersiveFocusView(taskID: taskID) { classic = false } }
         .sheet(item: $tipsFor) { step in

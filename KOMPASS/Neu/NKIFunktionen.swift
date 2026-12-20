@@ -36,10 +36,11 @@ enum NAI {
 // MARK: - Sortieren (Festhalten und Kopf leeren)
 
 struct NAIItem: Identifiable, Hashable {
-    enum Kind: String, CaseIterable { case aufgabe = "Aufgabe", termin = "Termin", gedanke = "Gedanke", sorge = "Sorge", idee = "Idee", arzt = "Arztthema"
+    enum Kind: String, CaseIterable { case aufgabe = "Aufgabe", termin = "Termin", besorgung = "Besorgung", gedanke = "Gedanke", sorge = "Sorge", idee = "Idee", arzt = "Arztthema"
         var symbol: String {
             switch self {
             case .aufgabe: return "checkmark.circle"
+            case .besorgung: return "cart"
             case .termin: return "calendar"
             case .gedanke: return "bubble.left"
             case .sorge: return "cloud.rain"
@@ -58,12 +59,46 @@ struct NAIItem: Identifiable, Hashable {
 
 @MainActor
 enum NAISorter {
+    /// 4.2 Fusion: Mehrere Gedanken auf einmal. Zuerst die KI auf dem iPhone (eigenes Modell, sonst Apple-KI),
+    /// ohne KI oder wenn sie nichts findet die festen Regeln aus Tagwerk.
     static func sort(_ text: String) async throws -> [NAIItem] {
+        guard NAI.ready else { return rules(text) }
+        do {
+            let result = try await sortAI(text)
+            return result.isEmpty ? rules(text) : result
+        } catch {
+            let fallback = rules(text)
+            if fallback.isEmpty { throw error }
+            return fallback
+        }
+    }
+
+    /// Feste Regeln aus Tagwerk: zerlegt Saetze, erkennt Termine, Besorgungen und Gedanken.
+    static func rules(_ text: String) -> [NAIItem] {
+        TWThoughtParser.parse(text).map { item -> NAIItem in
+            let resolved = TWThoughtParser.resolve(item.when)
+            var date: Date? = nil
+            if let day = resolved.day ?? (resolved.minute != nil ? Calendar.current.startOfDay(for: Date()) : nil) {
+                date = day.addingTimeInterval(TimeInterval((resolved.minute ?? 9 * 60) * 60))
+            }
+            let kind: NAIItem.Kind
+            switch item.kind {
+            case .termin: kind = date == nil ? .aufgabe : .termin
+            case .besorgung: kind = .besorgung
+            case .gedanke: kind = .gedanke
+            case .aufgabe: kind = .aufgabe
+            }
+            return NAIItem(kind: kind, title: item.title, date: date, steps: [])
+        }
+    }
+
+    private static func sortAI(_ text: String) async throws -> [NAIItem] {
         let system = """
         Du sortierst, was ein Mensch mit ADHS schnell aufgeschrieben hat. \(NAI.todayLine)
         Zerlege den Text in einzelne Punkte. Schreibe für jeden Punkt genau eine Zeile in diesem Format:
         TYP | Titel | Datum | Schritte
-        TYP ist eines von: AUFGABE, TERMIN, GEDANKE, SORGE, IDEE, ARZT.
+        TYP ist eines von: AUFGABE, TERMIN, BESORGUNG, GEDANKE, SORGE, IDEE, ARZT.
+        BESORGUNG heißt: etwas kaufen, holen oder abholen (Einkauf, Apotheke, Paket).
         Titel: kurz, höchstens 7 Wörter.
         Datum: nur bei Terminen oder Fristen, im Format JJJJ-MM-TT HH:MM, sonst leer lassen.
         Schritte: nur bei Aufgaben, 2 bis 5 kurze Schritte getrennt mit Semikolon, sonst leer.
@@ -84,6 +119,7 @@ enum NAISorter {
             let kind: NAIItem.Kind
             switch parts[0].uppercased() {
             case let s where s.contains("TERMIN"): kind = .termin
+            case let s where s.contains("BESORG") || s.contains("EINKAUF"): kind = .besorgung
             case let s where s.contains("SORGE"): kind = .sorge
             case let s where s.contains("IDEE"): kind = .idee
             case let s where s.contains("ARZT"): kind = .arzt
@@ -111,6 +147,10 @@ enum NAISorter {
                 if let id, let i = state.tasks.firstIndex(where: { $0.id == id }), !item.steps.isEmpty {
                     state.tasks[i].steps.append(contentsOf: item.steps.map { CoachStep(text: $0) })
                 }
+            case .besorgung:
+                let guess = NCaptureGuess(kind: .aufgabe, title: item.title, date: item.date, hasTime: false, device: nil)
+                let (_, id) = NCaptureParser.save(guess, kind: .aufgabe, raw: item.title, state: state)
+                if let id, let i = state.tasks.firstIndex(where: { $0.id == id }) { state.tasks[i].kindHint = "besorgung" }
             case .arzt:
                 let guess = NCaptureGuess(kind: .arzt, title: item.title, date: nil, hasTime: false, device: nil)
                 _ = NCaptureParser.save(guess, kind: .arzt, raw: item.title, state: state)
@@ -140,7 +180,7 @@ struct NAISortSheet: View {
         NavigationStack {
             List {
                 if loading {
-                    HStack(spacing: 12) { ProgressView(); Text("Die KI sortiert … (bleibt auf dem iPhone)").foregroundStyle(p.sub) }
+                    HStack(spacing: 12) { ProgressView(); Text(NAI.ready ? "Die KI sortiert … (bleibt auf dem iPhone)" : "Wird sortiert …").foregroundStyle(p.sub) }
                         .listRowBackground(p.card)
                 } else if !error.isEmpty {
                     Text(error).foregroundStyle(p.sub).listRowBackground(p.card)
@@ -162,7 +202,7 @@ struct NAISortSheet: View {
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("Abbrechen") { dismiss() } }
                 ToolbarItem(placement: .confirmationAction) {
-                    Button("Übernehmen (\(items.filter(\.keep).count))") {
+                    Button("Alles übernehmen (\(items.filter(\.keep).count))") {
                         let n = NAISorter.save(items, state: state)
                         NHaptic.success(); NSound.shared.play(.save)
                         done(n)
@@ -191,10 +231,20 @@ struct NAISortSheet: View {
             }
             .buttonStyle(.plain)
             VStack(alignment: .leading, spacing: 4) {
-                Menu {
-                    ForEach(NAIItem.Kind.allCases, id: \.self) { k in Button(k.rawValue, systemImage: k.symbol) { items[i].kind = k } }
+                // 4.2: Ein Tipp wechselt die Art, lange druecken zeigt alle Arten.
+                Button {
+                    let all = NAIItem.Kind.allCases
+                    let next = all[((all.firstIndex(of: items[i].kind) ?? 0) + 1) % all.count]
+                    items[i].kind = next
+                    NHaptic.tap()
                 } label: {
                     Label(items[i].kind.rawValue, systemImage: items[i].kind.symbol).font(.caption.weight(.bold)).foregroundStyle(p.accent2)
+                        .padding(.horizontal, 9).padding(.vertical, 5)
+                        .background(p.accent2.opacity(0.12), in: Capsule())
+                }
+                .buttonStyle(.plain)
+                .contextMenu {
+                    ForEach(NAIItem.Kind.allCases, id: \.self) { k in Button(k.rawValue, systemImage: k.symbol) { items[i].kind = k } }
                 }
                 TextField("Titel", text: $items[i].title).font(.system(size: 16, weight: .semibold))
                 if let d = items[i].date {

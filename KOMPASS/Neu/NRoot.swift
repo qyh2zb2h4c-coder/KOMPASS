@@ -67,6 +67,11 @@ struct NRoot: View {
     @State private var sparks: Date?
     @State private var splashFlight: NOrbFlight?
     @State private var comeback: NComeback?
+    // 4.2 Fusion: Planung und Aufbruch
+    @State private var morningPlan = false
+    @State private var eveningPlan = false
+    @State private var leaveOpen = false
+    @State private var deepLinked = false
     @Namespace private var tabNS
     @Namespace private var zoomNS
 
@@ -148,6 +153,14 @@ struct NRoot: View {
                 .zIndex(9)
             }
         }
+        .sheet(isPresented: $morningPlan) {
+            NTWPlanningSheet(kind: .morning).environment(\.nPalette, palette).nSkin()
+                .presentationDetents([.large])
+        }
+        .fullScreenCover(isPresented: $eveningPlan) {
+            NTWPlanningSheet(kind: .evening).environment(\.nPalette, palette).environment(\.nMotion, motion).nSkin()
+        }
+        .sheet(isPresented: $leaveOpen) { NTWLeaveSheet().environment(\.nPalette, palette).nSkin() }
         .sheet(item: $comeback) { item in
             NComebackSheet(days: item.days, boxed: item.boxed) { id in session = .focus(id) }
                 .environment(\.nPalette, palette)
@@ -231,6 +244,7 @@ struct NRoot: View {
             if let url = KQuickAction.take() { handle(url) }
             checkReview()
             checkComeback()
+            Task { await NNotify.makeRoom() }
             if shot == nil { NAutoBackup.runIfDue(state) }
             if shot == nil { pullIPad() }
             NAppleCalendar.shared.reload()
@@ -419,14 +433,31 @@ struct NRoot: View {
         if let result = NLaterBox.comeback(state) {
             comeback = NComeback(days: result.days, boxed: result.boxed)
             publishWidgets()
+            return
+        }
+        checkPlanning()
+    }
+
+    /// 4.2: Morgenplanung ist Pflicht: Sie kommt beim Oeffnen, bis sie gemacht ist. "Spaeter" schiebt sie
+    /// bis zum naechsten Oeffnen. Ein Start ueber Widget, Siri, NFC oder Mitteilung geht direkt zum Ziel.
+    private func checkPlanning() {
+        guard shot == nil, !NVariante.freunde, !morningPlan, !eveningPlan, !leaveOpen else { return }
+        if deepLinked { deepLinked = false; return }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) {
+            guard !deepLinked, session == nil, comeback == nil, NTWToday.morningDue() else { deepLinked = false; return }
+            morningPlan = true
         }
     }
 
     private func handle(_ url: URL) {
         guard url.scheme?.lowercased() == KWidgetConstants.scheme else { return }
         splash = false
+        deepLinked = true
         switch url.host?.lowercased() {
         case "now": tab = .jetzt
+        case "morgenplanung", "planung": tab = .jetzt; eveningPlan = false; morningPlan = true
+        case "abendplanung": tab = .jetzt; morningPlan = false; eveningPlan = true
+        case "aufbruch": tab = .jetzt; leaveOpen = true
         case "timers": timersOpen = true
         case "schatz", "stufe": if gamify { vaultOpen = true }
         case "thought": tab = .jetzt; capture = NCaptureRequest(preset: .gedanke)

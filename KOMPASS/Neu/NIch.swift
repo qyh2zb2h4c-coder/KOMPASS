@@ -20,7 +20,7 @@ struct NIchScreen: View {
     @AppStorage(NPrefs.haptics) private var haptics = true
     @AppStorage(NPrefs.gamification) private var gamify = true
     @AppStorage(NPrefs.splashMode) private var splashMode = "immer"
-    @AppStorage(NDrift.key) private var driftMinutes = 5
+    @AppStorage(NDrift.key) private var driftMinutes = 10
     @State private var showTimers = false
     @State private var showVault = false
     @State private var showReview = false
@@ -53,6 +53,7 @@ struct NIchScreen: View {
                 if !NVariante.freunde {
                     Section {
                         NavigationLink { TWAnkerArbeitView().nSkin() } label: { row("Anker und Arbeit", "Feste Punkte, Schichten, Nebenjob", "clock.badge.checkmark") }
+                        NavigationLink { NTWPlanSettingsView().nSkin() } label: { row("Planung", "Morgen- und Abendplanung, Stillstand, Übergangsphase", "sunrise") }
                         NavigationLink { TWUmzugView().nSkin() } label: { row("Umzug aus Tagwerk", TWStore.shared.importedAt == nil ? "Einrichtung aus Tagwerk übernehmen" : "Erledigt. Nochmal einlesen geht jederzeit", "arrow.down.doc") }
                     } header: { Text("Tag und Planung") }
                 }
@@ -82,13 +83,10 @@ struct NIchScreen: View {
                     if gamify && !NVariante.freunde {
                         Toggle(isOn: $rewards) { row("Level geschafft", "Kurzer Jubel nach jeder erledigten Aufgabe", "flag.checkered") }
                     }
-                    Toggle(isOn: $splash) { row("Splash beim Start", "Gewitter, Anker, Sonne. Antippen überspringt", "light.beacon.max") }
+                    Toggle(isOn: $splash) { row("Splash beim Start", "Anker und Lichtpunkt. Antippen überspringt", "light.beacon.max") }
                     Picker(selection: $driftMinutes) {
-                        Text("Aus").tag(0)
-                        Text("Nach 3 Min.").tag(3)
-                        Text("Nach 5 Min.").tag(5)
-                        Text("Nach 10 Min.").tag(10)
-                    } label: { row("Drift-Check im Fokus", "Fragt sanft nach, wenn das Handy still liegt oder du woanders bist", "figure.walk.motion") }
+                        ForEach([5, 10, 15, 20, 30], id: \.self) { m in Text("Nach \(m) Min.").tag(m) }
+                    } label: { row("Stillstand-Nachfrage", "Fragt nach, wenn so lange kein Schritt abgehakt wurde. Begleitung wie Podcast oder Stream darf laufen", "figure.walk.motion") }
                     if splash {
                         Picker(selection: $splashMode) {
                             Text("Immer in voller Länge").tag("immer")

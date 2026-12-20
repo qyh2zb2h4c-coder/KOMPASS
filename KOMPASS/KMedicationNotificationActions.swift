@@ -69,6 +69,16 @@ final class KOMPASSNotificationAppDelegate: NSObject, UIApplicationDelegate, UNU
             }
             return
         }
+        // 4.2: Mitteilungen mit Ziel (Planung, Aufbruch) oeffnen direkt die passende Stelle
+        if response.actionIdentifier == UNNotificationDefaultActionIdentifier,
+           let raw = request.content.userInfo["url"] as? String, let url = URL(string: raw) {
+            Task { @MainActor in
+                KQuickAction.pending = url
+                NotificationCenter.default.post(name: KQuickAction.note, object: url)
+                completionHandler()
+            }
+            return
+        }
         if KTaskNotificationAction.isTaskRequest(request.identifier),
            [KTaskNotificationAction.done, KTaskNotificationAction.snooze, KTaskNotificationAction.later].contains(response.actionIdentifier),
            let id = KTaskNotificationAction.taskID(from: request.identifier) {

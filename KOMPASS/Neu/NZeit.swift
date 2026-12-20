@@ -53,6 +53,7 @@ enum NTravel {
             content.sound = .default
             content.interruptionLevel = .timeSensitive
             let parts = Calendar.current.dateComponents([.year, .month, .day, .hour, .minute], from: date)
+            await NNotify.makeRoom(for: .critical, except: id)
             try? await center.add(UNNotificationRequest(identifier: id, content: content,
                                                          trigger: UNCalendarNotificationTrigger(dateMatching: parts, repeats: false)))
         }
