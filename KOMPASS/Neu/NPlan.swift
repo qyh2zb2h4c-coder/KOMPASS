@@ -214,7 +214,7 @@ struct NPlanScreen: View {
 
     private func taskRow(_ task: TaskItem, completed: Bool = false) -> some View {
         let isDone = completed || task.done
-        let routine = task.repeatEveryDays.map { $0 == 1 ? "Täglich" : "Alle \($0) Tage" }
+        let routine = task.repeatText
         let detail: String = {
             var parts: [String] = []
             if let routine { parts.append(routine) }

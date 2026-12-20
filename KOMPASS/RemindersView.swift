@@ -90,8 +90,7 @@ enum KOMPASSReminders {
             for (index, minute) in clocks.enumerated() {
                 guard var when = calendar.date(bySettingHour: minute / 60, minute: minute % 60, second: 0, of: day) else { continue }
                 if when <= Date() {
-                    guard let interval = item.repeatEveryDays,
-                          let nextDay = calendar.date(byAdding: .day, value: interval, to: day),
+                    guard let nextDay = item.nextRoutineDate(after: day),
                           let nextWhen = calendar.date(bySettingHour: minute / 60, minute: minute % 60, second: 0, of: nextDay) else { continue }
                     when = nextWhen
                 }

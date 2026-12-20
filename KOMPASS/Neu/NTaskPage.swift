@@ -35,6 +35,7 @@ struct NTaskPage: View {
     @State private var estimate = false
     @State private var confirmDelete = false
     @State private var flagsRevision = 0
+    @State private var weekdays = false
     @FocusState private var addFocused: Bool
 
     private var index: Int? { state.tasks.firstIndex { $0.id == taskID } }
@@ -67,6 +68,7 @@ struct NTaskPage: View {
             }
             .sheet(isPresented: $reminders) { TaskReminderSheet(taskID: taskID).nSkin() }
             .sheet(isPresented: $advanced) { EditTaskSheet(taskID: taskID).nSkin() }
+            .sheet(isPresented: $weekdays) { TWWeekdayRoutineSheet(taskID: taskID).nSkin() }
             .sheet(isPresented: $estimate) { if let task { NEstimateSheet(task: task).nSkin() } }
             .sheet(isPresented: $ideas) {
                 if let task {
@@ -104,7 +106,8 @@ struct NTaskPage: View {
                             ForEach([1, 2, 3, 7, 14, 30], id: \.self) { days in
                                 Button(days == 1 ? "Täglich" : "Alle \(days) Tage") { setRepeat(ti, days) }
                             }
-                        } label: { chip(task.repeatEveryDays.map { $0 == 1 ? "Täglich" : "Alle \($0) Tage" } ?? "Einmalig", "repeat") }
+                            Button { weekdays = true } label: { Label("An Wochentagen …", systemImage: "calendar") }
+                        } label: { chip(repeatText(task), "repeat") }
                         Button { reminders = true } label: { chip(reminderText(task), "bell") }
                         Button { estimate = true } label: { chip(durationText(task), "hourglass") }
                         Menu {
@@ -306,8 +309,11 @@ struct NTaskPage: View {
         state.tasks[ti] = task
     }
 
+    private func repeatText(_ task: TaskItem) -> String { task.repeatText ?? "Einmalig" }
+
     private func setRepeat(_ ti: Int, _ days: Int?) {
         guard state.tasks.indices.contains(ti) else { return }
+        state.tasks[ti].routineWeekdays = nil
         state.tasks[ti].repeatEveryDays = days
         NHaptic.tap()
     }

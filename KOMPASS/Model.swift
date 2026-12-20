@@ -82,12 +82,48 @@ struct TaskItem: Identifiable, Codable {
     var additionalReminderDates: [Date] = []
     var routineAdditionalReminderMinutes: [Int] = []
     var snoozedReminderAt: Date? = nil
+    // 4.1 Fusion mit Tagwerk: nur freiwillige Felder. Alte Daten und Sicherungen bleiben lesbar.
+    /// Vom Planer oder dir gewählter Tag. Getrennt von nextDueDate: verschiebt nie die Fälligkeit einer Routine.
+    var plannedDay: Date? = nil
+    /// Feste Uhrzeit an diesem Tag (Minute des Tages)
+    var plannedMinute: Int? = nil
+    /// Vom Planer vorgeschlagene Startzeit (Minute des Tages)
+    var plannedSlot: Int? = nil
+    /// Begleitung beim Machen (TWCompanion.rawValue)
+    var companion: String? = nil
+    /// Halte einer Besorgung oder eines Ausflugs, in dieser Reihenfolge
+    var tripStops: [TWTripStop]? = nil
+    /// Kind kommt mit
+    var withKid: Bool? = nil
+    var kidRide: TWKidRide? = nil
+    /// Abgehakt in „Habe ich alles?“
+    var packed: [String]? = nil
+    /// Startet, sobald das Kind aufwacht (Napper)
+    var afterNap: Bool? = nil
+    /// Art aus Tagwerk: "besorgung" oder "termin"
+    var kindHint: String? = nil
+    /// Routine an festen Wochentagen (1 = So … 7 = Sa). repeatEveryDays bleibt dann 7 als Merker.
+    var routineWeekdays: [Int]? = nil
+
+    var isTrip: Bool { !(tripStops ?? []).isEmpty }
+
+    /// Nächste Fälligkeit einer Routine nach dem Tag `day`: an Wochentagen oder alle X Tage.
+    func nextRoutineDate(after day: Date) -> Date? {
+        let cal = Calendar.current
+        let start = cal.startOfDay(for: day)
+        if let days = routineWeekdays, !days.isEmpty {
+            return TWTime.next(weekdays: days, after: start, cal: cal)
+        }
+        guard let interval = repeatEveryDays, interval > 0 else { return nil }
+        return cal.date(byAdding: .day, value: interval, to: start)
+    }
 
     var isAvailable: Bool {
         !done && !routinePaused && (nextDueDate.map { $0 <= Date() } ?? true)
     }
 
-    enum CodingKeys: String, CodingKey { case id, title, done, created, firstStep, ifCue, steps, repeatEveryDays, nextDueDate, lastCompletedDate, completedCycles, routinePaused, routineBufferDays, reminderAt, routineReminderHour, routineReminderMinute, additionalReminderDates, routineAdditionalReminderMinutes, snoozedReminderAt }
+    enum CodingKeys: String, CodingKey { case id, title, done, created, firstStep, ifCue, steps, repeatEveryDays, nextDueDate, lastCompletedDate, completedCycles, routinePaused, routineBufferDays, reminderAt, routineReminderHour, routineReminderMinute, additionalReminderDates, routineAdditionalReminderMinutes, snoozedReminderAt
+        case plannedDay, plannedMinute, plannedSlot, companion, tripStops, withKid, kidRide, packed, afterNap, kindHint, routineWeekdays }
     init(title: String) { self.title = title }
     init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
@@ -110,6 +146,17 @@ struct TaskItem: Identifiable, Codable {
         additionalReminderDates = try c.decodeIfPresent([Date].self, forKey: .additionalReminderDates) ?? []
         routineAdditionalReminderMinutes = try c.decodeIfPresent([Int].self, forKey: .routineAdditionalReminderMinutes) ?? []
         snoozedReminderAt = try c.decodeIfPresent(Date.self, forKey: .snoozedReminderAt)
+        plannedDay = try c.decodeIfPresent(Date.self, forKey: .plannedDay)
+        plannedMinute = try c.decodeIfPresent(Int.self, forKey: .plannedMinute)
+        plannedSlot = try c.decodeIfPresent(Int.self, forKey: .plannedSlot)
+        companion = try c.decodeIfPresent(String.self, forKey: .companion)
+        tripStops = try? c.decodeIfPresent([TWTripStop].self, forKey: .tripStops)
+        withKid = try c.decodeIfPresent(Bool.self, forKey: .withKid)
+        kidRide = try? c.decodeIfPresent(TWKidRide.self, forKey: .kidRide)
+        packed = try c.decodeIfPresent([String].self, forKey: .packed)
+        afterNap = try c.decodeIfPresent(Bool.self, forKey: .afterNap)
+        kindHint = try c.decodeIfPresent(String.self, forKey: .kindHint)
+        routineWeekdays = try c.decodeIfPresent([Int].self, forKey: .routineWeekdays)
         if steps.isEmpty, let old = firstStep, !old.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
             steps = [CoachStep(text: old)]
         }
@@ -287,7 +334,9 @@ struct SettingsData: Codable {
             task.lastCompletedDate = now
             task.completedCycles += 1
             // Wiederholung ab dem Tag der Erledigung. Kein Nachholen verpasster Durchgänge.
-            task.nextDueDate = Calendar.current.date(byAdding: .day, value: interval, to: Calendar.current.startOfDay(for: now))
+            task.nextDueDate = task.nextRoutineDate(after: now) ?? Calendar.current.date(byAdding: .day, value: interval, to: Calendar.current.startOfDay(for: now))
+            task.plannedDay = nil
+            task.plannedSlot = nil
             // Ein neuer Routinedurchlauf darf keine Timer/Freigaben vom alten
             // Durchlauf erben; Schritttexte und Einwirkdauern bleiben unverändert.
             task.steps.forEach { KTimerStore.stop(id: "step." + $0.id.uuidString) }
@@ -333,7 +382,9 @@ struct SettingsData: Codable {
               tasks[index].isAvailable else { return false }
         var task = tasks[index]
         let today = Calendar.current.startOfDay(for: Date())
-        task.nextDueDate = Calendar.current.date(byAdding: .day, value: days, to: today)
+        task.nextDueDate = task.nextRoutineDate(after: today) ?? Calendar.current.date(byAdding: .day, value: days, to: today)
+        task.plannedDay = nil
+        task.plannedSlot = nil
         task.snoozedReminderAt = nil
         task.steps.forEach { KTimerStore.stop(id: "step." + $0.id.uuidString) }
         task.steps = KRoutineCycleReset.stepsForNextCycle(task.steps)
