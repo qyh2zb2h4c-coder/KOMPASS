@@ -36,9 +36,6 @@ targets:
     sources:
       - KOMPASS
       - KOMPASSWidgetShared
-      - path: Clash
-        type: folder
-        buildPhase: resources
     dependencies:
       - target: KOMPASSWidgets
         embed: true

@@ -6,11 +6,9 @@ struct NIchScreen: View {
     @Environment(\.dismiss) private var dismiss
     @AppStorage(NPrefs.motion) private var motion = "lebendig"
     @AppStorage(NPrefs.sounds) private var sounds = true
-    @AppStorage(NSound.packKey) private var soundPack = NSound.pack
     @AppStorage(NPrefs.parallax) private var parallax = true
     @AppStorage(NPrefs.appearance) private var appearance = "tageszeit"
     @AppStorage(NPrefs.splash) private var splash = true
-    @AppStorage(NPrefs.zentraleIntro) private var zentraleIntro = true
     @AppStorage(NPrefs.hyperfocus) private var hyperfocus = true
     @AppStorage(NPrefs.transitions) private var transitions = true
     @AppStorage(NPrefs.notifyCap) private var cap = 6
@@ -38,7 +36,7 @@ struct NIchScreen: View {
                     }
                 } else {
                     Section {
-                        Toggle(isOn: $gamify) { row("Zentrale und Spiel-Elemente", "Zentrale, 8-Bit-Szenen, Stufen und Jubel", "gamecontroller") }
+                        Toggle(isOn: $gamify) { row("Spiel-Elemente", "8-Bit-Szenen, Stufen und Jubel", "gamecontroller") }
                     } header: { Text("Anchor") } footer: {
                         Text("Aus: nur die ruhige Anchor-App zum Sortieren und Erledigen. Deine Stufe und alle Daten bleiben erhalten.")
                     }
@@ -76,16 +74,8 @@ struct NIchScreen: View {
                         Text("Sanft").tag("sanft")
                         Text("Aus").tag("aus")
                     } label: { row("Bewegung", "Spielwelt, Schimmer, Glühen", "sparkles") }
-                    Toggle(isOn: $sounds) { row("Töne", "Respektiert den Stummschalter", "speaker.wave.2") }
+                    Toggle(isOn: $sounds) { row("Töne", "iPhone-Systemtöne, stumm wenn das iPhone stumm ist", "speaker.wave.2") }
                         .onChange(of: sounds) { _, on in if on { NSound.shared.play(.done) } }
-                    if sounds {
-                        Picker(selection: $soundPack) {
-                            ForEach(NSound.packs, id: \.id) { item in Text(item.name).tag(item.id) }
-                        } label: { row("Soundpaket", "Tief und weich, Klavier, Synth, 8-Bit oder nur Vibration", "music.note") }
-                        .onChange(of: soundPack) { _, value in
-                            if value == "vibration" { NHaptic.success() } else { NSound.shared.play(.done) }
-                        }
-                    }
                     Toggle(isOn: $parallax) { row("Neigen", "Spielwelt bewegt sich mit dem iPhone", "gyroscope") }
                     Toggle(isOn: $haptics) { row("Vibration", "Kurzes Feedback beim Abhaken", "iphone.radiowaves.left.and.right") }
                     if gamify && !NVariante.freunde {
@@ -103,9 +93,6 @@ struct NIchScreen: View {
                             Text("Immer in voller Länge").tag("immer")
                             Text("Voll nur beim ersten Öffnen am Tag").tag("ersterTag")
                         } label: { row("Länge", "Danach eine schnelle Kurzfassung", "timer") }
-                    }
-                    if gamify && !NVariante.freunde {
-                        Toggle(isOn: $zentraleIntro) { row("Einstieg in die Zentrale", "Rennwagen und Ball krachen ineinander", "flag.2.crossed") }
                     }
                 } header: { Text("Bewegung und Töne") } footer: {
                     Text("„Bewegung reduzieren“ in den iPhone-Einstellungen stoppt alle Animationen automatisch.")

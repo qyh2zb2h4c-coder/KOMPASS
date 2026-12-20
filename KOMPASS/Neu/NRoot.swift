@@ -4,7 +4,7 @@ import SwiftUI
 // Plus-Knopf zum Festhalten ueberall. Gespeichert wird weiter in den alten Speichern.
 
 enum NTab: String, CaseIterable, Identifiable {
-    case jetzt = "Jetzt", machen = "Machen", plan = "Plan", kopf = "Kopf", zentrale = "Zentrale"
+    case jetzt = "Jetzt", machen = "Machen", plan = "Plan", kopf = "Kopf"
     var id: String { rawValue }
     var symbol: String {
         switch self {
@@ -12,7 +12,6 @@ enum NTab: String, CaseIterable, Identifiable {
         case .machen: return "play.fill"
         case .plan: return "calendar"
         case .kopf: return "bubble.left"
-        case .zentrale: return "flag.checkered"
         }
     }
 }
@@ -35,7 +34,6 @@ struct NRoot: View {
     @AppStorage(NPrefs.appearance) private var appearance = "tageszeit"
     @AppStorage(NPrefs.motion) private var motionLevel = "lebendig"
     @AppStorage(NPrefs.rewards) private var rewards = true
-    @AppStorage(NPrefs.zentraleIntro) private var zentraleIntro = true
     @AppStorage(NPrefs.gamification) private var gamifyPref = true
     @AppStorage(NVariante.onboardedKey) private var onboarded = false
     /// Spiel-Elemente an? In der Freunde-Version nie.
@@ -52,7 +50,6 @@ struct NRoot: View {
     @State private var session: NSession?
     @State private var finish: NFinish?
     @State private var pendingFinish: NFinish?
-    @State private var intro = false
     @State private var splash = NPrefs.bool(NPrefs.splash, default: true)
     @State private var taskPage: NTaskRef?
     @State private var toast: String?
@@ -90,13 +87,13 @@ struct NRoot: View {
     }
 
     private var palette: NPalette {
-        tab == .zentrale ? .night : NPalette.resolve(mode: appearance, system: systemScheme, now: shotDate ?? clock)
+        NPalette.resolve(mode: appearance, system: systemScheme, now: shotDate ?? clock)
     }
     private var motion: NMotion { NMotion(level: motionLevel, reduce: reduceMotion) }
 
     var body: some View {
         ZStack(alignment: .bottom) {
-            if tab == .zentrale { nColor(0x0B0B0E).ignoresSafeArea() } else { NLiveBackground() }
+            NLiveBackground()
             NavigationStack {
                 content
                     .toolbar(.hidden, for: .navigationBar)
@@ -106,7 +103,7 @@ struct NRoot: View {
                                     removal: .opacity))
             HStack(spacing: 10) {
                 tabBar
-                if tab != .zentrale { plusButton.transition(.scale.combined(with: .opacity)) }
+                plusButton
             }
             .padding(.horizontal, 12)
             .padding(.bottom, 2)
@@ -124,17 +121,6 @@ struct NRoot: View {
             if let finish {
                 NFinishOverlay(finish: finish) { withAnimation(.easeOut(duration: 0.2)) { self.finish = nil } }
                     .transition(.opacity).zIndex(5)
-            }
-            if intro {
-                // 3.2: Split-Clash bei jedem Oeffnen der Zentrale (antippen ueberspringt)
-                Group {
-                    if shot == "lights" {
-                        NStartLights(stay: true) { withAnimation(.easeOut(duration: 0.25)) { intro = false } }
-                    } else {
-                        NClash { withAnimation(.easeOut(duration: 0.35)) { intro = false } }
-                    }
-                }
-                .transition(.opacity).zIndex(6)
             }
             if NVariante.freunde && !onboarded && shot == nil {
                 NWillkommen { withAnimation(.easeInOut(duration: 0.4)) { onboarded = true } }
@@ -173,7 +159,7 @@ struct NRoot: View {
         }
         .environment(\.nPalette, palette)
         .environment(\.nMotion, motion)
-        .preferredColorScheme(tab == .zentrale ? .dark : (appearance == "system" ? nil : (palette.dark ? .dark : .light)))
+        .preferredColorScheme(appearance == "system" ? nil : (palette.dark ? .dark : .light))
         .tint(palette.accent2)
         .sheet(item: $capture) { request in
             NFesthaltenSheet(startWithVoice: request.voice, preset: request.preset) { message, taskID in
@@ -252,7 +238,6 @@ struct NRoot: View {
             if let scan = KApplianceScan.takePending() { scanPopup = scan }
         }
         .onChange(of: widgetManualFocus) { _, _ in publishWidgets() }
-        .onChange(of: gamifyPref) { _, on in if !on && tab == .zentrale { tab = .jetzt } }
         .onChange(of: widgetFocusIDs) { _, _ in publishWidgets() }
         .onAppear {
             DispatchQueue.main.asyncAfter(deadline: .now() + 1) { checkComeback() }
@@ -302,8 +287,6 @@ struct NRoot: View {
             NPlanScreen(segment: $planSegment, open: { session = $0 }, showMe: { showMe = true }, openTask: { taskPage = NTaskRef(id: $0) })
         case .kopf:
             NKopfScreen(showMe: { showMe = true }, capture: { capture = NCaptureRequest() })
-        case .zentrale:
-            NZentraleHub(back: { select(.jetzt) }, startPage: shot)
         }
     }
 
@@ -314,19 +297,18 @@ struct NRoot: View {
             return
         }
         NHaptic.tap()
-        if item == .zentrale && zentraleIntro && motion.any { intro = true }
         sparks = Date()
         withAnimation(motion.any ? .spring(response: 0.42, dampingFraction: 0.82) : nil) { tab = item }
     }
 
     private var tabBar: some View {
-        let zentrale = tab == .zentrale
-        // 3.0 Anchor: dunkle Pille, aktiver Punkt weiss.
+        let zentrale = false
+        // 3.0 Anchor: dunkle Pille, aktiver Punkt weiss. 4.2: Zentrale ist raus, Machen ist wieder ein Reiter.
         let activeBg: Color = zentrale ? nColor(0xE10600) : .white
         let activeInk: Color = zentrale ? .white : nColor(0x16181D)
         let idle: Color = zentrale ? nColor(0x9A9AA6) : Color.white.opacity(0.6)
         return HStack(spacing: 2) {
-            ForEach(NTab.allCases.filter { $0 != .machen && (gamify || $0 != .zentrale) }) { item in
+            ForEach(NTab.allCases) { item in
                 Button { select(item) } label: {
                     VStack(spacing: 3) {
                         Image(systemName: item.symbol).font(.system(size: 17, weight: .semibold))
@@ -449,7 +431,7 @@ struct NRoot: View {
         case "thought": tab = .jetzt; capture = NCaptureRequest(preset: .gedanke)
         case "capture": capture = NCaptureRequest()
         case "calendar": tab = .plan; planSegment = .kalender
-        case "zentrale": if gamify { tab = .zentrale }
+        case "zentrale": tab = .jetzt
         case "medication": tab = .jetzt; medicationOpen = true
         case "timer":
             tab = .jetzt
@@ -479,7 +461,7 @@ struct NRoot: View {
         if shot != "splash" { splash = false }
         NDemoData.seed(state)
         switch shot {
-        case "machen": tab = .jetzt
+        case "machen": tab = .machen
         case "plan": tab = .plan
         case "woche": tab = .plan; planSegment = .woche
         case "kalender": tab = .plan; planSegment = .kalender
@@ -502,15 +484,10 @@ struct NRoot: View {
                 NSLog("KTEST ipad-import n=\(n) body=\(e?.body.replacingOccurrences(of: "\n", with: " | ") ?? "-") info=\(NIPadImport.lastInfo)")
                 UserDefaults.standard.set(0, forKey: "kompass.n.journalTab.v1"); journalOpen = true
             }
-        case "zentrale", "f1", "fcn", "tor", "z-elfmeter", "z-wort", "z-fidget", "z-atmen", "z-klaenge", "z-lava", "z-unten": tab = .zentrale
         case "zeit":
             let item = KAppointment(title: "Zahnarzt", start: Date().addingTimeInterval(50 * 60))
             NTravel.set(item.id, 20, appointment: item)
             CalendarStore.shared.save(item)
-            NZentraleCache.store(fcn: FCNMatchResult(homeTeam: "1. FC Nürnberg", awayTeam: "SpVgg Greuther Fürth", homeGoals: 0, awayGoals: 0,
-                                                     date: Date().addingTimeInterval(20 * 3600), matchDay: 15, isFinished: false), f1: nil)
-        case "lights": tab = .zentrale; intro = true
-        case "clash": tab = .zentrale; intro = true
         case "festhalten": capture = NCaptureRequest()
         case "ich": showMe = true
         case "aufgabe": if let task = state.tasks.first(where: { $0.steps.count > 2 }) { taskPage = NTaskRef(id: task.id) }
