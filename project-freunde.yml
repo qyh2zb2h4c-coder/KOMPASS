@@ -63,6 +63,9 @@ targets:
           - UIInterfaceOrientationLandscapeLeft
           - UIInterfaceOrientationLandscapeRight
         UILaunchScreen: {}
+        UIAppFonts:
+          - Michroma-Regular.ttf
+          - Fraunces-SemiBold.ttf
         NSSupportsLiveActivities: true
         UIFileSharingEnabled: true
         NSFaceIDUsageDescription: 'Anchor schützt dein Journal auf Wunsch mit Face ID.'

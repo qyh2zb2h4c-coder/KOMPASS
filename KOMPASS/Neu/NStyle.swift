@@ -24,6 +24,7 @@ enum NPrefs {
     static let haptics = "kompass.rewards.haptics.v1"    // bestehender Schalter
     static let gamification = "kompass.n.gamification.v1" // 3.3: Zentrale, 8 Bit, Stufen, Jubel (Standard an)
     static let splashMode = "kompass.n.splashMode.v1"    // 3.4: immer | ersterTag (Standard immer)
+    static let design = "kompass.n.design.v1"            // 4.2: anchor | papier (Standard anchor)
 
     static func bool(_ key: String, default value: Bool) -> Bool {
         UserDefaults.standard.object(forKey: key) as? Bool ?? value
@@ -61,6 +62,8 @@ struct NPalette {
     let heroTop: Color, heroBottom: Color, heroInk: Color, heroSub: Color
     let chip: Color, chipInk: Color, selected: Color, selectedInk: Color
     let tabBar: Color, line: Color, good: Color, warm: Color
+    /// 4.2: Design „Papier und Tinte“: Linien statt Karten, Überschriften mit Serifen.
+    var paper = false
 
     // 3.0 Anchor dunkel: Tinte statt Nachtblau, dieselben Formen und das Orange.
     static let night = NPalette(
@@ -82,8 +85,22 @@ struct NPalette {
         chip: nColor(0xE3E6EB), chipInk: nColor(0x2A2D35), selected: nColor(0x16181D), selectedInk: .white,
         tabBar: nColor(0x16181D, 0.96), line: nColor(0x16181D, 0.07), good: nColor(0x0F8C73), warm: nColor(0xE0601A))
 
+    // 4.2: Papier und Tinte. Papierton, Tinte, feine Linien, Orange als einzige Farbe.
+    static let paperInk = NPalette(
+        dark: false, bg: nColor(0xF7F2E8), glow1: nColor(0xF7F2E8), glow2: nColor(0xF7F2E8),
+        card: nColor(0xF7F2E8), cardBorder: nColor(0x1F1B16),
+        ink: nColor(0x1F1B16), sub: nColor(0x6B6257), faint: nColor(0x9C9284),
+        accent: nColor(0xF08A4B), accent2: nColor(0xE8641F), accentInk: .white,
+        heroTop: nColor(0x1F1B16), heroBottom: nColor(0x2B2620), heroInk: nColor(0xF7F2E8), heroSub: nColor(0xCBBFA9),
+        chip: nColor(0xECE4D4), chipInk: nColor(0x1F1B16), selected: nColor(0x1F1B16), selectedInk: nColor(0xF7F2E8),
+        tabBar: nColor(0x1F1B16, 0.97), line: nColor(0xDDD2BE), good: nColor(0x2F7D5B), warm: nColor(0xC24E14), paper: true)
+
+    static var paperOn: Bool { !NVariante.freunde && UserDefaults.standard.string(forKey: NPrefs.design) == "papier" }
+
     /// Tag zwischen 7 und 19 Uhr, sonst Nacht. Mit Einstellung ueberschreibbar.
-    static func resolve(mode: String, system: ColorScheme, now: Date = Date()) -> NPalette {
+    /// 4.2: Mit dem Design „Papier und Tinte“ immer hell auf Papier.
+    static func resolve(mode: String, system: ColorScheme, now: Date = Date(), design: String = "anchor") -> NPalette {
+        if design == "papier" && !NVariante.freunde { return .paperInk }
         switch mode {
         case "hell": return .day
         case "dunkel": return .night
@@ -125,6 +142,7 @@ struct NBackground: View {
     var body: some View {
         ZStack {
             p.bg
+            if p.paper { NPaperLines() }
             RadialGradient(colors: [p.glow1, p.glow1.opacity(0)], center: UnitPoint(x: 0.12, y: -0.05),
                            startRadius: 0, endRadius: 420)
             RadialGradient(colors: [p.glow2, p.glow2.opacity(0)], center: UnitPoint(x: 1.1, y: 1.05),
@@ -139,16 +157,56 @@ struct NCardModifier: ViewModifier {
     var radius: CGFloat = 22
     var padding: CGFloat = 16
     func body(content: Content) -> some View {
+        if p.paper {
+            // Papier und Tinte: keine Karte, eine Tintenlinie oben.
+            content
+                .padding(.vertical, padding * 0.85)
+                .padding(.horizontal, 2)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .overlay(alignment: .top) { Rectangle().fill(p.ink).frame(height: 1.5) }
+        } else {
         content
             .padding(padding)
             .frame(maxWidth: .infinity, alignment: .leading)
             .background(p.card, in: RoundedRectangle(cornerRadius: max(radius, 24), style: .continuous))
             .overlay(RoundedRectangle(cornerRadius: max(radius, 24), style: .continuous).strokeBorder(p.dark ? p.cardBorder : .clear))
             .shadow(color: .black.opacity(p.dark ? 0 : 0.05), radius: 12, y: 5)
+        }
+    }
+}
+
+/// Feine Linien wie auf Schreibpapier, alle 32 Punkte.
+struct NPaperLines: View {
+    var body: some View {
+        Canvas { ctx, size in
+            var y: CGFloat = 31
+            while y < size.height {
+                ctx.fill(Path(CGRect(x: 0, y: y, width: size.width, height: 1)), with: .color(Color(red: 70 / 255, green: 90 / 255, blue: 140 / 255).opacity(0.09)))
+                y += 32
+            }
+        }
+        .allowsHitTesting(false)
+        .ignoresSafeArea()
+    }
+}
+
+/// Überschrift: im Design „Papier und Tinte“ mit Serifen (Fraunces), sonst wie bisher.
+struct NHeadlineFont: ViewModifier {
+    @Environment(\.nPalette) private var p
+    let size: CGFloat
+    var weight: Font.Weight = .bold
+    func body(content: Content) -> some View {
+        if p.paper {
+            content.font(.custom("Fraunces-SemiBold", size: size)).tracking(-0.3)
+        } else {
+            content.font(.system(size: size, weight: weight))
+        }
     }
 }
 
 extension View {
+    func nHeadline(_ size: CGFloat, weight: Font.Weight = .bold) -> some View { modifier(NHeadlineFont(size: size, weight: weight)) }
+
     func nCard(radius: CGFloat = 22, padding: CGFloat = 16) -> some View {
         modifier(NCardModifier(radius: radius, padding: padding))
     }

@@ -8,6 +8,7 @@ struct NIchScreen: View {
     @AppStorage(NPrefs.sounds) private var sounds = true
     @AppStorage(NPrefs.parallax) private var parallax = true
     @AppStorage(NPrefs.appearance) private var appearance = "tageszeit"
+    @AppStorage(NPrefs.design) private var design = "anchor"
     @AppStorage(NPrefs.splash) private var splash = true
     @AppStorage(NPrefs.hyperfocus) private var hyperfocus = true
     @AppStorage(NPrefs.transitions) private var transitions = true
@@ -98,6 +99,12 @@ struct NIchScreen: View {
                     Text("„Bewegung reduzieren“ in den iPhone-Einstellungen stoppt alle Animationen automatisch.")
                 }
                 Section {
+                    if !NVariante.freunde {
+                        Picker(selection: $design) {
+                            Text("Anchor").tag("anchor")
+                            Text("Papier und Tinte").tag("papier")
+                        } label: { row("Design", design == "papier" ? "Papier, Tinte und feine Linien" : "Ruhige Flächen, orange Akzente", "paintbrush.pointed") }
+                    }
                     Picker(selection: $appearance) {
                         Text("Nach Tageszeit").tag("tageszeit")
                         Text("Immer hell").tag("hell")

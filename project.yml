@@ -61,6 +61,9 @@ targets:
           - UIInterfaceOrientationLandscapeLeft
           - UIInterfaceOrientationLandscapeRight
         UILaunchScreen: {}
+        UIAppFonts:
+          - Michroma-Regular.ttf
+          - Fraunces-SemiBold.ttf
         NSSupportsLiveActivities: true
         UIFileSharingEnabled: true
         NSFaceIDUsageDescription: 'Anchor schützt dein Journal auf Wunsch mit Face ID.'
@@ -95,8 +98,8 @@ targets:
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: de.kompass.privat.app
-        CURRENT_PROJECT_VERSION: 410
-        MARKETING_VERSION: 4.1
+        CURRENT_PROJECT_VERSION: 420
+        MARKETING_VERSION: 4.2
         GENERATE_INFOPLIST_FILE: YES
         OTHER_LDFLAGS: ["$(inherited)", "-weak_framework", "FoundationModels"]
   KOMPASSWidgets:
@@ -119,8 +122,8 @@ targets:
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: de.kompass.privat.app.widgets
-        CURRENT_PROJECT_VERSION: 410
-        MARKETING_VERSION: 4.1
+        CURRENT_PROJECT_VERSION: 420
+        MARKETING_VERSION: 4.2
         GENERATE_INFOPLIST_FILE: YES
         APPLICATION_EXTENSION_API_ONLY: YES
         SKIP_INSTALL: YES

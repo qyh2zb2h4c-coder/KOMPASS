@@ -33,6 +33,7 @@ struct NRoot: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @AppStorage(NPrefs.appearance) private var appearance = "tageszeit"
     @AppStorage(NPrefs.motion) private var motionLevel = "lebendig"
+    @AppStorage(NPrefs.design) private var design = "anchor"
     @AppStorage(NPrefs.rewards) private var rewards = true
     @AppStorage(NPrefs.gamification) private var gamifyPref = true
     @AppStorage(NVariante.onboardedKey) private var onboarded = false
@@ -87,7 +88,7 @@ struct NRoot: View {
     }
 
     private var palette: NPalette {
-        NPalette.resolve(mode: appearance, system: systemScheme, now: shotDate ?? clock)
+        NPalette.resolve(mode: appearance, system: systemScheme, now: shotDate ?? clock, design: design)
     }
     private var motion: NMotion { NMotion(level: motionLevel, reduce: reduceMotion) }
 
