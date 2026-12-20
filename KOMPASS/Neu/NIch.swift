@@ -54,6 +54,7 @@ struct NIchScreen: View {
                     Section {
                         NavigationLink { TWAnkerArbeitView().nSkin() } label: { row("Anker und Arbeit", "Feste Punkte, Schichten, Nebenjob", "clock.badge.checkmark") }
                         NavigationLink { NTWPlanSettingsView().nSkin() } label: { row("Planung", "Morgen- und Abendplanung, Stillstand, Übergangsphase", "sunrise") }
+                        NavigationLink { NTWKidSettingsView().nSkin() } label: { row("Kind und Napper", "Schlafstatus, Kleidung, Packliste", "moon.zzz") }
                         NavigationLink { TWUmzugView().nSkin() } label: { row("Umzug aus Tagwerk", TWStore.shared.importedAt == nil ? "Einrichtung aus Tagwerk übernehmen" : "Erledigt. Nochmal einlesen geht jederzeit", "arrow.down.doc") }
                     } header: { Text("Tag und Planung") }
                 }

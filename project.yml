@@ -65,6 +65,10 @@ targets:
           - Michroma-Regular.ttf
           - Fraunces-SemiBold.ttf
         NSSupportsLiveActivities: true
+        UIBackgroundModes:
+          - fetch
+        BGTaskSchedulerPermittedIdentifiers:
+          - de.kompass.privat.app.travel
         UIFileSharingEnabled: true
         NSFaceIDUsageDescription: 'Anchor schützt dein Journal auf Wunsch mit Face ID.'
         LSSupportsOpeningDocumentsInPlace: true
@@ -98,8 +102,8 @@ targets:
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: de.kompass.privat.app
-        CURRENT_PROJECT_VERSION: 420
-        MARKETING_VERSION: 4.2
+        CURRENT_PROJECT_VERSION: 430
+        MARKETING_VERSION: 4.3
         GENERATE_INFOPLIST_FILE: YES
         OTHER_LDFLAGS: ["$(inherited)", "-weak_framework", "FoundationModels"]
   KOMPASSWidgets:
@@ -122,8 +126,8 @@ targets:
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: de.kompass.privat.app.widgets
-        CURRENT_PROJECT_VERSION: 420
-        MARKETING_VERSION: 4.2
+        CURRENT_PROJECT_VERSION: 430
+        MARKETING_VERSION: 4.3
         GENERATE_INFOPLIST_FILE: YES
         APPLICATION_EXTENSION_API_ONLY: YES
         SKIP_INSTALL: YES

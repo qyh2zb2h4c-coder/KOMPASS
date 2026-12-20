@@ -51,6 +51,7 @@ struct NAnchorDay: View {
                 NTWPlanCard(openMorning: { openURL(URL(string: "\(KWidgetConstants.scheme)://morgenplanung")!) },
                             openEvening: { openURL(URL(string: "\(KWidgetConstants.scheme)://abendplanung")!) })
                 NTWPhaseCard()
+                NTWKidCard()
             }
             NTagesleiste(done: max(0, doneToday - inFlight), total: max(total, 1), pulse: pulse)
                 .animation(.spring(response: 0.45, dampingFraction: 0.7), value: doneToday - inFlight)

@@ -91,7 +91,8 @@ enum NTWToday {
     static func anchors(on day: Date, includeHidden: Bool = false) -> [TWDayAnchor] {
         let own = TWStore.shared.anchors(on: day, includeHidden: includeHidden)
         let cal = calendarAnchors(on: day).filter { includeHidden || !$0.hidden }
-        return (own + cal).sorted { $0.minute < $1.minute }
+        // 4.3: Ausfluege und Besorgungen mit fester Ankunft
+        return (own + cal + TWUnterwegs.tripAnchors(on: day)).sorted { $0.minute < $1.minute }
     }
 
     static func isOff(_ day: Date = Date()) -> Bool { setup.isOff(on: day) }
@@ -99,7 +100,8 @@ enum NTWToday {
     /// Aufgaben fuer den Tag als Planer-Eintraege.
     static func items(_ tasks: [TaskItem], day: Date, log: NTWDayLog) -> [TWPlanItem] {
         let cal = Calendar.current
-        return tasks.map { t in
+        // Ausfluege mit fester Ankunft sind schon Anker
+        return tasks.filter { !($0.isTrip && $0.plannedMinute != nil) }.map { t in
             let fixed = t.plannedDay.map { cal.isDate($0, inSameDayAs: day) } == true ? t.plannedMinute : nil
             return TWPlanItem(id: t.id, title: t.title, minutes: NToday.size(t), minute: fixed, important: log.important.contains(t.id))
         }

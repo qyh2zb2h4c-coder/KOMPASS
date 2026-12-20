@@ -333,6 +333,11 @@ struct NTWPlanSettingsView: View {
                 }
                 Toggle("Erinnern", isOn: flag(\.eveningReminder))
             } header: { Text("Abend") } footer: { Text("Erst die Rückblick-Story, dann drei Dinge für morgen und die Startrampe.") }
+            Section {
+                TextField("Zuhause-Adresse", text: Binding(get: { store.setup.prefs.homeAddress ?? "" },
+                                                          set: { store.setup.prefs.homeAddress = $0.isEmpty ? nil : $0 }))
+                    .textContentType(.fullStreetAddress)
+            } header: { Text("Zuhause") } footer: { Text("Für Fahrzeit und Wetter. Ohne Adresse nimmt Anchor deinen Standort. Bleibt nur auf diesem iPhone.") }
             Section("Tag") {
                 Picker("Tag beginnt", selection: hour(\.dayStartHour, 7)) {
                     ForEach(4..<12, id: \.self) { Text("\($0):00").tag($0) }

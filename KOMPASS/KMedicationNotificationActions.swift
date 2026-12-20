@@ -42,6 +42,10 @@ final class KOMPASSNotificationAppDelegate: NSObject, UIApplicationDelegate, UNU
         KStepIntentHook.handler = { id in
             await MainActor.run { NWidgetSteps.complete(id) }
         }
+        #if !FREUNDE
+        // 4.3: Fahrzeit vor dem Aufbruch im Hintergrund auffrischen
+        MainActor.assumeIsolated { TWUnterwegs.registerBackground() }
+        #endif
         return true
     }
 

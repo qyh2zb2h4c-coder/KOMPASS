@@ -36,11 +36,12 @@ enum NAI {
 // MARK: - Sortieren (Festhalten und Kopf leeren)
 
 struct NAIItem: Identifiable, Hashable {
-    enum Kind: String, CaseIterable { case aufgabe = "Aufgabe", termin = "Termin", besorgung = "Besorgung", gedanke = "Gedanke", sorge = "Sorge", idee = "Idee", arzt = "Arztthema"
+    enum Kind: String, CaseIterable { case aufgabe = "Aufgabe", termin = "Termin", besorgung = "Besorgung", ausflug = "Ausflug", gedanke = "Gedanke", sorge = "Sorge", idee = "Idee", arzt = "Arztthema"
         var symbol: String {
             switch self {
             case .aufgabe: return "checkmark.circle"
             case .besorgung: return "cart"
+            case .ausflug: return "car"
             case .termin: return "calendar"
             case .gedanke: return "bubble.left"
             case .sorge: return "cloud.rain"
@@ -55,6 +56,9 @@ struct NAIItem: Identifiable, Hashable {
     var date: Date?
     var steps: [String]
     var keep = true
+    /// 4.3: Halte einer Besorgungsrunde oder eines Ausflugs
+    var stops: [TWTripStop] = []
+    var withKid = false
 }
 
 @MainActor
@@ -62,15 +66,37 @@ enum NAISorter {
     /// 4.2 Fusion: Mehrere Gedanken auf einmal. Zuerst die KI auf dem iPhone (eigenes Modell, sonst Apple-KI),
     /// ohne KI oder wenn sie nichts findet die festen Regeln aus Tagwerk.
     static func sort(_ text: String) async throws -> [NAIItem] {
-        guard NAI.ready else { return rules(text) }
+        guard NAI.ready else { return withTrips(text, rules(text)) }
         do {
             let result = try await sortAI(text)
-            return result.isEmpty ? rules(text) : result
+            return withTrips(text, result.isEmpty ? rules(text) : result)
         } catch {
             let fallback = rules(text)
             if fallback.isEmpty { throw error }
-            return fallback
+            return withTrips(text, fallback)
         }
+    }
+
+    /// 4.3: Erkennt Tagwerks Runden („erst zu dm, dann IKEA, mit dem Kind“) und macht daraus einen Ausflug
+    /// oder eine Besorgungsrunde. Einzelne Einkäufe an diesen Orten gehen darin auf.
+    static func withTrips(_ text: String, _ items: [NAIItem]) -> [NAIItem] {
+        guard !NVariante.freunde else { return items }
+        let kidName = TWStore.shared.setup.prefs.kidName
+        guard let trip = TWTripParser.detect(text, kidName: kidName), !trip.stops.isEmpty else { return items }
+        let places = trip.stops.map { $0.place.lowercased() }.filter { $0.count >= 2 }
+        var out = items.filter { item in
+            guard item.kind == .besorgung || item.kind == .aufgabe else { return true }
+            let t = item.title.lowercased()
+            return !places.contains { t.contains($0) }
+        }
+        let resolved = TWThoughtParser.resolve(trip.when)
+        var date: Date? = nil
+        if let day = resolved.day { date = day.addingTimeInterval(TimeInterval((resolved.minute ?? 0) * 60)) }
+        var item = NAIItem(kind: .ausflug, title: trip.title, date: date, steps: [])
+        item.stops = trip.stops
+        item.withKid = trip.withKid
+        out.insert(item, at: 0)
+        return out
     }
 
     /// Feste Regeln aus Tagwerk: zerlegt Saetze, erkennt Termine, Besorgungen und Gedanken.
@@ -146,6 +172,19 @@ enum NAISorter {
                 let (_, id) = NCaptureParser.save(guess, kind: .aufgabe, raw: item.title, state: state)
                 if let id, let i = state.tasks.firstIndex(where: { $0.id == id }), !item.steps.isEmpty {
                     state.tasks[i].steps.append(contentsOf: item.steps.map { CoachStep(text: $0) })
+                }
+            case .ausflug:
+                let guess = NCaptureGuess(kind: .aufgabe, title: item.title, date: nil, hasTime: false, device: nil)
+                let (_, id) = NCaptureParser.save(guess, kind: .aufgabe, raw: item.title, state: state)
+                if let id, let i = state.tasks.firstIndex(where: { $0.id == id }) {
+                    state.tasks[i].tripStops = item.stops.isEmpty ? [TWTripStop(place: item.title)] : item.stops
+                    state.tasks[i].withKid = item.withKid ? true : nil
+                    state.tasks[i].kindHint = item.withKid ? nil : "besorgung"
+                    if let d = item.date {
+                        state.tasks[i].plannedDay = Calendar.current.startOfDay(for: d)
+                        let m = TWTime.minuteOfDay(d)
+                        if m > 0 { state.tasks[i].plannedMinute = m }
+                    }
                 }
             case .besorgung:
                 let guess = NCaptureGuess(kind: .aufgabe, title: item.title, date: item.date, hasTime: false, device: nil)
@@ -252,6 +291,10 @@ struct NAISortSheet: View {
                 }
                 if !items[i].steps.isEmpty {
                     Text(items[i].steps.joined(separator: " · ")).font(.caption).foregroundStyle(p.sub)
+                }
+                if !items[i].stops.isEmpty {
+                    Text(items[i].stops.map(\.displayName).joined(separator: " → ") + (items[i].withKid ? " · mit Kind" : ""))
+                        .font(.caption).foregroundStyle(p.sub)
                 }
             }
         }

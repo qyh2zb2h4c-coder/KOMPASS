@@ -245,6 +245,11 @@ struct NRoot: View {
             checkReview()
             checkComeback()
             Task { await NNotify.makeRoom() }
+            // 4.3: Clocki, Fahrzeiten und Wetter auffrischen
+            if shot == nil && !NVariante.freunde {
+                TWClockiSync.shared.run()
+                Task { await TWUnterwegs.refresh(); await TWWeather.shared.refresh() }
+            }
             if shot == nil { NAutoBackup.runIfDue(state) }
             if shot == nil { pullIPad() }
             NAppleCalendar.shared.reload()

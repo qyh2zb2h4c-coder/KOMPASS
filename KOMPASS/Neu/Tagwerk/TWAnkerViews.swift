@@ -86,6 +86,8 @@ struct TWAnkerArbeitView: View {
                 }
             }
 
+            TWClockiSection()
+
             Section {
                 SecureField("Eigener Google-Schlüssel (optional)", text: $googleKey)
                     .textInputAutocapitalization(.never)
