@@ -270,6 +270,18 @@ enum TWUnterwegs {
                 let depart = arrive.addingTimeInterval(-Double((cache[key] ?? a.travel) + (a.earlyMinutes ?? 5)) * 60)
                 if let m = await TWTravel.shared.drive(from: home, to: dest, departure: depart) { cache[key] = m }
             }
+            // 4.4: Arbeit und Nebenjob (auch Clocki-Schichten) mit Adresse bekommen jetzt auch Live-Fahrzeit
+            for b in store.setup.bookings where cal.isDate(b.day, inSameDayAs: day) && !store.setup.isOff(on: day) {
+                guard let q = store.setup.quotas.first(where: { $0.id == b.quotaID }),
+                      let addr = q.address, !addr.isEmpty, let home,
+                      let dest = await TWTravel.shared.coordinate(for: addr) else { continue }
+                let key = "job|\(b.id)"
+                let minute = store.setup.overrides[key]?.minute ?? b.minute
+                let arrive = day.addingTimeInterval(TimeInterval(minute * 60))
+                guard arrive > Date() else { continue }
+                let depart = arrive.addingTimeInterval(-Double((cache[key] ?? q.travel) + 5) * 60)
+                if let m = await TWTravel.shared.drive(from: home, to: dest, departure: depart) { cache[key] = m }
+            }
             // Ausflüge und Besorgungen
             for t in tasks() where t.isTrip && !t.done && t.plannedMinute != nil && (t.plannedDay.map { cal.isDate($0, inSameDayAs: day) } ?? false) {
                 guard let info = TWKidStore.tripInfo(t, arrive: t.plannedMinute),

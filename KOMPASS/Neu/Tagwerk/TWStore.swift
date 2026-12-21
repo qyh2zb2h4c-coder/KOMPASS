@@ -95,7 +95,9 @@ final class TWStore: ObservableObject {
             s.bookings = b
             setup = s
         }
-        let t = travelCache.filter { keep($0.key) }
+        // 4.4: Live-Fahrzeiten alter Schichten mit wegräumen
+        let jobs = Set(b.map { "job|\($0.id)" })
+        let t = travelCache.filter { keep($0.key) && (!$0.key.hasPrefix("job|") || jobs.contains($0.key)) }
         if t.count != travelCache.count { travelCache = t }
     }
 
