@@ -28,6 +28,15 @@ struct NIchScreen: View {
     var body: some View {
         NavigationStack {
             List {
+                // 4.4: Tag und Planung zuerst
+                if !NVariante.freunde {
+                    Section {
+                        NavigationLink { TWAnkerArbeitView().nSkin() } label: { row("Anker und Arbeit", "Feste Punkte, Schichten, Nebenjob", "clock.badge.checkmark") }
+                        NavigationLink { NTWPlanSettingsView().nSkin() } label: { row("Planung", "Morgen- und Abendplanung, Stillstand, Übergangsphase", "sunrise") }
+                        NavigationLink { NTWKidSettingsView().nSkin() } label: { row("Kind und Napper", "Schlafstatus, Kleidung, Packliste", "moon.zzz") }
+                        NavigationLink { TWUmzugView().nSkin() } label: { row("Umzug aus Tagwerk", TWStore.shared.importedAt == nil ? "Einrichtung aus Tagwerk übernehmen" : "Erledigt. Nochmal einlesen geht jederzeit", "arrow.down.doc") }
+                    } header: { Text("Tag und Planung") }
+                }
                 if NVariante.freunde {
                     Section("Anchor") {
                         Button { UserDefaults.standard.set(false, forKey: NVariante.onboardedKey) } label: {
@@ -49,14 +58,6 @@ struct NIchScreen: View {
                     }
                     Button { showReview = true } label: { row("Wochenrückblick", "Was diese Woche geschafft ist", "chart.bar") }
                         .foregroundStyle(.primary)
-                }
-                if !NVariante.freunde {
-                    Section {
-                        NavigationLink { TWAnkerArbeitView().nSkin() } label: { row("Anker und Arbeit", "Feste Punkte, Schichten, Nebenjob", "clock.badge.checkmark") }
-                        NavigationLink { NTWPlanSettingsView().nSkin() } label: { row("Planung", "Morgen- und Abendplanung, Stillstand, Übergangsphase", "sunrise") }
-                        NavigationLink { NTWKidSettingsView().nSkin() } label: { row("Kind und Napper", "Schlafstatus, Kleidung, Packliste", "moon.zzz") }
-                        NavigationLink { TWUmzugView().nSkin() } label: { row("Umzug aus Tagwerk", TWStore.shared.importedAt == nil ? "Einrichtung aus Tagwerk übernehmen" : "Erledigt. Nochmal einlesen geht jederzeit", "arrow.down.doc") }
-                    } header: { Text("Tag und Planung") }
                 }
                 Section("KI") {
                     NavigationLink { NLocalAIView().nSkin() } label: { row("KI auf dem iPhone", NLocalAI.shared.isDownloaded ? "Geladen, privat auf dem Gerät" : (NAppleAI.available ? "Apple-KI aktiv. Eigenes Modell für bessere Antworten laden" : "Einmal herunterladen, dann privat"), "cpu") }
@@ -85,19 +86,17 @@ struct NIchScreen: View {
                         Toggle(isOn: $rewards) { row("Level geschafft", "Kurzer Jubel nach jeder erledigten Aufgabe", "flag.checkered") }
                     }
                     Toggle(isOn: $splash) { row("Splash beim Start", "Anker und Lichtpunkt. Antippen überspringt", "light.beacon.max") }
-                    Picker(selection: $driftMinutes) {
-                        ForEach([5, 10, 15, 20, 30], id: \.self) { m in Text("Nach \(m) Min.").tag(m) }
-                    } label: { row("Stillstand-Nachfrage", "Fragt nach, wenn so lange kein Schritt abgehakt wurde. Begleitung wie Podcast oder Stream darf laufen", "figure.walk.motion") }
                     if splash {
                         Picker(selection: $splashMode) {
                             Text("Immer in voller Länge").tag("immer")
                             Text("Voll nur beim ersten Öffnen am Tag").tag("ersterTag")
                         } label: { row("Länge", "Danach eine schnelle Kurzfassung", "timer") }
                     }
-                } header: { Text("Bewegung und Töne") } footer: {
-                    Text("„Bewegung reduzieren“ in den iPhone-Einstellungen stoppt alle Animationen automatisch.")
-                }
-                Section {
+                    if NVariante.freunde {
+                        Picker(selection: $driftMinutes) {
+                            ForEach([5, 10, 15, 20, 30], id: \.self) { m in Text("Nach \(m) Min.").tag(m) }
+                        } label: { row("Stillstand-Nachfrage", "Fragt nach, wenn so lange kein Schritt abgehakt wurde. Begleitung wie Podcast oder Stream darf laufen", "figure.walk.motion") }
+                    }
                     if !NVariante.freunde {
                         Picker(selection: $design) {
                             Text("Anchor").tag("anchor")
@@ -110,7 +109,9 @@ struct NIchScreen: View {
                         Text("Immer dunkel").tag("dunkel")
                         Text("Wie das iPhone").tag("system")
                     } label: { row("Darstellung", "Tagsüber hell, abends dunkel", "circle.lefthalf.filled") }
-                } header: { Text("Aussehen") }
+                } header: { Text("Aussehen und Töne") } footer: {
+                    Text("„Bewegung reduzieren“ in den iPhone-Einstellungen stoppt alle Animationen automatisch.")
+                }
                 Section {
                     Stepper(value: $cap, in: 2...12) { row("Höchstens \(cap) neue Hinweise am Tag", "Gilt für Übergänge und Pausen", "bell.badge") }
                     Stepper(value: $quietFrom, in: 18...23) { row("Ruhe ab \(quietFrom) Uhr", "Keine neuen Hinweise", "moon") }
