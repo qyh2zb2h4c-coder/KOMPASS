@@ -381,6 +381,7 @@ struct NTWDayView: View {
     @ObservedObject private var apple = NAppleCalendar.shared
     let openTask: (UUID) -> Void
     let reset: () -> Void
+    @State private var dump = false
 
     var body: some View {
         TimelineView(.periodic(from: .now, by: 60)) { context in
@@ -410,10 +411,19 @@ struct NTWDayView: View {
         HStack(spacing: 10) {
             Button(action: reset) { Label("Plan geplatzt", systemImage: "arrow.triangle.2.circlepath") }
                 .buttonStyle(NQuietButtonStyle(height: 48))
-            Button { openURL(URL(string: "\(KWidgetConstants.scheme)://kopf")!) } label: { Label("Kopf leeren", systemImage: "brain") }
+            // 4.3.1: Kopf leeren direkt hier öffnen (der Link in den Reiter tat nichts)
+            Button { dump = true } label: { Label("Kopf leeren", systemImage: "brain") }
                 .buttonStyle(NQuietButtonStyle(height: 48))
         }
         .font(.system(size: 14, weight: .bold))
+        .sheet(isPresented: $dump) {
+            NavigationStack {
+                NBrainDumpView()
+                    .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Fertig") { dump = false } } }
+            }
+            .environment(\.nPalette, p)
+            .nSkin()
+        }
     }
 
     private func nowLine(_ plan: TWDayPlan) -> String {
