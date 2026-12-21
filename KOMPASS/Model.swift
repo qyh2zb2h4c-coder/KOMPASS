@@ -1228,15 +1228,3 @@ struct SettingsData: Codable {
         settings = updated
     }
 }
-
-struct KTheme {
-    let name: String
-    var primary: Color {
-        switch name {
-        case "Salbei": return Color(red: 0.31, green: 0.59, blue: 0.49)
-        case "Sonnenaufgang": return Color(red: 0.92, green: 0.51, blue: 0.32)
-        default: return Color(red: 0.51, green: 0.46, blue: 0.88)
-        }
-    }
-    var bg: Color { Color(uiColor: .systemGroupedBackground) }
-}

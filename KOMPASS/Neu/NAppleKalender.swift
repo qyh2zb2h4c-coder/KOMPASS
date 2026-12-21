@@ -438,7 +438,7 @@ struct NCalendarSettings: View {
                                 Circle().fill(Color(cgColor: c.cgColor)).frame(width: 10, height: 10)
                                 VStack(alignment: .leading, spacing: 1) {
                                     Text(c.title)
-                                    if NAppleCalendar.isSportsFeed(c) { Text("Läuft schon in der Zentrale").font(.caption).foregroundStyle(.secondary) }
+                                    if NAppleCalendar.isSportsFeed(c) { Text("Sportkalender, anfangs ausgeblendet").font(.caption).foregroundStyle(.secondary) }
                                 }
                             }
                         }

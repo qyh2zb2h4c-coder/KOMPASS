@@ -322,11 +322,10 @@ struct NRoot: View {
     }
 
     private var tabBar: some View {
-        let zentrale = false
         // 3.0 Anchor: dunkle Pille, aktiver Punkt weiss. 4.2: Zentrale ist raus, Machen ist wieder ein Reiter.
-        let activeBg: Color = zentrale ? nColor(0xE10600) : .white
-        let activeInk: Color = zentrale ? .white : nColor(0x16181D)
-        let idle: Color = zentrale ? nColor(0x9A9AA6) : Color.white.opacity(0.6)
+        let activeBg: Color = .white
+        let activeInk: Color = nColor(0x16181D)
+        let idle: Color = Color.white.opacity(0.6)
         return HStack(spacing: 2) {
             ForEach(NTab.allCases) { item in
                 Button { select(item) } label: {
@@ -341,7 +340,7 @@ struct NRoot: View {
                     .background {
                         if tab == item {
                             RoundedRectangle(cornerRadius: 20, style: .continuous).fill(activeBg)
-                                .shadow(color: activeBg.opacity(zentrale ? 0.5 : 0.15), radius: 10, y: 2)
+                                .shadow(color: activeBg.opacity(0.15), radius: 10, y: 2)
                                 .matchedGeometryEffect(id: "tabPill", in: tabNS)
                                 .overlay { NPixelSparks(trigger: sparks).allowsHitTesting(false) }
                         }
@@ -353,8 +352,8 @@ struct NRoot: View {
             }
         }
         .padding(6)
-        .background((zentrale ? nColor(0x14141A, 0.94) : nColor(0x16181D, 0.97)), in: RoundedRectangle(cornerRadius: 26, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: 26, style: .continuous).strokeBorder(zentrale ? nColor(0x26262E) : Color.white.opacity(0.06)))
+        .background(nColor(0x16181D, 0.97), in: RoundedRectangle(cornerRadius: 26, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: 26, style: .continuous).strokeBorder(Color.white.opacity(0.06)))
         .shadow(color: .black.opacity(palette.dark ? 0.35 : 0.18), radius: 16, y: 6)
     }
 
