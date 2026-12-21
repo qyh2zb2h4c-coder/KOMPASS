@@ -30,39 +30,33 @@ struct NPlanScreen: View {
     @State private var addAppointment = false
     @State private var appointment: KAppointment?
     @State private var day = Calendar.current.startOfDay(for: Date())
+    @State private var month = Calendar.current.dateInterval(of: .month, for: Date())?.start ?? Date()
+    @State private var importApple = false
 
     var body: some View {
-        Group {
-            if segment == .kalender {
-                VStack(spacing: 14) {
-                    NHeader(title: "Plan", subtitle: "Was ansteht", onMe: showMe).padding(.horizontal, 16).padding(.top, 8)
-                    segments.padding(.horizontal, 16)
-                    CalendarView()
-                        .scrollContentBackground(.hidden)
-                        .fontDesign(.default)
-                        .tint(p.accent2)
-                        .padding(.bottom, 96)
+        ScrollView {
+            VStack(spacing: 14) {
+                NHeader(title: "Plan", subtitle: "Was ansteht", onMe: showMe)
+                segments
+                // 4.4: Kalender ist jetzt eine Monatsübersicht im neuen Stil statt der alten Terminliste
+                if segment != .kalender { weekStrip }
+                NLaterBoxRow()
+                content
+                HStack(spacing: 10) {
+                    Button { addTask = true } label: { Label("Aufgabe", systemImage: "plus") }
+                        .buttonStyle(NQuietButtonStyle())
+                    Button { addAppointment = true } label: { Label("Termin", systemImage: "calendar.badge.plus") }
+                        .buttonStyle(NQuietButtonStyle())
                 }
-            } else {
-                ScrollView {
-                    VStack(spacing: 14) {
-                        NHeader(title: "Plan", subtitle: "Was ansteht", onMe: showMe)
-                        segments
-                        weekStrip
-                        NLaterBoxRow()
-                        content
-                        HStack(spacing: 10) {
-                            Button { addTask = true } label: { Label("Aufgabe", systemImage: "plus") }
-                                .buttonStyle(NQuietButtonStyle())
-                            Button { addAppointment = true } label: { Label("Termin", systemImage: "calendar.badge.plus") }
-                                .buttonStyle(NQuietButtonStyle())
-                        }
-                    }
-                    .padding(.horizontal, 16).padding(.top, 8).padding(.bottom, 130)
+                if segment == .kalender && !appleCalendar.ready {
+                    Button { importApple = true } label: { Label("Aus Apple-Kalender auswählen", systemImage: "calendar.badge.plus") }
+                        .buttonStyle(NQuietButtonStyle())
                 }
-                .scrollIndicators(.hidden)
             }
+            .padding(.horizontal, 16).padding(.top, 8).padding(.bottom, 130)
         }
+        .scrollIndicators(.hidden)
+        .sheet(isPresented: $importApple) { AppleCalendarImportView() }
         .sheet(item: $sheet) { item in
             switch item.kind {
             case .edit: EditTaskSheet(taskID: item.task.id)
@@ -81,7 +75,10 @@ struct NPlanScreen: View {
             ForEach(NPlanSegment.allCases) { item in
                 Button {
                     withAnimation(.easeOut(duration: 0.18)) { segment = item }
-                    if item == .heute { day = Calendar.current.startOfDay(for: Date()) }
+                    if item == .heute || item == .kalender {
+                        day = Calendar.current.startOfDay(for: Date())
+                        month = Calendar.current.dateInterval(of: .month, for: Date())?.start ?? Date()
+                    }
                 } label: {
                     Text(item.rawValue)
                         .font(.system(size: 13, weight: .semibold))
@@ -145,6 +142,73 @@ struct NPlanScreen: View {
         }
     }
 
+    // MARK: Monat (4.4)
+
+    private var monthDays: [Date?] {
+        let cal = Calendar.current
+        guard let range = cal.range(of: .day, in: .month, for: month) else { return [] }
+        let lead = (cal.component(.weekday, from: month) + 5) % 7 // Montag = 0
+        var out: [Date?] = Array(repeating: nil, count: lead)
+        for d in range { out.append(cal.date(byAdding: .day, value: d - 1, to: month)) }
+        while out.count % 7 != 0 { out.append(nil) }
+        return out
+    }
+
+    private func shiftMonth(_ by: Int) {
+        let cal = Calendar.current
+        guard let m = cal.date(byAdding: .month, value: by, to: month) else { return }
+        withAnimation(.easeOut(duration: 0.18)) {
+            month = m
+            day = cal.isDate(m, equalTo: Date(), toGranularity: .month) ? cal.startOfDay(for: Date()) : m
+        }
+        NHaptic.tap()
+    }
+
+    private var monthGrid: some View {
+        let de = Locale(identifier: "de_DE")
+        let cols = Array(repeating: GridItem(.flexible(), spacing: 2), count: 7)
+        return VStack(spacing: 10) {
+            HStack {
+                Button { shiftMonth(-1) } label: { Image(systemName: "chevron.left").frame(width: 36, height: 36) }
+                    .accessibilityLabel("Monat davor")
+                Spacer()
+                Text(month.formatted(.dateTime.month(.wide).year().locale(de)))
+                    .font(.system(size: 16, weight: .bold)).foregroundStyle(p.ink)
+                Spacer()
+                Button { shiftMonth(1) } label: { Image(systemName: "chevron.right").frame(width: 36, height: 36) }
+                    .accessibilityLabel("Nächster Monat")
+            }
+            .buttonStyle(.plain).foregroundStyle(p.sub)
+            LazyVGrid(columns: cols, spacing: 2) {
+                ForEach(["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"], id: \.self) { w in
+                    Text(w).font(.system(size: 11, weight: .semibold)).foregroundStyle(p.sub)
+                }
+                ForEach(Array(monthDays.enumerated()), id: \.offset) { _, date in
+                    if let date {
+                        let cal = Calendar.current
+                        let selected = cal.isDate(date, inSameDayAs: day)
+                        let today = cal.isDateInToday(date)
+                        Button { day = date; NHaptic.tap() } label: {
+                            VStack(spacing: 3) {
+                                Text("\(cal.component(.day, from: date))")
+                                    .font(.system(size: 15, weight: today || selected ? .bold : .regular))
+                                    .foregroundStyle(selected ? p.selectedInk : (today ? p.accent2 : p.ink))
+                                Circle().fill(hasSomething(date) ? (selected ? p.selectedInk : p.accent2) : .clear).frame(width: 5, height: 5)
+                            }
+                            .frame(maxWidth: .infinity).padding(.vertical, 7)
+                            .background(selected ? p.selected : .clear, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel(date.formatted(.dateTime.weekday(.wide).day().month(.wide).locale(de)))
+                    } else {
+                        Color.clear.frame(height: 1)
+                    }
+                }
+            }
+        }
+        .nCard(padding: 12)
+    }
+
     // MARK: Listen
 
     @ViewBuilder private var content: some View {
@@ -152,7 +216,7 @@ struct NPlanScreen: View {
         case .heute: dayList(Calendar.current.startOfDay(for: Date()))
         case .woche: dayList(day)
         case .alle: allList
-        case .kalender: EmptyView()
+        case .kalender: VStack(spacing: 14) { monthGrid; dayList(day) }
         }
     }
 
