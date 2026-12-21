@@ -129,7 +129,8 @@ enum NTWToday {
         let nowMinute = TWTime.minuteOfDay(now)
         let prep = setup.learned.prepMinutes
         let chains = TWDayPlanner.chains(list, prep: prep)
-        for a in list where a.minute > nowMinute {
+        // 4.4: Wo du schon angekommen bist, kommt kein Aufbruch mehr
+        for a in list where a.minute > nowMinute && !NTWArrival.isArrived(a.id) {
             var leave: Int? = nil
             var prepFrom: Int? = nil
             if a.travel > 0 {
@@ -189,7 +190,7 @@ enum NTWToday {
         // Aufbruch fuer eigene Anker heute (Kalendertermine plant NTravel schon)
         let now = Date()
         let prep = s.learned.prepMinutes
-        let own = TWStore.shared.anchors(on: now).filter { !$0.optional && !$0.hidden && $0.travel > 0 }
+        let own = TWStore.shared.anchors(on: now).filter { !$0.optional && !$0.hidden && $0.travel > 0 && !NTWArrival.isArrived($0.id) }
         let chains = TWDayPlanner.chains(anchors(on: now).filter { !$0.optional && !$0.hidden }, prep: prep)
         center.getPendingNotificationRequests { pending in
             let old = pending.map(\.identifier).filter { $0.hasPrefix("kompass.n.tw.leave.") }
@@ -213,7 +214,8 @@ enum NTWToday {
                         content.body = body
                         content.sound = .default
                         content.interruptionLevel = .timeSensitive
-                        content.userInfo = ["url": "\(KWidgetConstants.scheme)://aufbruch"]
+                        content.userInfo = ["url": "\(KWidgetConstants.scheme)://aufbruch", "anchor": a.id]
+                        content.categoryIdentifier = NTWArrival.leaveCategory
                         let parts = Calendar.current.dateComponents([.year, .month, .day, .hour, .minute], from: when)
                         NNotify.add(UNNotificationRequest(identifier: "kompass.n.tw.leave.\(a.id).\(suffix)", content: content,
                                                           trigger: UNCalendarNotificationTrigger(dateMatching: parts, repeats: false)),
@@ -910,11 +912,14 @@ struct NTWLeaveSheet: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(\.nPalette) private var p
     @State private var checked: Set<String> = []
+    @State private var arrived: (id: String, title: String, at: Date)?
 
     var body: some View {
         NavigationStack {
             TimelineView(.periodic(from: .now, by: 15)) { context in
-                ScrollView { content(context.date).padding(18) }
+                ScrollView {
+                    if let arrived { arrivedCard(arrived).padding(18) } else { content(context.date).padding(18) }
+                }
             }
             .background(p.bg.ignoresSafeArea())
             .navigationTitle("Aufbruch")
@@ -974,6 +979,14 @@ struct NTWLeaveSheet: View {
                     dismiss()
                 }
                 .buttonStyle(NPrimaryButtonStyle(height: 56))
+                // 4.4: Angekommen? Dann ist Ruhe für diesen Termin.
+                Button {
+                    NTWArrival.mark(n.anchor.id)
+                    NHaptic.success()
+                    withAnimation(.easeOut(duration: 0.2)) { arrived = (n.anchor.id, n.anchor.title, Date()) }
+                } label: { Label("Bin da", systemImage: "mappin.and.ellipse") }
+                .buttonStyle(NQuietButtonStyle(height: 52))
+                .font(.system(size: 16, weight: .bold))
             }
         } else {
             VStack(alignment: .leading, spacing: 10) {
@@ -981,6 +994,25 @@ struct NTWLeaveSheet: View {
                 Text("Anker mit Weg legst du unter Ich › Anker und Arbeit an. Termine mit Ort bekommen die Fahrzeit automatisch.")
                     .font(.system(size: 15)).foregroundStyle(p.sub)
             }
+        }
+    }
+
+    private func arrivedCard(_ a: (id: String, title: String, at: Date)) -> some View {
+        VStack(alignment: .leading, spacing: 14) {
+            VStack(alignment: .leading, spacing: 6) {
+                Label("Angekommen um \(NFormat.time(a.at))", systemImage: "checkmark.circle.fill")
+                    .font(.system(size: 18, weight: .bold)).foregroundStyle(p.good)
+                Text("Keine Los-Meldungen mehr für \(a.title). Die Live-Aktivität ist beendet.")
+                    .font(.system(size: 15)).foregroundStyle(p.ink).fixedSize(horizontal: false, vertical: true)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .nCard(radius: 20, padding: 16)
+            Button("Fertig") { dismiss() }.buttonStyle(NPrimaryButtonStyle(height: 52))
+            Button("Doch nicht da (zurücknehmen)") {
+                NTWArrival.undo(a.id)
+                withAnimation(.easeOut(duration: 0.2)) { arrived = nil }
+            }
+            .buttonStyle(NQuietButtonStyle(height: 48))
         }
     }
 

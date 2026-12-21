@@ -188,5 +188,12 @@ import ActivityKit
         }
     }
 
+    /// 4.4: Bin da beendet nur die Aktivität dieses Ankers, sofort.
+    static func end(anchorID: String) {
+        for activity in Activity<KLeaveActivityAttributes>.activities where activity.attributes.anchorID == anchorID {
+            Task { await activity.end(nil, dismissalPolicy: .immediate) }
+        }
+    }
+
     static var running: Bool { !Activity<KLeaveActivityAttributes>.activities.isEmpty }
 }

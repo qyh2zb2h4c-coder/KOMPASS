@@ -47,6 +47,9 @@ final class TWTravel {
         return nil
     }
 
+    /// 4.4: Wo bin ich gerade? (nur abrufen, nichts speichern)
+    func current() async -> CLLocationCoordinate2D? { await location.current() }
+
     /// Zuhause: eingetragene Adresse, sonst der aktuelle Standort.
     func home() async -> CLLocationCoordinate2D? {
         if let a = TWStore.shared.setup.prefs.homeAddress, !a.trimmingCharacters(in: .whitespaces).isEmpty,
@@ -225,6 +228,16 @@ enum TWUnterwegs {
     /// Sucht für Halte ohne Ort die passende Stelle in Apple Karten, nahe am Halt davor.
     static func resolveStops(_ state: AppState) async {
         let home = await TWTravel.shared.home()
+        // 4.4: Fahrzeit ab dem aktuellen Standort, wenn du gerade nicht zu Hause bist
+        // (für Termine in den nächsten 3 Stunden; sonst ab Zuhause)
+        let here = await TWTravel.shared.current()
+        func origin(_ arrive: Date) -> CLLocationCoordinate2D? {
+            guard let home else { return here }
+            guard let here, arrive.timeIntervalSinceNow < 3 * 3600 else { return home }
+            let away = CLLocation(latitude: here.latitude, longitude: here.longitude)
+                .distance(from: CLLocation(latitude: home.latitude, longitude: home.longitude))
+            return away > 300 ? here : home
+        }
         for t in state.tasks where t.isTrip && !t.done {
             var stops = t.tripStops ?? []
             var near = home
@@ -262,25 +275,25 @@ enum TWUnterwegs {
         for day in [today, tomorrow] {
             // Eigene Anker mit Adresse
             for a in store.setup.anchors where store.setup.applies(a, day) && !a.isHome {
-                guard let addr = a.address, !addr.isEmpty, let home, let dest = await TWTravel.shared.coordinate(for: addr) else { continue }
+                guard let addr = a.address, !addr.isEmpty, let dest = await TWTravel.shared.coordinate(for: addr) else { continue }
                 let key = TWSetup.routineKey(a.id, day)
                 let minute = store.setup.overrides[key]?.minute ?? a.minute(on: day)
                 let arrive = day.addingTimeInterval(TimeInterval(minute * 60))
-                guard arrive > Date() else { continue }
+                guard arrive > Date(), let from = origin(arrive) else { continue }
                 let depart = arrive.addingTimeInterval(-Double((cache[key] ?? a.travel) + (a.earlyMinutes ?? 5)) * 60)
-                if let m = await TWTravel.shared.drive(from: home, to: dest, departure: depart) { cache[key] = m }
+                if let m = await TWTravel.shared.drive(from: from, to: dest, departure: depart) { cache[key] = m }
             }
             // 4.4: Arbeit und Nebenjob (auch Clocki-Schichten) mit Adresse bekommen jetzt auch Live-Fahrzeit
             for b in store.setup.bookings where cal.isDate(b.day, inSameDayAs: day) && !store.setup.isOff(on: day) {
                 guard let q = store.setup.quotas.first(where: { $0.id == b.quotaID }),
-                      let addr = q.address, !addr.isEmpty, let home,
+                      let addr = q.address, !addr.isEmpty,
                       let dest = await TWTravel.shared.coordinate(for: addr) else { continue }
                 let key = "job|\(b.id)"
                 let minute = store.setup.overrides[key]?.minute ?? b.minute
                 let arrive = day.addingTimeInterval(TimeInterval(minute * 60))
-                guard arrive > Date() else { continue }
+                guard arrive > Date(), let from = origin(arrive) else { continue }
                 let depart = arrive.addingTimeInterval(-Double((cache[key] ?? q.travel) + 5) * 60)
-                if let m = await TWTravel.shared.drive(from: home, to: dest, departure: depart) { cache[key] = m }
+                if let m = await TWTravel.shared.drive(from: from, to: dest, departure: depart) { cache[key] = m }
             }
             // Ausflüge und Besorgungen
             for t in tasks() where t.isTrip && !t.done && t.plannedMinute != nil && (t.plannedDay.map { cal.isDate($0, inSameDayAs: day) } ?? false) {
@@ -310,6 +323,7 @@ enum TWUnterwegs {
         }
         if cache != store.travelCache { store.travelCache = cache }
         NTWToday.syncNotes(tasks())
+        NTWGeofence.shared.refresh()
         scheduleBackground()
     }
 

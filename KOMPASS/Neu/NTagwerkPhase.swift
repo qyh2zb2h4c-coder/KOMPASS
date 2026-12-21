@@ -347,6 +347,7 @@ struct NTWPlanSettingsView: View {
                 }
                 Toggle("Aufbruch-Hinweise", isOn: flag(\.leaveWarnings))
             }
+            NTWArrivalSettings()
             Section {
                 Picker("Stillstand-Nachfrage", selection: $stall) {
                     ForEach([5, 10, 15, 20, 30], id: \.self) { Text("nach \($0) Min").tag($0) }

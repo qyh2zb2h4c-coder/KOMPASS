@@ -274,6 +274,14 @@ private struct KLeaveActivityWidget: Widget {
                 } else {
                     Text("Jetzt los").font(.system(size: 18, weight: .bold)).foregroundStyle(AW.orangeA)
                 }
+                // 4.4: Angekommen, dann ist Ruhe
+                if let url = Self.arrivedURL(context.attributes.anchorID) {
+                    Link(destination: url) {
+                        Text("Bin da").font(.system(size: 13, weight: .bold)).foregroundStyle(AW.ink)
+                            .padding(.horizontal, 10).padding(.vertical, 8)
+                            .background(Color.white, in: Capsule())
+                    }
+                }
             }
             .padding(16)
             .activityBackgroundTint(AW.ink)
@@ -304,6 +312,14 @@ private struct KLeaveActivityWidget: Widget {
             }
             .widgetURL(URL(string: "\(KWidgetConstants.scheme)://aufbruch"))
         }
+    }
+
+    private static func arrivedURL(_ anchorID: String) -> URL? {
+        var c = URLComponents()
+        c.scheme = KWidgetConstants.scheme
+        c.host = "binda"
+        c.queryItems = [URLQueryItem(name: "id", value: anchorID)]
+        return c.url
     }
 
     private static func line(_ s: KLeaveActivityAttributes.ContentState) -> String {

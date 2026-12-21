@@ -249,6 +249,7 @@ struct NRoot: View {
             if shot == nil && !NVariante.freunde {
                 TWClockiSync.shared.run()
                 Task { await TWUnterwegs.refresh(); await TWWeather.shared.refresh() }
+                NTWGeofence.shared.refresh()
             }
             if shot == nil { NAutoBackup.runIfDue(state) }
             if shot == nil { pullIPad() }
@@ -462,6 +463,12 @@ struct NRoot: View {
         case "morgenplanung", "planung": tab = .jetzt; eveningPlan = false; morningPlan = true
         case "abendplanung": tab = .jetzt; morningPlan = false; eveningPlan = true
         case "aufbruch": tab = .jetzt; leaveOpen = true
+        // 4.4: Bin da aus der Live-Aktivität
+        case "binda":
+            tab = .jetzt
+            if let id = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems?.first(where: { $0.name == "id" })?.value {
+                NTWArrival.mark(id)
+            }
         case "timers": timersOpen = true
         case "schatz", "stufe": if gamify { vaultOpen = true }
         case "thought": tab = .jetzt; capture = NCaptureRequest(preset: .gedanke)
