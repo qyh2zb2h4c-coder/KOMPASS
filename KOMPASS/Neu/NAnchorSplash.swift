@@ -1,12 +1,91 @@
-import AVFoundation
 import SwiftUI
+import UIKit
 
-// 3.0 Anchor: Splash "Dein Anker im Gedankensturm."
-// Gewitter mit Regen und Blitzen. Ein 2D-Anker faellt wie ein Blitz von oben, Einschlag mit Licht und
-// Druckwellen. Die Wolken loesen sich vom Anker aus auf, Sonnenstrahlen kommen durch, die Sonne
-// erscheint und wird zum orangen Lichtpunkt im Ring des Ankers. Dann Name und Satz.
-// Bei jedem Oeffnen in voller Laenge. Antippen ueberspringt.
-// Alles ist eine Funktion der Zeit t, darum laeuft es auch bei Rucklern synchron.
+// 4.2: Neuer kurzer Splash (festgelegt mit Andy am 20.12.).
+// Dunkler Grund. Das Anker-Zeichen zeichnet sich, der orange Lichtpunkt fällt in seinen Ring.
+// Dann tritt der Anker zurück, der Lichtpunkt fährt von links nach rechts und legt den Schriftzug
+// „⚓nchor“ frei (Michroma, der Anker ist das A, sehr groß), danach springt er in den Ring des A.
+// Darunter klein und kursiv „Weniger Kopf, mehr Tag.“ Zum Schluss fliegt der Lichtpunkt in das kleine
+// Logo oben auf Jetzt. Ohne Ton. Antippen überspringt. Alles ist eine Funktion der Zeit t.
+
+enum NBrand {
+    static let fontName = "Michroma-Regular"
+    static let slogan = "Weniger Kopf, mehr Tag."
+    static let night = nColor(0x0B0F1C)
+    static let light = nColor(0xF2F3F5)
+    static let sloganInk = nColor(0xB9B6E0)
+
+    static func font(_ size: CGFloat) -> UIFont {
+        UIFont(name: fontName, size: size) ?? .systemFont(ofSize: size, weight: .semibold)
+    }
+
+    /// Maße für den Schriftzug „⚓nchor“: Anker als A, 1,9 × Versalhöhe.
+    struct Metrics {
+        let size: CGFloat
+        let capH: CGFloat
+        let xH: CGFloat
+        let ascender: CGFloat
+        let scale: CGFloat
+        let anchorW: CGFloat
+        let gap: CGFloat
+        let textW: CGFloat
+        var total: CGFloat { anchorW + gap + textW }
+
+        init(size: CGFloat) {
+            let f = NBrand.font(size)
+            self.size = size
+            capH = f.capHeight
+            xH = f.xHeight
+            ascender = f.ascender
+            scale = capH * 1.9 / 150
+            anchorW = 120 * scale
+            gap = size * 0.06
+            textW = ("nchor" as NSString).size(withAttributes: [.font: f]).width
+        }
+    }
+
+    /// Anker-Pfad wie NAnchorShape, Ursprung oben links, Maßstab s (Grundmaß 120 × 150).
+    static func anchorPath(origin o: CGPoint, scale s: CGFloat) -> Path {
+        NAnchorShape().path(in: CGRect(x: o.x, y: o.y, width: 120 * s, height: 150 * s))
+    }
+}
+
+/// Kleiner Schriftzug für oben auf Jetzt: „⚓nchor“ mit dem Lichtpunkt im Ring des A.
+struct NWordmark: View {
+    var size: CGFloat = 19
+    var ink: Color = NAnchorColor.ink
+    var showOrb = true
+
+    var body: some View {
+        let m = NBrand.Metrics(size: size)
+        let height = max(m.ascender, 150 * m.scale) + 4
+        Canvas { ctx, canvas in
+            let base = canvas.height - 2
+            let oy = base + m.capH * 0.1 - 146 * m.scale
+            ctx.stroke(NBrand.anchorPath(origin: CGPoint(x: 0, y: oy), scale: m.scale), with: .color(ink),
+                       style: StrokeStyle(lineWidth: max(1.4, size * 0.08), lineCap: .round, lineJoin: .round))
+            let text = ctx.resolve(Text("nchor").font(.custom(NBrand.fontName, fixedSize: size)).foregroundColor(ink))
+            ctx.draw(text, at: CGPoint(x: m.anchorW + m.gap, y: base - m.ascender), anchor: .topLeading)
+            if showOrb {
+                let c = CGPoint(x: 60 * m.scale, y: oy + 22 * m.scale), r = 14 * m.scale
+                ctx.fill(Path(ellipseIn: CGRect(x: c.x - r, y: c.y - r, width: 2 * r, height: 2 * r)),
+                         with: .radialGradient(Gradient(colors: [nColor(0xFFF3E6), NAnchorColor.orangeA, NAnchorColor.orangeB]),
+                                               center: CGPoint(x: c.x - r * 0.25, y: c.y - r * 0.3), startRadius: 0, endRadius: r * 1.25))
+            }
+        }
+        .frame(width: m.total + 2, height: height)
+        .accessibilityElement()
+        .accessibilityLabel("Anchor")
+    }
+
+    /// Mitte des Rings im Schriftzug, relativ zur linken oberen Ecke der Ansicht.
+    static func ringCenter(size: CGFloat) -> CGPoint {
+        let m = NBrand.Metrics(size: size)
+        let height = max(m.ascender, 150 * m.scale) + 4
+        let oy = height - 2 + m.capH * 0.1 - 146 * m.scale
+        return CGPoint(x: 60 * m.scale, y: oy + 22 * m.scale)
+    }
+}
 
 struct NAnchorSplash: View {
     @Environment(\.nMotion) private var motion
@@ -14,295 +93,161 @@ struct NAnchorSplash: View {
     let finished: () -> Void
 
     static let dayKey = "kompass.n.splashDay.v1"
+    static let end = 3.1
     @State private var start = Date()
     @State private var full = true
     @State private var exiting = false
-    @State private var audio = NSplashAudio()
     @State private var frozen: Double?
     @State private var canvas: CGSize = .zero
-    @State private var handedOff = false
-
 
     var body: some View {
         GeometryReader { geo in
-            TimelineView(.animation(minimumInterval: 1 / 60, paused: exiting)) { ctx in
-                let t = frozen ?? time(ctx.date)
-                scene(t, size: geo.size)
+            TimelineView(.animation(minimumInterval: 1 / 60, paused: exiting || frozen != nil)) { ctx in
+                let t = frozen ?? min(Self.end, time(ctx.date))
+                Canvas { g, size in draw(&g, size: size, t: t) }
             }
             .onAppear { canvas = geo.size }
             .onChange(of: geo.size) { _, value in canvas = value }
         }
+        .background(NBrand.night)
         .ignoresSafeArea()
         .opacity(exiting ? 0 : 1)
-        .scaleEffect(exiting ? 1.06 : 1)
         .contentShape(Rectangle())
         .onTapGesture { leave() }
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel("Anchor. Dein Anker im Gedankensturm.")
+        .accessibilityLabel("Anchor. \(NBrand.slogan)")
         .accessibilityAddTraits(.isButton)
         .accessibilityHint("Tippen zum Überspringen")
         .onAppear(perform: begin)
     }
 
-    // Kurzfassung (ab dem zweiten Oeffnen am Tag): dieselbe Geschichte vom Gewitter an, nur schneller.
+    // Kurzfassung (wahlweise ab dem zweiten Öffnen am Tag): dieselbe Geschichte, schneller.
     private var speed: Double { full ? 1 : 2.2 }
     private func time(_ now: Date) -> Double { now.timeIntervalSince(start) * speed }
 
     private func begin() {
         start = Date()
         let today = AppState.dayString(Date())
-        // 3.1.1: Standard bei jedem Oeffnen in voller Laenge. 3.4: wahlweise voll nur beim ersten Oeffnen des Tages.
         let mode = UserDefaults.standard.string(forKey: NPrefs.splashMode) ?? "immer"
         let firstToday = UserDefaults.standard.string(forKey: Self.dayKey) != today
-        full = motion.any && (mode == "immer" || firstToday)
+        full = mode == "immer" || firstToday
         #if targetEnvironment(simulator)
         let forced = UserDefaults.standard.double(forKey: "NSplashT")
-        if forced > 0 { frozen = forced; full = true; return }
+        if forced > 0 { frozen = forced; return }
         #endif
-        if !motion.any { frozen = 4.9 }
+        // Bewegung reduziert: gleich das fertige Bild, kurz stehen lassen.
+        if !motion.any { frozen = Self.end }
         UserDefaults.standard.set(today, forKey: Self.dayKey)
-        if full && NPrefs.bool(NPrefs.sounds, default: true) && NSound.pack != "vibration" {
-            audio.play("splash_regen", volume: 0.55, at: 0, fadeAt: 1.9)
-            audio.play("splash_donner", volume: 0.25, at: 0.3)
-            audio.play("splash_donner", volume: 0.9, at: 1.12)
-            DispatchQueue.main.asyncAfter(deadline: .now() + 2.9) { NSound.shared.play(.go) }
-        }
         if frozen == nil {
-            DispatchQueue.main.asyncAfter(deadline: .now() + 1.55 / speed) { NHaptic.heavy() }
-            DispatchQueue.main.asyncAfter(deadline: .now() + 4.2 / speed) { NHaptic.tap() }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.85 / speed) { NHaptic.tap() }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 2.65 / speed) { NHaptic.tap() }
         }
         guard !stay else { return }
-        let wait = frozen != nil ? 1.2 : 5.2 / speed
+        let wait = frozen != nil ? 1.2 : Self.end / speed + 0.15
         DispatchQueue.main.asyncAfter(deadline: .now() + wait) { leave() }
     }
 
     private func leave() {
         guard !exiting, !stay else { return }
-        audio.stop()
-        // 3.3: Sitzt die Sonne schon als Lichtpunkt im Ring, fliegt sie weiter in die Tagesleiste.
-        if motion.any, frozen == nil, time(Date()) >= 4.25, canvas.width > 0, NSplashHandoff.target != nil {
-            handedOff = true
-            let socket = CGPoint(x: canvas.width / 2, y: canvas.height * 0.44 - 53)
-            NotificationCenter.default.post(name: .nSplashOrb, object: socket)
+        // Sitzt der Lichtpunkt im Ring des A, fliegt er weiter ins Logo auf Jetzt.
+        if motion.any, frozen == nil, canvas.width > 0, NSplashHandoff.target != nil {
+            let lay = layout(canvas)
+            NotificationCenter.default.post(name: .nSplashOrb, object: lay.ring)
         }
-        withAnimation(.easeInOut(duration: 0.45)) { exiting = true }
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.46) { finished() }
+        withAnimation(.easeInOut(duration: 0.4)) { exiting = true }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.41) { finished() }
     }
 
     // MARK: Zeitkurven
 
-    private static func seg(_ t: Double, _ a: Double, _ b: Double) -> Double { min(1, max(0, (t - a) / (b - a))) }
-    private static func ease(_ x: Double) -> Double { x < 0.5 ? 2 * x * x : 1 - pow(-2 * x + 2, 2) / 2 }
-    private static func outBack(_ x: Double) -> Double { let c = 1.70158, d = x - 1; return 1 + (c + 1) * d * d * d + c * d * d }
+    private static func clamp(_ v: Double) -> Double { min(1, max(0, v)) }
+    private static func ease(_ v0: Double) -> Double { let v = clamp(v0); return v < 0.5 ? 4 * v * v * v : 1 - pow(-2 * v + 2, 3) / 2 }
+    private static func back(_ v0: Double) -> Double { let v = clamp(v0), c = 1.6; return 1 + (c + 1) * pow(v - 1, 3) + c * pow(v - 1, 2) }
+    private static func mix(_ a: CGFloat, _ b: CGFloat, _ k: Double) -> CGFloat { a + (b - a) * CGFloat(k) }
 
-    static let impact = 1.55
+    // MARK: Aufbau
 
-    private func clear(_ t: Double) -> Double { Self.ease(Self.seg(t, Self.impact + 0.05, Self.impact + 2.3)) }
-
-    private func flash(_ t: Double) -> Double {
-        func pulse(_ at: Double, _ peak: Double, _ len: Double) -> Double {
-            guard t >= at else { return 0 }
-            let x = (t - at) / len
-            return x > 1 ? 0 : peak * (1 - x) * (1 - x)
-        }
-        return pulse(0.32, 0.28, 0.25) + pulse(0.42, 0.18, 0.2) + pulse(0.85, 0.22, 0.3) + pulse(1.18, 0.25, 0.2) + pulse(Self.impact, 0.6, 0.55)
+    private struct Layout {
+        let m: NBrand.Metrics
+        let cx: CGFloat
+        let base: CGFloat
+        let left: CGFloat
+        let oy: CGFloat
+        let ring: CGPoint
+        let ringR: CGFloat
+        let bigOrigin: CGPoint
+        let bigScale: CGFloat
+        let bigOrb: CGPoint
     }
 
-    // MARK: Szene
-
-    @ViewBuilder private func scene(_ t: Double, size: CGSize) -> some View {
-        let w = size.width, h = size.height
-        let clr = clear(t)
-        let anchorCenter = CGPoint(x: w / 2, y: h * 0.44)
-        let socket = CGPoint(x: anchorCenter.x, y: anchorCenter.y - 53)
-        let sunHome = CGPoint(x: w / 2, y: h * 0.14)
-        let sunIn = Self.seg(t, 2.45, 3.0)
-        let sunFly = Self.ease(Self.seg(t, 3.55, 4.25))
-        let halo = sunIn * (1 - Self.seg(t, 3.55, 4.0))
-        ZStack {
-            Rectangle().fill(.black)
-                .colorEffect(ShaderLibrary.anchorSky(.float2(Float(w), Float(h)), .float(Float(t)), .float(Float(clr)),
-                                                     .float(Float(flash(t))), .float2(0.5, 0.44), .float(Float(halo))))
-            rain(t, clr: clr, size: size)
-            farBolts(t, size: size)
-            bolt(t, to: CGPoint(x: anchorCenter.x, y: anchorCenter.y - 80), size: size)
-            rings(t, at: anchorCenter, w: w)
-            anchor(t, center: anchorCenter, h: h)
-            // Sonne: erscheint oben, fliegt dann in den Ring und wird zum Lichtpunkt
-            if sunIn > 0 {
-                let pos = CGPoint(x: sunHome.x + (socket.x - sunHome.x) * sunFly,
-                                  y: sunHome.y + (socket.y - sunHome.y) * sunFly - sin(sunFly * .pi) * 40)
-                let d = 112 - (112 - 30) * sunFly
-                ZStack {
-                    Circle().fill(RadialGradient(colors: [nColor(0xFFFDF5), nColor(0xFFF0C8), nColor(0xFFD08A, 0)],
-                                                 center: .center, startRadius: 0, endRadius: d * 0.62))
-                        .opacity(1 - sunFly)
-                    NOrb(size: d * 0.8).opacity(sunFly)
-                }
-                .frame(width: d, height: d)
-                .scaleEffect(0.4 + 0.6 * Self.outBack(sunIn))
-                .opacity(handedOff ? 0 : sunIn)
-                .position(pos)
-            }
-            brand(t, top: anchorCenter.y + 108, w: w)
-        }
-        .frame(width: w, height: h)
+    private func layout(_ size: CGSize) -> Layout {
+        let m = NBrand.Metrics(size: 54)
+        let cx = size.width / 2, cy = size.height * 0.47
+        let base = cy + 40
+        let left = cx - m.total / 2
+        let oy = base + m.capH * 0.1 - 146 * m.scale
+        let bigScale: CGFloat = 1.15
+        let bigOrigin = CGPoint(x: cx - 60 * bigScale, y: cy - 120)
+        return Layout(m: m, cx: cx, base: base, left: left, oy: oy,
+                      ring: CGPoint(x: left + 60 * m.scale, y: oy + 22 * m.scale), ringR: 14 * m.scale,
+                      bigOrigin: bigOrigin, bigScale: bigScale, bigOrb: CGPoint(x: cx, y: bigOrigin.y + 22 * bigScale))
     }
 
-    private func rain(_ t: Double, clr: Double, size: CGSize) -> some View {
-        Canvas { ctx, s in
-            let alpha = 0.32 * (1 - Self.seg(clr, 0, 0.6))
-            guard alpha > 0.01 else { return }
-            for i in 0..<150 {
-                let h1 = fract(sin(Double(i) * 12.9898) * 43758.5453)
-                let h2 = fract(sin(Double(i) * 78.233) * 12345.678)
-                let speed = 0.8 + h2 * 0.6
-                let len = 16 + h1 * 18
-                let y = (h2 * s.height + t * 1100 * speed).truncatingRemainder(dividingBy: s.height + 60) - 30
-                let x = (h1 * (s.width + 80) - t * 120 * speed).truncatingRemainder(dividingBy: s.width + 80)
-                let px = x < 0 ? x + s.width + 80 : x
-                var p = Path()
-                p.move(to: CGPoint(x: px, y: y))
-                p.addLine(to: CGPoint(x: px - len * 0.12, y: y + len))
-                ctx.stroke(p, with: .color(Color(red: 0.75, green: 0.82, blue: 1).opacity(alpha * (0.5 + h1 * 0.5))), lineWidth: 1.1)
-            }
+    private func draw(_ g: inout GraphicsContext, size: CGSize, t: Double) {
+        let L = layout(size), m = L.m
+        g.fill(Path(CGRect(origin: .zero, size: size)), with: .color(NBrand.night))
+
+        // 1. Der große Anker zeichnet sich (0 bis 0,7 s) und tritt ab 0,95 s zurück.
+        let lp = Self.ease(t / 0.7)
+        let bigAlpha = 1 - Self.ease((t - 0.95) / 0.35)
+        if bigAlpha > 0 {
+            let path = NBrand.anchorPath(origin: L.bigOrigin, scale: L.bigScale).trimmedPath(from: 0, to: CGFloat(lp))
+            var layer = g
+            layer.opacity = bigAlpha
+            layer.stroke(path, with: .color(nColor(0xE9E7FF)), style: StrokeStyle(lineWidth: 9, lineCap: .round, lineJoin: .round))
         }
-        .allowsHitTesting(false)
-    }
 
-    private func fract(_ x: Double) -> Double { x - floor(x) }
-
-    private func zigzag(from a: CGPoint, to b: CGPoint, seed: Double, jitter: CGFloat, steps: Int = 9) -> Path {
-        var p = Path()
-        p.move(to: a)
-        for k in 1..<steps {
-            let u = CGFloat(k) / CGFloat(steps)
-            let r = CGFloat(fract(sin(seed * 91.7 + Double(k) * 17.3) * 43758.5453)) - 0.5
-            p.addLine(to: CGPoint(x: a.x + (b.x - a.x) * u + r * jitter, y: a.y + (b.y - a.y) * u))
+        // 2. Lichtpunkt: fällt in den Ring, fährt nach links, dann nach rechts und legt den Namen frei,
+        //    springt zum Schluss in den Ring des A.
+        let p1 = Self.ease((t - 1.05) / 0.3), p2 = Self.ease((t - 1.35) / 0.8), p3 = Self.ease((t - 2.2) / 0.45)
+        let sx = L.left - 14, ex = L.left + m.total + 6, sy = L.base - m.xH * 0.45
+        var x = Self.mix(Self.mix(L.bigOrb.x, sx, p1), ex, p2)
+        var y = Self.mix(L.bigOrb.y, sy, p1)
+        var r = Self.mix(18, 9, p1)
+        if t < 0.1 { y = -30 } else if t < 0.85 { y = Self.mix(-30, L.bigOrb.y, Self.back((t - 0.1) / 0.7)) }
+        if p3 > 0 {
+            x = Self.mix(ex, L.ring.x, p3)
+            y = Self.mix(sy, L.ring.y, p3) - CGFloat(sin(p3 * .pi)) * 36
+            r = Self.mix(9, L.ringR, p3)
         }
-        p.addLine(to: b)
-        return p
-    }
 
-    private func farBolts(_ t: Double, size: CGSize) -> some View {
-        let shows: [(Double, Double, Double)] = [(0.3, 0.22, 1), (0.83, 0.78, 2)]
-        return ZStack {
-            ForEach(0..<shows.count, id: \.self) { i in
-                let item = shows[i]
-                let o = t >= item.0 ? max(0, 1 - (t - item.0) / 0.32) : 0
-                zigzag(from: CGPoint(x: size.width * item.1, y: -10), to: CGPoint(x: size.width * (item.1 + 0.08), y: size.height * 0.36),
-                       seed: item.2, jitter: 46, steps: 7)
-                    .stroke(Color(red: 0.85, green: 0.9, blue: 1).opacity(o * 0.55), style: StrokeStyle(lineWidth: 1.6, lineJoin: .round))
-                    .blur(radius: 0.6)
-            }
+        // 3. Schriftzug, freigelegt bis zum Lichtpunkt.
+        if t > 1.3 {
+            var layer = g
+            layer.clip(to: Path(CGRect(x: 0, y: 0, width: p3 > 0 ? size.width : x, height: size.height)))
+            let text = layer.resolve(Text("nchor").font(.custom(NBrand.fontName, fixedSize: m.size)).foregroundColor(NBrand.light))
+            layer.draw(text, at: CGPoint(x: L.left + m.anchorW + m.gap, y: L.base - m.ascender), anchor: .topLeading)
+            layer.stroke(NBrand.anchorPath(origin: CGPoint(x: L.left, y: L.oy), scale: m.scale), with: .color(NBrand.light),
+                         style: StrokeStyle(lineWidth: m.size * 0.08, lineCap: .round, lineJoin: .round))
         }
-        .allowsHitTesting(false)
-    }
 
-    private func bolt(_ t: Double, to end: CGPoint, size: CGSize) -> some View {
-        let draw = Self.seg(t, 1.12, 1.32)
-        let fade = 1 - Self.seg(t, 1.6, 1.95)
-        let path = zigzag(from: CGPoint(x: end.x - 30, y: -20), to: end, seed: 7, jitter: 70, steps: 10)
-        return ZStack {
-            path.trim(from: 0, to: draw).stroke(Color(red: 0.6, green: 0.75, blue: 1).opacity(0.7), style: StrokeStyle(lineWidth: 12, lineCap: .round, lineJoin: .round)).blur(radius: 10)
-            path.trim(from: 0, to: draw).stroke(Color.white, style: StrokeStyle(lineWidth: 3, lineCap: .round, lineJoin: .round))
+        // 4. Satz darunter, klein und kursiv.
+        let sa = Self.ease((t - 2.5) / 0.4)
+        if sa > 0 {
+            var layer = g
+            layer.opacity = sa
+            // Michroma hat keine Kursive: schräg stellen wie in der Vorschau.
+            let slogan = layer.resolve(Text(NBrand.slogan).font(.custom(NBrand.fontName, fixedSize: 15)).foregroundColor(NBrand.sloganInk))
+            layer.translateBy(x: L.cx, y: L.base + 38)
+            layer.concatenate(CGAffineTransform(a: 1, b: 0, c: -0.21, d: 1, tx: 0, ty: 0))
+            layer.draw(slogan, at: .zero, anchor: .center)
         }
-        .opacity(draw > 0 ? fade : 0)
-        .allowsHitTesting(false)
-    }
 
-    private func rings(_ t: Double, at c: CGPoint, w: CGFloat) -> some View {
-        ZStack {
-            ForEach(0..<3, id: \.self) { i in
-                let x = Self.seg(t, Self.impact + Double(i) * 0.12, Self.impact + 0.95 + Double(i) * 0.12)
-                Circle().stroke(Color.white.opacity((1 - x) * 0.8), lineWidth: 3 - CGFloat(i) * 0.7)
-                    .frame(width: 40 + w * 1.3 * x, height: 40 + w * 1.3 * x)
-                    .position(c)
-                    .opacity(x > 0 && x < 1 ? 1 : 0)
-            }
-        }
-        .allowsHitTesting(false)
-    }
-
-    private func anchor(_ t: Double, center: CGPoint, h: CGFloat) -> some View {
-        let fall = Self.seg(t, 1.13, Self.impact)
-        let eased = fall * fall * fall
-        let y = -h * 0.75 * (1 - eased)
-        let squashT = Self.seg(t, Self.impact, Self.impact + 0.45)
-        let squash = 1 - 0.14 * exp(-squashT * 6) * cos(squashT * 18)
-        let stretch = fall < 1 ? 1 + 0.35 * (1 - fall) : squash
-        let cool = Self.seg(t, 2.25, 3.05)
-        let glow = (1 - cool)
-        return ZStack {
-            NAnchorShape()
-                .stroke(Color.white, style: StrokeStyle(lineWidth: 9, lineCap: .round, lineJoin: .round))
-                .shadow(color: Color(red: 0.75, green: 0.85, blue: 1).opacity(glow), radius: 18)
-                .shadow(color: .white.opacity(glow * 0.8), radius: 6)
-                .opacity(1 - cool)
-            NAnchorShape()
-                .stroke(NAnchorColor.ink, style: StrokeStyle(lineWidth: 9, lineCap: .round, lineJoin: .round))
-                .opacity(cool)
-            Circle().stroke(Color.white.opacity((1 - cool) * 0.9), lineWidth: 5)
-                .frame(width: 28, height: 28).offset(y: -53)
-        }
-        .frame(width: 120, height: 150)
-        .scaleEffect(x: CGFloat(fall < 1 ? 1 / stretch : 1 / squash), y: CGFloat(stretch), anchor: .bottom)
-        .blur(radius: fall < 1 ? 7 * (1 - fall) : 0)
-        .position(x: center.x, y: center.y + y)
-        .opacity(t >= 1.13 ? 1 : 0)
-        .allowsHitTesting(false)
-    }
-
-    private func brand(_ t: Double, top: CGFloat, w: CGFloat) -> some View {
-        let letters = Array("Anchor")
-        let words = "Dein Anker im Gedankensturm.".split(separator: " ").map(String.init)
-        return VStack(spacing: 10) {
-            HStack(spacing: 0) {
-                ForEach(0..<letters.count, id: \.self) { i in
-                    let x = Self.seg(t, 3.7 + Double(i) * 0.06, 4.15 + Double(i) * 0.06)
-                    Text(String(letters[i]))
-                        .font(.system(size: 54, weight: .bold)).tracking(-1.5)
-                        .foregroundStyle(NAnchorColor.ink)
-                        .opacity(x)
-                        .offset(y: 16 * (1 - Self.outBack(x)))
-                        .blur(radius: 6 * (1 - x))
-                }
-            }
-            HStack(spacing: 5) {
-                ForEach(0..<words.count, id: \.self) { i in
-                    let x = Self.seg(t, 4.05 + Double(i) * 0.09, 4.45 + Double(i) * 0.09)
-                    Text(words[i]).font(.system(size: 18, weight: .medium))
-                        .foregroundStyle(nColor(0x3A3F49))
-                        .opacity(x).offset(y: 8 * (1 - x))
-                }
-            }
-        }
-        .frame(width: w)
-        .position(x: w / 2, y: top + 40)
-        .allowsHitTesting(false)
-    }
-}
-
-/// Regen und Donner, selbst erzeugt (tools/splashklang.py). Respektiert den Stummschalter.
-final class NSplashAudio {
-    private var players: [AVAudioPlayer] = []
-
-    func play(_ name: String, volume: Float, at delay: Double, fadeAt: Double? = nil) {
-        guard let url = Bundle.main.url(forResource: name, withExtension: "wav"),
-              let player = try? AVAudioPlayer(contentsOf: url) else { return }
-        try? AVAudioSession.sharedInstance().setCategory(.ambient, options: [.mixWithOthers])
-        try? AVAudioSession.sharedInstance().setActive(true)
-        player.volume = volume
-        player.prepareToPlay()
-        players.append(player)
-        player.play(atTime: player.deviceCurrentTime + delay)
-        if let fadeAt {
-            DispatchQueue.main.asyncAfter(deadline: .now() + fadeAt) { player.setVolume(0, fadeDuration: 1.6) }
-        }
-    }
-
-    func stop() {
-        for p in players where p.isPlaying { p.setVolume(0, fadeDuration: 0.3) }
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { [players] in players.forEach { $0.stop() } }
+        // 5. Der Lichtpunkt mit Schein.
+        var glow = g
+        glow.addFilter(.shadow(color: NAnchorColor.orangeB.opacity(0.75), radius: r * 1.2))
+        glow.fill(Path(ellipseIn: CGRect(x: x - r, y: y - r, width: 2 * r, height: 2 * r)),
+                  with: .radialGradient(Gradient(colors: [nColor(0xFFF3E6), NAnchorColor.orangeA, NAnchorColor.orangeB]),
+                                        center: CGPoint(x: x - r * 0.25, y: y - r * 0.3), startRadius: 0, endRadius: r * 1.25))
     }
 }

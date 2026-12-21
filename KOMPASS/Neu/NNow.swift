@@ -38,7 +38,6 @@ struct NNowScreen: View {
     @State private var sweep: Date?
     @AppStorage(NStufe.xpKey) private var xp = 0
     @Environment(\.openURL) private var openURL
-    @State private var zentraleSoon: NZentraleCache.Item? = NZentraleCache.soon()
     @State private var confirmMed = false
     @State private var estimateTask: TaskItem?
     @State private var appointment: KAppointment?
@@ -72,7 +71,6 @@ struct NNowScreen: View {
                 VStack(spacing: 14) {
                     NAnchorDay(open: open, openTask: openTask, showSearch: showSearch, showMe: showMe, capture: capture, shotDate: shotDate)
                     NDayCheckCard()
-                    transitionCard.nEntrance(1)
                     infoRow.nEntrance(2)
                     forYouCard.nEntrance(3)
                 }
@@ -98,11 +96,9 @@ struct NNowScreen: View {
         .sheet(item: $estimateTask) { task in NEstimateSheet(task: task) }
         .sheet(item: $appointment) { item in NAppointmentSheet(item: item) { appointment = nil } }
         .onReceive(NotificationCenter.default.publisher(for: KTimerStore.didChange)) { _ in timerRevision += 1 }
-        .onReceive(NotificationCenter.default.publisher(for: NZentraleCache.changed)) { _ in zentraleSoon = NZentraleCache.soon() }
         .task {
-            await NZentraleCache.refreshIfNeeded()
-            zentraleSoon = NZentraleCache.soon()
             NTravel.scheduleAll()
+            NTWToday.syncNotes(state.tasks)
         }
         .confirmationDialog("Einnahme bestätigen?", isPresented: $confirmMed, titleVisibility: .visible) {
             Button("Ja, \(state.settings.dailyDoseLabel) eingenommen") {
@@ -204,9 +200,6 @@ struct NNowScreen: View {
 
     @ViewBuilder private var transitionCard: some View {
         if let item = soon { NTimeCard(item: item, capture: capture) }
-        if NGamify.on, let event = zentraleSoon {
-            NZentraleSoonCard(item: event) { openURL(URL(string: "\(KWidgetConstants.scheme)://zentrale")!) }
-        }
     }
 
     // MARK: Naechster Schritt

@@ -18,6 +18,8 @@ struct NFesthaltenSheet: View {
     private var guess: NCaptureGuess { NCaptureParser.guess(text) }
     @State private var aiSort = false
     private var longText: Bool { text.split(separator: " ").count >= 5 }
+    /// Mehrere Punkte erkannt (Saetze, Zeilen, "und dann", Aufzaehlung)
+    private var manyThoughts: Bool { !empty && TWThoughtParser.parse(text).count >= 2 }
     private var kind: NCaptureGuess.Kind { chosen ?? preset ?? guess.kind }
     private var empty: Bool { text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
 
@@ -25,7 +27,7 @@ struct NFesthaltenSheet: View {
         VStack(alignment: .leading, spacing: 14) {
             VStack(alignment: .leading, spacing: 4) {
                 Text("Festhalten").font(.system(size: 24, weight: .bold)).foregroundStyle(p.ink)
-                Text("Schreib oder sprich. Sortieren kommt später.").font(.system(size: 14)).foregroundStyle(p.sub)
+                Text("Schreib oder sprich, gern mehrere Gedanken auf einmal.").font(.system(size: 14)).foregroundStyle(p.sub)
             }
             HStack(spacing: 10) {
                 TextField("Morgen 15 Uhr Zahnarzt", text: $text, axis: .vertical)
@@ -68,10 +70,10 @@ struct NFesthaltenSheet: View {
                     }
                 }
             }
-            if NAI.ready && longText {
-                // 2.7: Laengere Saetze von der KI auf dem iPhone zerlegen lassen
+            if longText || manyThoughts {
+                // 4.2: Mehrere Gedanken auf einmal: KI auf dem iPhone, sonst feste Regeln aus Tagwerk
                 Button { speech.stop(); aiSort = true } label: {
-                    Label("Mit KI zerlegen: Termine, Aufgaben, Schritte", systemImage: "sparkles")
+                    Label(NAI.ready ? "Mehrere Gedanken? Mit KI einzeln sortieren" : "Mehrere Gedanken? Einzeln sortieren", systemImage: "sparkles")
                         .font(.system(size: 15, weight: .semibold))
                         .frame(maxWidth: .infinity).padding(.vertical, 12)
                         .background(p.chip, in: RoundedRectangle(cornerRadius: 16, style: .continuous))

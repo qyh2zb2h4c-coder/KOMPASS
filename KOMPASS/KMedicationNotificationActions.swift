@@ -42,6 +42,13 @@ final class KOMPASSNotificationAppDelegate: NSObject, UIApplicationDelegate, UNU
         KStepIntentHook.handler = { id in
             await MainActor.run { NWidgetSteps.complete(id) }
         }
+        #if !FREUNDE
+        // 4.3: Fahrzeit vor dem Aufbruch im Hintergrund auffrischen
+        MainActor.assumeIsolated { TWUnterwegs.registerBackground() }
+        // 4.4: Bin da in Mitteilungen, Ankommen erkennen (iOS weckt Anchor dafür auch im Hintergrund)
+        NTWArrival.registerCategories()
+        MainActor.assumeIsolated { NTWGeofence.shared.refresh() }
+        #endif
         return true
     }
 
@@ -53,16 +60,45 @@ final class KOMPASSNotificationAppDelegate: NSObject, UIApplicationDelegate, UNU
         return config
     }
 
+    /// 4.4: „Bist du da?“ auch zeigen, wenn Anchor gerade offen ist. Alles andere wie bisher.
+    func userNotificationCenter(
+        _ center: UNUserNotificationCenter,
+        willPresent notification: UNNotification,
+        withCompletionHandler completionHandler: @escaping (UNNotificationPresentationOptions) -> Void
+    ) {
+        completionHandler(notification.request.content.categoryIdentifier == NTWArrival.arriveCategory ? [.banner, .sound] : [])
+    }
+
     func userNotificationCenter(
         _ center: UNUserNotificationCenter,
         didReceive response: UNNotificationResponse,
         withCompletionHandler completionHandler: @escaping () -> Void
     ) {
         let request = response.notification.request
+        // 4.4: Bin da / Noch nicht aus Aufbruch- und Ankommen-Mitteilungen
+        if response.actionIdentifier == NTWArrival.arrivedAction || response.actionIdentifier == NTWArrival.notYetAction {
+            let anchor = request.content.userInfo["anchor"] as? String
+            let arrived = response.actionIdentifier == NTWArrival.arrivedAction
+            Task { @MainActor in
+                if arrived, let anchor { NTWArrival.mark(anchor) }
+                completionHandler()
+            }
+            return
+        }
         // 2.6: Abend-Impuls oeffnet das Journal
         if request.identifier == NJournalSettings.notificationID {
             Task { @MainActor in
                 let url = URL(string: "\(KWidgetConstants.scheme)://journal")!
+                KQuickAction.pending = url
+                NotificationCenter.default.post(name: KQuickAction.note, object: url)
+                completionHandler()
+            }
+            return
+        }
+        // 4.2: Mitteilungen mit Ziel (Planung, Aufbruch) oeffnen direkt die passende Stelle
+        if response.actionIdentifier == UNNotificationDefaultActionIdentifier,
+           let raw = request.content.userInfo["url"] as? String, let url = URL(string: raw) {
+            Task { @MainActor in
                 KQuickAction.pending = url
                 NotificationCenter.default.post(name: KQuickAction.note, object: url)
                 completionHandler()

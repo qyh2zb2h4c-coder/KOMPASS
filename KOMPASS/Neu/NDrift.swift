@@ -3,16 +3,23 @@ import UIKit
 import UIKit.UIGestureRecognizerSubclass
 import UserNotifications
 
-// Anchor 4.0 Drift-Check: Fragt im Fokus sanft nach, ob man noch dabei ist.
-// 1. Anchor offen, aber das Handy wurde lange nicht beruehrt (ausser waehrend einer Einwirkzeit).
-// 2. Waehrend des Fokus in eine andere App gewechselt: nach der eingestellten Zeit kommt eine leise
-//    Mitteilung, und beim Zurueckkommen fragt Anchor nach.
-// Hoechstens einmal pro Ablenkung, abschaltbar unter Ich -> Einstellungen.
+// 4.2 Fusion: Stillstand-Nachfrage aus Tagwerk (ersetzt Anchors Drift-Check).
+// Fragt nach, wenn im Fokus so viele Minuten kein Schritt abgehakt wurde (5 bis 30, Standard 10).
+// Ist Anchor im Hintergrund, kommt zur selben Zeit eine Mitteilung. Wer in eine andere App wechselt
+// (Stream, Podcast), wird dafuer nicht gefragt: Es zaehlt nur, ob ein Haken gesetzt wurde.
+// Antworten: "Laeuft, nicht mehr fragen", "Haenge fest: naechster Mini-Schritt", "In 5 Min nochmal".
 
 enum NDrift {
-    static let key = "kompass.n.drift.v1"          // Minuten, 0 = aus
-    static let noteID = "kompass.n.drift.note"
-    static var minutes: Int { UserDefaults.standard.object(forKey: key) as? Int ?? 5 }
+    static let key = "kompass.n.stall.v1"          // Minuten
+    static let noteID = "kompass.n.stall.note"
+    static var minutes: Int {
+        if let m = UserDefaults.standard.object(forKey: key) as? Int, m >= 5 { return min(30, m) }
+        if let data = UserDefaults.standard.data(forKey: TWStore.Key.prefs),
+           let prefs = try? { let d = JSONDecoder(); d.dateDecodingStrategy = .iso8601; return d }().decode(TWPrefs.self, from: data) {
+            return min(30, max(5, prefs.stall))
+        }
+        return 10
+    }
 }
 
 /// Merkt sich die letzte Beruehrung irgendwo in der App, ohne Gesten zu stoeren.
@@ -41,11 +48,13 @@ final class NTouchSpy: UIGestureRecognizer {
 struct NDriftCheck: ViewModifier {
     @Environment(\.scenePhase) private var phase
     let title: String
+    /// Anzahl abgehakter Schritte: jede Aenderung setzt die Uhr zurueck.
+    var progress: Int
     var paused: Bool
-    var onPause: () -> Void
+    var onStuck: () -> Void
 
-    @State private var leftAt: Date?
-    @State private var asked: Date?
+    @State private var lastProgress = Date()
+    @State private var silenced = false
     @State private var ask: String?
 
     func body(content: Content) -> some View {
@@ -58,32 +67,39 @@ struct NDriftCheck: ViewModifier {
                         .zIndex(20)
                 }
             }
-            .onAppear {
-                NTouchSpy.install()
-                NTouchSpy.last = Date()
-            }
+            .onAppear { lastProgress = Date() }
             .onReceive(Timer.publish(every: 15, on: .main, in: .common).autoconnect()) { now in check(now) }
             .onChange(of: phase) { _, value in
-                if value == .background { left() } else if value == .active { back() }
+                if value == .background { scheduleNote() } else if value == .active { cancelNote(); check(Date()) }
             }
-            .onChange(of: paused) { _, _ in NTouchSpy.last = Date() }
+            .onChange(of: progress) { _, _ in
+                lastProgress = Date()
+                if ask != nil { withAnimation(.spring(response: 0.4, dampingFraction: 0.9)) { ask = nil } }
+            }
+            // Waehrend einer Einwirkzeit zaehlt die Uhr nicht.
+            .onChange(of: paused) { _, _ in lastProgress = Date() }
             .onDisappear { cancelNote() }
     }
 
     private func card(_ text: String) -> some View {
         VStack(alignment: .leading, spacing: 12) {
-            Text("Bist du noch dabei?").font(.system(size: 24, weight: .bold)).tracking(-0.4)
+            Text("Wie läuft's?").font(.system(size: 24, weight: .bold)).tracking(-0.4)
             Text(text).font(.system(size: 15)).foregroundStyle(NAnchorColor.sub)
                 .fixedSize(horizontal: false, vertical: true)
-            Button { dismiss() } label: { Text("Ja, weiter") }
+            Button { silenced = true; dismiss() } label: { Text("Läuft, nicht mehr fragen") }
                 .buttonStyle(NPrimaryButtonStyle(height: 50))
             HStack(spacing: 8) {
                 Button {
                     UserDefaults.standard.set(UserDefaults.standard.integer(forKey: "kompass.n.driftCount.v1") + 1, forKey: "kompass.n.driftCount.v1")
                     dismiss()
-                } label: { Text("Kurz abgedriftet") }
+                    onStuck()
+                } label: { Text("Hänge fest") }
                 .buttonStyle(NQuietButtonStyle(height: 46))
-                Button { dismiss(); onPause() } label: { Text("Pause machen") }
+                Button {
+                    // In 5 Minuten nochmal fragen
+                    lastProgress = Date().addingTimeInterval(TimeInterval((5 - NDrift.minutes) * 60))
+                    dismiss()
+                } label: { Text("In 5 Min nochmal") }
                     .buttonStyle(NQuietButtonStyle(height: 46))
             }
         }
@@ -94,45 +110,31 @@ struct NDriftCheck: ViewModifier {
     }
 
     private func check(_ now: Date) {
-        let limit = NDrift.minutes
-        guard limit > 0, ask == nil, !paused, phase == .active else { return }
-        let since = max(NTouchSpy.last, asked ?? .distantPast)
-        let idle = Int(now.timeIntervalSince(since) / 60)
-        guard idle >= limit else { return }
-        show("Das Handy lag \(idle) Minuten still. Kein Problem, ich frag nur.")
+        guard !silenced, ask == nil, !paused, phase == .active else { return }
+        let idle = Int(now.timeIntervalSince(lastProgress) / 60)
+        guard idle >= NDrift.minutes else { return }
+        NHaptic.tap()
+        NSound.shared.play(.wait)
+        withAnimation(.spring(response: 0.45, dampingFraction: 0.85)) {
+            ask = "Seit \(idle) Minuten ist kein Schritt abgehakt. Alles gut, ich frag nur. Wenn du festhängst, zeig ich dir einen Mini-Schritt."
+        }
     }
 
-    private func left() {
-        leftAt = Date()
-        let limit = NDrift.minutes
-        guard limit > 0, !paused else { return }
+    private func scheduleNote() {
+        guard !silenced, !paused, ask == nil else { return }
+        let due = lastProgress.addingTimeInterval(TimeInterval(NDrift.minutes * 60))
+        let wait = max(60, due.timeIntervalSinceNow)
         let content = UNMutableNotificationContent()
-        content.title = "Bist du noch dabei?"
-        content.body = title.isEmpty ? "Tippe, um im Fokus weiterzumachen." : "Bei „\(title)“. Tippe, um weiterzumachen."
+        content.title = "Wie läuft's?"
+        content.body = title.isEmpty ? "Seit einer Weile kein Haken. Hängst du fest? Tippe für einen Mini-Schritt."
+            : "Bei „\(title)“ seit einer Weile kein Haken. Hängst du fest? Tippe für einen Mini-Schritt."
         content.sound = .default
         content.interruptionLevel = .active
-        let trigger = UNTimeIntervalNotificationTrigger(timeInterval: TimeInterval(limit * 60), repeats: false)
-        UNUserNotificationCenter.current().add(UNNotificationRequest(identifier: NDrift.noteID, content: content, trigger: trigger))
-    }
-
-    private func back() {
-        cancelNote()
-        defer { leftAt = nil; NTouchSpy.last = Date() }
-        guard let leftAt, NDrift.minutes > 0, !paused, ask == nil else { return }
-        let away = Int(Date().timeIntervalSince(leftAt) / 60)
-        guard away >= NDrift.minutes else { return }
-        show("Du warst \(away) Minuten weg. Alles gut, ich frag nur.")
-    }
-
-    private func show(_ text: String) {
-        asked = Date()
-        NHaptic.tap()
-        withAnimation(.spring(response: 0.45, dampingFraction: 0.85)) { ask = text }
+        let trigger = UNTimeIntervalNotificationTrigger(timeInterval: wait, repeats: false)
+        NNotify.add(UNNotificationRequest(identifier: NDrift.noteID, content: content, trigger: trigger), priority: .high)
     }
 
     private func dismiss() {
-        NTouchSpy.last = Date()
-        asked = Date()
         withAnimation(.spring(response: 0.4, dampingFraction: 0.9)) { ask = nil }
     }
 
@@ -142,8 +144,8 @@ struct NDriftCheck: ViewModifier {
 }
 
 extension View {
-    /// 4.0: sanfter Drift-Check fuer Fokus-Ansichten.
-    func nDriftCheck(title: String, paused: Bool, onPause: @escaping () -> Void) -> some View {
-        modifier(NDriftCheck(title: title, paused: paused, onPause: onPause))
+    /// 4.2: Stillstand-Nachfrage fuer Fokus-Ansichten.
+    func nDriftCheck(title: String, progress: Int, paused: Bool, onStuck: @escaping () -> Void) -> some View {
+        modifier(NDriftCheck(title: title, progress: progress, paused: paused, onStuck: onStuck))
     }
 }

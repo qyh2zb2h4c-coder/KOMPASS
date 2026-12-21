@@ -6,11 +6,10 @@ struct NIchScreen: View {
     @Environment(\.dismiss) private var dismiss
     @AppStorage(NPrefs.motion) private var motion = "lebendig"
     @AppStorage(NPrefs.sounds) private var sounds = true
-    @AppStorage(NSound.packKey) private var soundPack = NSound.pack
     @AppStorage(NPrefs.parallax) private var parallax = true
     @AppStorage(NPrefs.appearance) private var appearance = "tageszeit"
+    @AppStorage(NPrefs.design) private var design = "anchor"
     @AppStorage(NPrefs.splash) private var splash = true
-    @AppStorage(NPrefs.zentraleIntro) private var zentraleIntro = true
     @AppStorage(NPrefs.hyperfocus) private var hyperfocus = true
     @AppStorage(NPrefs.transitions) private var transitions = true
     @AppStorage(NPrefs.notifyCap) private var cap = 6
@@ -21,7 +20,7 @@ struct NIchScreen: View {
     @AppStorage(NPrefs.haptics) private var haptics = true
     @AppStorage(NPrefs.gamification) private var gamify = true
     @AppStorage(NPrefs.splashMode) private var splashMode = "immer"
-    @AppStorage(NDrift.key) private var driftMinutes = 5
+    @AppStorage(NDrift.key) private var driftMinutes = 10
     @State private var showTimers = false
     @State private var showVault = false
     @State private var showReview = false
@@ -29,6 +28,15 @@ struct NIchScreen: View {
     var body: some View {
         NavigationStack {
             List {
+                // 4.4: Tag und Planung zuerst
+                if !NVariante.freunde {
+                    Section {
+                        NavigationLink { TWAnkerArbeitView().nSkin() } label: { row("Anker und Arbeit", "Feste Punkte, Schichten, Nebenjob", "clock.badge.checkmark") }
+                        NavigationLink { NTWPlanSettingsView().nSkin() } label: { row("Planung", "Morgen- und Abendplanung, Stillstand, Übergangsphase", "sunrise") }
+                        NavigationLink { NTWKidSettingsView().nSkin() } label: { row("Kind und Napper", "Schlafstatus, Kleidung, Packliste", "moon.zzz") }
+                        NavigationLink { TWUmzugView().nSkin() } label: { row("Umzug aus Tagwerk", TWStore.shared.importedAt == nil ? "Einrichtung aus Tagwerk übernehmen" : "Erledigt. Nochmal einlesen geht jederzeit", "arrow.down.doc") }
+                    } header: { Text("Tag und Planung") }
+                }
                 if NVariante.freunde {
                     Section("Anchor") {
                         Button { UserDefaults.standard.set(false, forKey: NVariante.onboardedKey) } label: {
@@ -38,7 +46,7 @@ struct NIchScreen: View {
                     }
                 } else {
                     Section {
-                        Toggle(isOn: $gamify) { row("Zentrale und Spiel-Elemente", "Zentrale, 8-Bit-Szenen, Stufen und Jubel", "gamecontroller") }
+                        Toggle(isOn: $gamify) { row("Spiel-Elemente", "8-Bit-Szenen, Stufen und Jubel", "gamecontroller") }
                     } header: { Text("Anchor") } footer: {
                         Text("Aus: nur die ruhige Anchor-App zum Sortieren und Erledigen. Deine Stufe und alle Daten bleiben erhalten.")
                     }
@@ -70,48 +78,40 @@ struct NIchScreen: View {
                         Text("Sanft").tag("sanft")
                         Text("Aus").tag("aus")
                     } label: { row("Bewegung", "Spielwelt, Schimmer, Glühen", "sparkles") }
-                    Toggle(isOn: $sounds) { row("Töne", "Respektiert den Stummschalter", "speaker.wave.2") }
+                    Toggle(isOn: $sounds) { row("Töne", "iPhone-Systemtöne, stumm wenn das iPhone stumm ist", "speaker.wave.2") }
                         .onChange(of: sounds) { _, on in if on { NSound.shared.play(.done) } }
-                    if sounds {
-                        Picker(selection: $soundPack) {
-                            ForEach(NSound.packs, id: \.id) { item in Text(item.name).tag(item.id) }
-                        } label: { row("Soundpaket", "Tief und weich, Klavier, Synth, 8-Bit oder nur Vibration", "music.note") }
-                        .onChange(of: soundPack) { _, value in
-                            if value == "vibration" { NHaptic.success() } else { NSound.shared.play(.done) }
-                        }
-                    }
                     Toggle(isOn: $parallax) { row("Neigen", "Spielwelt bewegt sich mit dem iPhone", "gyroscope") }
                     Toggle(isOn: $haptics) { row("Vibration", "Kurzes Feedback beim Abhaken", "iphone.radiowaves.left.and.right") }
                     if gamify && !NVariante.freunde {
                         Toggle(isOn: $rewards) { row("Level geschafft", "Kurzer Jubel nach jeder erledigten Aufgabe", "flag.checkered") }
                     }
-                    Toggle(isOn: $splash) { row("Splash beim Start", "Gewitter, Anker, Sonne. Antippen überspringt", "light.beacon.max") }
-                    Picker(selection: $driftMinutes) {
-                        Text("Aus").tag(0)
-                        Text("Nach 3 Min.").tag(3)
-                        Text("Nach 5 Min.").tag(5)
-                        Text("Nach 10 Min.").tag(10)
-                    } label: { row("Drift-Check im Fokus", "Fragt sanft nach, wenn das Handy still liegt oder du woanders bist", "figure.walk.motion") }
+                    Toggle(isOn: $splash) { row("Splash beim Start", "Anker und Lichtpunkt. Antippen überspringt", "light.beacon.max") }
                     if splash {
                         Picker(selection: $splashMode) {
                             Text("Immer in voller Länge").tag("immer")
                             Text("Voll nur beim ersten Öffnen am Tag").tag("ersterTag")
                         } label: { row("Länge", "Danach eine schnelle Kurzfassung", "timer") }
                     }
-                    if gamify && !NVariante.freunde {
-                        Toggle(isOn: $zentraleIntro) { row("Einstieg in die Zentrale", "Rennwagen und Ball krachen ineinander", "flag.2.crossed") }
+                    if NVariante.freunde {
+                        Picker(selection: $driftMinutes) {
+                            ForEach([5, 10, 15, 20, 30], id: \.self) { m in Text("Nach \(m) Min.").tag(m) }
+                        } label: { row("Stillstand-Nachfrage", "Fragt nach, wenn so lange kein Schritt abgehakt wurde. Begleitung wie Podcast oder Stream darf laufen", "figure.walk.motion") }
                     }
-                } header: { Text("Bewegung und Töne") } footer: {
-                    Text("„Bewegung reduzieren“ in den iPhone-Einstellungen stoppt alle Animationen automatisch.")
-                }
-                Section {
+                    if !NVariante.freunde {
+                        Picker(selection: $design) {
+                            Text("Anchor").tag("anchor")
+                            Text("Papier und Tinte").tag("papier")
+                        } label: { row("Design", design == "papier" ? "Papier, Tinte und feine Linien" : "Ruhige Flächen, orange Akzente", "paintbrush.pointed") }
+                    }
                     Picker(selection: $appearance) {
                         Text("Nach Tageszeit").tag("tageszeit")
                         Text("Immer hell").tag("hell")
                         Text("Immer dunkel").tag("dunkel")
                         Text("Wie das iPhone").tag("system")
                     } label: { row("Darstellung", "Tagsüber hell, abends dunkel", "circle.lefthalf.filled") }
-                } header: { Text("Aussehen") }
+                } header: { Text("Aussehen und Töne") } footer: {
+                    Text("„Bewegung reduzieren“ in den iPhone-Einstellungen stoppt alle Animationen automatisch.")
+                }
                 Section {
                     Stepper(value: $cap, in: 2...12) { row("Höchstens \(cap) neue Hinweise am Tag", "Gilt für Übergänge und Pausen", "bell.badge") }
                     Stepper(value: $quietFrom, in: 18...23) { row("Ruhe ab \(quietFrom) Uhr", "Keine neuen Hinweise", "moon") }

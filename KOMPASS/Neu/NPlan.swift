@@ -19,6 +19,7 @@ struct NPlanScreen: View {
     @EnvironmentObject private var state: AppState
     @ObservedObject private var calendar = CalendarStore.shared
     @ObservedObject private var appleCalendar = NAppleCalendar.shared
+    @ObservedObject private var workStore = TWStore.shared
     @Environment(\.nPalette) private var p
     @Binding var segment: NPlanSegment
     let open: (NSession) -> Void
@@ -29,39 +30,33 @@ struct NPlanScreen: View {
     @State private var addAppointment = false
     @State private var appointment: KAppointment?
     @State private var day = Calendar.current.startOfDay(for: Date())
+    @State private var month = Calendar.current.dateInterval(of: .month, for: Date())?.start ?? Date()
+    @State private var importApple = false
 
     var body: some View {
-        Group {
-            if segment == .kalender {
-                VStack(spacing: 14) {
-                    NHeader(title: "Plan", subtitle: "Was ansteht", onMe: showMe).padding(.horizontal, 16).padding(.top, 8)
-                    segments.padding(.horizontal, 16)
-                    CalendarView()
-                        .scrollContentBackground(.hidden)
-                        .fontDesign(.default)
-                        .tint(p.accent2)
-                        .padding(.bottom, 96)
+        ScrollView {
+            VStack(spacing: 14) {
+                NHeader(title: "Plan", subtitle: "Was ansteht", onMe: showMe)
+                segments
+                // 4.4: Kalender ist jetzt eine Monatsübersicht im neuen Stil statt der alten Terminliste
+                if segment != .kalender { weekStrip }
+                NLaterBoxRow()
+                content
+                HStack(spacing: 10) {
+                    Button { addTask = true } label: { Label("Aufgabe", systemImage: "plus") }
+                        .buttonStyle(NQuietButtonStyle())
+                    Button { addAppointment = true } label: { Label("Termin", systemImage: "calendar.badge.plus") }
+                        .buttonStyle(NQuietButtonStyle())
                 }
-            } else {
-                ScrollView {
-                    VStack(spacing: 14) {
-                        NHeader(title: "Plan", subtitle: "Was ansteht", onMe: showMe)
-                        segments
-                        weekStrip
-                        NLaterBoxRow()
-                        content
-                        HStack(spacing: 10) {
-                            Button { addTask = true } label: { Label("Aufgabe", systemImage: "plus") }
-                                .buttonStyle(NQuietButtonStyle())
-                            Button { addAppointment = true } label: { Label("Termin", systemImage: "calendar.badge.plus") }
-                                .buttonStyle(NQuietButtonStyle())
-                        }
-                    }
-                    .padding(.horizontal, 16).padding(.top, 8).padding(.bottom, 130)
+                if segment == .kalender && !appleCalendar.ready {
+                    Button { importApple = true } label: { Label("Aus Apple-Kalender auswählen", systemImage: "calendar.badge.plus") }
+                        .buttonStyle(NQuietButtonStyle())
                 }
-                .scrollIndicators(.hidden)
             }
+            .padding(.horizontal, 16).padding(.top, 8).padding(.bottom, 130)
         }
+        .scrollIndicators(.hidden)
+        .sheet(isPresented: $importApple) { AppleCalendarImportView() }
         .sheet(item: $sheet) { item in
             switch item.kind {
             case .edit: EditTaskSheet(taskID: item.task.id)
@@ -80,7 +75,10 @@ struct NPlanScreen: View {
             ForEach(NPlanSegment.allCases) { item in
                 Button {
                     withAnimation(.easeOut(duration: 0.18)) { segment = item }
-                    if item == .heute { day = Calendar.current.startOfDay(for: Date()) }
+                    if item == .heute || item == .kalender {
+                        day = Calendar.current.startOfDay(for: Date())
+                        month = Calendar.current.dateInterval(of: .month, for: Date())?.start ?? Date()
+                    }
                 } label: {
                     Text(item.rawValue)
                         .font(.system(size: 13, weight: .semibold))
@@ -110,6 +108,12 @@ struct NPlanScreen: View {
         let cal = Calendar.current
         return state.tasks.contains { !$0.done && ($0.nextDueDate.map { cal.isDate($0, inSameDayAs: date) } ?? false) }
             || NCalendarMerge.entries.contains { cal.isDate($0.displayedStart, inSameDayAs: date) }
+            || !workShifts(date).isEmpty
+    }
+
+    /// 4.3.1: Arbeitszeiten (Clocki-Schichten, Nebenjob) für den Tag, aus dem Tagwerk-Teil.
+    private func workShifts(_ date: Date) -> [TWDayAnchor] {
+        workStore.anchors(on: date).filter { $0.source == .work && !$0.hidden }
     }
 
     private var weekStrip: some View {
@@ -118,7 +122,7 @@ struct NPlanScreen: View {
                 let selected = Calendar.current.isDate(date, inSameDayAs: day)
                 Button {
                     day = date
-                    if segment == .alle { segment = .woche }
+                    if segment == .alle || segment == .heute { segment = .woche }
                     NHaptic.tap()
                 } label: {
                     VStack(spacing: 4) {
@@ -138,6 +142,73 @@ struct NPlanScreen: View {
         }
     }
 
+    // MARK: Monat (4.4)
+
+    private var monthDays: [Date?] {
+        let cal = Calendar.current
+        guard let range = cal.range(of: .day, in: .month, for: month) else { return [] }
+        let lead = (cal.component(.weekday, from: month) + 5) % 7 // Montag = 0
+        var out: [Date?] = Array(repeating: nil, count: lead)
+        for d in range { out.append(cal.date(byAdding: .day, value: d - 1, to: month)) }
+        while out.count % 7 != 0 { out.append(nil) }
+        return out
+    }
+
+    private func shiftMonth(_ by: Int) {
+        let cal = Calendar.current
+        guard let m = cal.date(byAdding: .month, value: by, to: month) else { return }
+        withAnimation(.easeOut(duration: 0.18)) {
+            month = m
+            day = cal.isDate(m, equalTo: Date(), toGranularity: .month) ? cal.startOfDay(for: Date()) : m
+        }
+        NHaptic.tap()
+    }
+
+    private var monthGrid: some View {
+        let de = Locale(identifier: "de_DE")
+        let cols = Array(repeating: GridItem(.flexible(), spacing: 2), count: 7)
+        return VStack(spacing: 10) {
+            HStack {
+                Button { shiftMonth(-1) } label: { Image(systemName: "chevron.left").frame(width: 36, height: 36) }
+                    .accessibilityLabel("Monat davor")
+                Spacer()
+                Text(month.formatted(.dateTime.month(.wide).year().locale(de)))
+                    .font(.system(size: 16, weight: .bold)).foregroundStyle(p.ink)
+                Spacer()
+                Button { shiftMonth(1) } label: { Image(systemName: "chevron.right").frame(width: 36, height: 36) }
+                    .accessibilityLabel("Nächster Monat")
+            }
+            .buttonStyle(.plain).foregroundStyle(p.sub)
+            LazyVGrid(columns: cols, spacing: 2) {
+                ForEach(["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"], id: \.self) { w in
+                    Text(w).font(.system(size: 11, weight: .semibold)).foregroundStyle(p.sub)
+                }
+                ForEach(Array(monthDays.enumerated()), id: \.offset) { _, date in
+                    if let date {
+                        let cal = Calendar.current
+                        let selected = cal.isDate(date, inSameDayAs: day)
+                        let today = cal.isDateInToday(date)
+                        Button { day = date; NHaptic.tap() } label: {
+                            VStack(spacing: 3) {
+                                Text("\(cal.component(.day, from: date))")
+                                    .font(.system(size: 15, weight: today || selected ? .bold : .regular))
+                                    .foregroundStyle(selected ? p.selectedInk : (today ? p.accent2 : p.ink))
+                                Circle().fill(hasSomething(date) ? (selected ? p.selectedInk : p.accent2) : .clear).frame(width: 5, height: 5)
+                            }
+                            .frame(maxWidth: .infinity).padding(.vertical, 7)
+                            .background(selected ? p.selected : .clear, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel(date.formatted(.dateTime.weekday(.wide).day().month(.wide).locale(de)))
+                    } else {
+                        Color.clear.frame(height: 1)
+                    }
+                }
+            }
+        }
+        .nCard(padding: 12)
+    }
+
     // MARK: Listen
 
     @ViewBuilder private var content: some View {
@@ -145,7 +216,7 @@ struct NPlanScreen: View {
         case .heute: dayList(Calendar.current.startOfDay(for: Date()))
         case .woche: dayList(day)
         case .alle: allList
-        case .kalender: EmptyView()
+        case .kalender: VStack(spacing: 14) { monthGrid; dayList(day) }
         }
     }
 
@@ -156,14 +227,18 @@ struct NPlanScreen: View {
             : state.tasks.filter { !$0.done && ($0.nextDueDate.map { cal.isDate($0, inSameDayAs: date) } ?? false) }
         let doneToday = isToday ? state.tasks.filter { $0.lastCompletedDate.map { cal.isDateInToday($0) } ?? false } : []
         let dates = NCalendarMerge.entries.filter { cal.isDate($0.displayedStart, inSameDayAs: date) }.sorted { $0.displayedStart < $1.displayedStart }
+        let shifts = workShifts(date)
         return VStack(spacing: 12) {
             NSectionLabel(text: isToday ? "Heute" : NFormat.relativeDay(date))
-            if tasks.isEmpty && dates.isEmpty && doneToday.isEmpty {
+            if tasks.isEmpty && dates.isEmpty && doneToday.isEmpty && shifts.isEmpty {
                 Text(isToday ? "Für heute steht nichts an." : "An diesem Tag steht nichts an.")
                     .font(.system(size: 15)).foregroundStyle(p.sub).nCard()
             }
             if !dates.isEmpty {
                 VStack(spacing: 0) { ForEach(dates) { appointmentRow($0) } }.nCard(padding: 14)
+            }
+            if !shifts.isEmpty {
+                VStack(spacing: 0) { ForEach(shifts) { shiftRow($0) } }.nCard(padding: 14)
             }
             if !tasks.isEmpty || !doneToday.isEmpty {
                 VStack(spacing: 0) {
@@ -195,6 +270,19 @@ struct NPlanScreen: View {
         }
     }
 
+    private func shiftRow(_ a: TWDayAnchor) -> some View {
+        HStack(spacing: 12) {
+            Image(systemName: "briefcase").foregroundStyle(p.heroTop).frame(width: 26)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(a.title).font(.system(size: 15, weight: .semibold)).foregroundStyle(p.ink)
+                Text(TWTime.hm(a.minute) + (a.duration > 0 ? " bis " + TWTime.hm(a.end) : "") + " · Arbeit")
+                    .font(.system(size: 12)).foregroundStyle(p.sub)
+            }
+            Spacer()
+        }
+        .padding(.vertical, 9)
+    }
+
     private func appointmentRow(_ item: KAppointment) -> some View {
         Button { appointment = item } label: {
             HStack(spacing: 12) {
@@ -214,7 +302,7 @@ struct NPlanScreen: View {
 
     private func taskRow(_ task: TaskItem, completed: Bool = false) -> some View {
         let isDone = completed || task.done
-        let routine = task.repeatEveryDays.map { $0 == 1 ? "Täglich" : "Alle \($0) Tage" }
+        let routine = task.repeatText
         let detail: String = {
             var parts: [String] = []
             if let routine { parts.append(routine) }

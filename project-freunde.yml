@@ -38,9 +38,6 @@ targets:
     sources:
       - KOMPASS
       - KOMPASSWidgetShared
-      - path: Clash
-        type: folder
-        buildPhase: resources
     dependencies:
       - target: KOMPASSWidgets
         embed: true
@@ -66,6 +63,9 @@ targets:
           - UIInterfaceOrientationLandscapeLeft
           - UIInterfaceOrientationLandscapeRight
         UILaunchScreen: {}
+        UIAppFonts:
+          - Michroma-Regular.ttf
+          - Fraunces-SemiBold.ttf
         NSSupportsLiveActivities: true
         UIFileSharingEnabled: true
         NSFaceIDUsageDescription: 'Anchor schützt dein Journal auf Wunsch mit Face ID.'
@@ -101,8 +101,8 @@ targets:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: de.anchor.freunde.app
         SWIFT_ACTIVE_COMPILATION_CONDITIONS: "$(inherited) FREUNDE"
-        CURRENT_PROJECT_VERSION: 110
-        MARKETING_VERSION: 1.1
+        CURRENT_PROJECT_VERSION: 120
+        MARKETING_VERSION: 1.2
         GENERATE_INFOPLIST_FILE: YES
         OTHER_LDFLAGS: ["$(inherited)", "-weak_framework", "FoundationModels"]
   KOMPASSWidgets:
@@ -126,8 +126,8 @@ targets:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: de.anchor.freunde.app.widgets
         SWIFT_ACTIVE_COMPILATION_CONDITIONS: "$(inherited) FREUNDE"
-        CURRENT_PROJECT_VERSION: 110
-        MARKETING_VERSION: 1.1
+        CURRENT_PROJECT_VERSION: 120
+        MARKETING_VERSION: 1.2
         GENERATE_INFOPLIST_FILE: YES
         APPLICATION_EXTENSION_API_ONLY: YES
         SKIP_INSTALL: YES

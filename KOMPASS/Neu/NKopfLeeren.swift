@@ -50,8 +50,8 @@ struct NBrainDumpView: View {
                 if mode == 1 { micRow }
                 Button { stopRecording(); focus = false; sortText = text; sorting = true } label: { Label("Sortieren", systemImage: "sparkles") }
                     .buttonStyle(NPrimaryButtonStyle(height: 54))
-                    .disabled(text.trimmingCharacters(in: .whitespacesAndNewlines).count < 3 || !NAI.ready || recording)
-                if !NAI.ready { Text("Lade zuerst die KI unter Ich → KI auf dem iPhone.").font(.caption).foregroundStyle(p.sub) }
+                    .disabled(text.trimmingCharacters(in: .whitespacesAndNewlines).count < 3 || recording)
+                if !NAI.ready { Text("Ohne KI sortieren feste Regeln. Besser wird es mit der KI unter Ich → KI auf dem iPhone.").font(.caption).foregroundStyle(p.sub) }
             }
         }
         .padding(.horizontal, 16).padding(.top, 8)

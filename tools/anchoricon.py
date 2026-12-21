@@ -1,7 +1,7 @@
-# Anchor 3.1: App-Icon. Tinte, weisser 2D-Anker, oranger Lichtpunkt als Ring. Selbst gezeichnet.
+# Anchor 4.2: App-Icon wie der Splash: Nachtblau, weisser 2D-Anker, oranger Lichtpunkt als Ring. Selbst gezeichnet.
 from PIL import Image, ImageDraw, ImageFilter
 S = 4096
-img = Image.new("RGB", (S, S), (22, 24, 29))
+img = Image.new("RGB", (S, S), (11, 15, 28))
 # weiches oranges Licht hinter dem Ring
 glow = Image.new("L", (S, S), 0)
 gd = ImageDraw.Draw(glow)

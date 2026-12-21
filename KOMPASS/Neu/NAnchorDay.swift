@@ -26,6 +26,9 @@ struct NAnchorDay: View {
     @State private var story = false
     @State private var homeOrigin: CGPoint = .zero
     @State private var stuck: NTaskRef?
+    @State private var wordmarkFrame: CGRect = .zero
+    @State private var resetOpen = false
+    @Environment(\.openURL) private var openURL
 
     private var activeEnergy: String { energyDay == AppState.dayString(Date()) ? energy : "" }
     private var deck: [TaskItem] {
@@ -40,11 +43,26 @@ struct NAnchorDay: View {
         let cards = deck
         VStack(alignment: .leading, spacing: 18) {
             header
+            if !NVariante.freunde {
+                // 4.2 Fusion: Restzeit bis zum naechsten Anker und die Planung aus Tagwerk
+                NTWRingCard(shotDate: shotDate,
+                            openLeave: { openURL(URL(string: "\(KWidgetConstants.scheme)://aufbruch")!) },
+                            openPlan: { openURL(URL(string: "\(KWidgetConstants.scheme)://plan")!) })
+                NTWPlanCard(openMorning: { openURL(URL(string: "\(KWidgetConstants.scheme)://morgenplanung")!) },
+                            openEvening: { openURL(URL(string: "\(KWidgetConstants.scheme)://abendplanung")!) })
+                NTWPhaseCard()
+                NTWKidCard()
+            }
             NTagesleiste(done: max(0, doneToday - inFlight), total: max(total, 1), pulse: pulse)
                 .animation(.spring(response: 0.45, dampingFraction: 0.7), value: doneToday - inFlight)
             stack(cards)
-            // 4.0 Thread: statt "Danach" der Rest des Tages als Faden mit Zeit, Terminen und Luecken.
-            NThreadView(current: cards.first, next: Array(cards.dropFirst()), openTask: openTask)
+            // 4.2: "Dein Tag" aus dem Tagesplaner: Anker, Aufbruch, freie Fenster mit Aufgaben.
+            if NVariante.freunde {
+                NThreadView(current: cards.first, next: Array(cards.dropFirst()), openTask: openTask)
+            } else {
+                NTWDayView(openTask: openTask, reset: { resetOpen = true })
+                NTWFreeCard()
+            }
         }
         .coordinateSpace(name: "anchorHome")
         .background(GeometryReader { g in
@@ -52,7 +70,7 @@ struct NAnchorDay: View {
                 .onChange(of: g.frame(in: .global).origin) { _, o in homeOrigin = o }
         })
         .onPreferenceChange(NSlotFrameKey.self) { slots = $0 }
-        .onChange(of: slots) { _, _ in updateHandoff() }
+        .onChange(of: wordmarkFrame) { _, _ in updateHandoff() }
         .onChange(of: homeOrigin) { _, _ in updateHandoff() }
         .onChange(of: doneToday) { _, _ in updateHandoff() }
         .onAppear { updateHandoff() }
@@ -73,6 +91,7 @@ struct NAnchorDay: View {
             // Im Fokus erledigt: Feld kurz aufleuchten lassen.
             flash(min(new - 1, 11))
         }
+        .sheet(isPresented: $resetOpen) { NTWResetSheet().environment(\.nPalette, p).presentationDetents([.large]) }
         .sheet(item: $stuck) { ref in NStuckSheet(taskID: ref.id, openTask: openTask).environment(\.nPalette, p) }
         .fullScreenCover(isPresented: $story) { NDayStory { story = false }.environment(\.nMotion, motion) }
     }
@@ -81,12 +100,14 @@ struct NAnchorDay: View {
 
     private var header: some View {
         HStack(alignment: .top) {
-            VStack(alignment: .leading, spacing: 2) {
-                Text(NFormat.dayLine(shotDate ?? Date()))
-                    .font(.system(size: 14, weight: .medium)).foregroundStyle(p.sub)
-                Text(NFormat.greeting(shotDate ?? Date()).replacingOccurrences(of: ".", with: ""))
-                    .font(.system(size: 32, weight: .bold)).tracking(-0.8).foregroundStyle(p.ink)
-            }
+            // 4.2: Kleiner Schriftzug, in dessen Ring der Lichtpunkt aus dem Splash fliegt.
+            NWordmark(size: 22, ink: p.ink)
+                .background(GeometryReader { g in
+                    Color.clear.onAppear { wordmarkFrame = g.frame(in: .global) }
+                        .onChange(of: g.frame(in: .global)) { _, f in wordmarkFrame = f }
+                })
+                .padding(.top, 8)
+                .accessibilityLabel("Anchor. " + NFormat.greeting(shotDate ?? Date()))
             Spacer()
             HStack(spacing: 8) {
                 Menu {
@@ -319,9 +340,9 @@ struct NAnchorDay: View {
     }
 
     private func updateHandoff() {
-        let count = max(1, min(max(total, 1), 12))
-        guard let slot = slots[min(max(0, doneToday), count - 1)] else { NSplashHandoff.target = nil; return }
-        NSplashHandoff.target = CGPoint(x: slot.midX + homeOrigin.x, y: slot.midY + homeOrigin.y)
+        guard wordmarkFrame != .zero else { NSplashHandoff.target = nil; return }
+        let ring = NWordmark.ringCenter(size: 22)
+        NSplashHandoff.target = CGPoint(x: wordmarkFrame.minX + ring.x, y: wordmarkFrame.minY + ring.y)
     }
 
     private func flash(_ index: Int) {

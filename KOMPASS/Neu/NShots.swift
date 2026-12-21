@@ -46,7 +46,6 @@ struct NLegacyShotView: View {
         case "willkommen": NWillkommen {}
         case "comeback": NComebackSheet(days: 9, boxed: 12) { _ in }
         case "kiste": NLaterBoxView()
-        case "elfmeter": NPenaltyGame {}
         case "nfc-popup": KApplianceScanView(scan: KApplianceScan(device: "Waschmaschine")) {}
         case "stuck": if let task { NStuckSheet(taskID: task.id).environment(\.nPalette, .day) }
         case "tagescheck": NDayCheckSheet(suggest: Array(state.tasks.filter { !$0.done }.prefix(3)), need: 240, usable: 150) {}.environment(\.nPalette, .day)

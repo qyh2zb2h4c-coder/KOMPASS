@@ -35,9 +35,19 @@ struct NTaskPage: View {
     @State private var estimate = false
     @State private var confirmDelete = false
     @State private var flagsRevision = 0
+    @State private var weekdays = false
+    @State private var trip = false
     @FocusState private var addFocused: Bool
 
     private var index: Int? { state.tasks.firstIndex { $0.id == taskID } }
+
+    private func tripText(_ t: TaskItem) -> String {
+        let stops = t.tripStops ?? []
+        if stops.isEmpty { return "Unterwegs?" }
+        let names = stops.map(\.displayName).joined(separator: ", ")
+        if let m = t.plannedMinute { return "\(TWTime.hm(m)) \(names)" }
+        return names
+    }
     private var task: TaskItem? { index.map { state.tasks[$0] } }
 
     var body: some View {
@@ -67,6 +77,8 @@ struct NTaskPage: View {
             }
             .sheet(isPresented: $reminders) { TaskReminderSheet(taskID: taskID).nSkin() }
             .sheet(isPresented: $advanced) { EditTaskSheet(taskID: taskID).nSkin() }
+            .sheet(isPresented: $weekdays) { TWWeekdayRoutineSheet(taskID: taskID).nSkin() }
+            .sheet(isPresented: $trip) { NTWTripSheet(taskID: taskID).nSkin() }
             .sheet(isPresented: $estimate) { if let task { NEstimateSheet(task: task).nSkin() } }
             .sheet(isPresented: $ideas) {
                 if let task {
@@ -104,9 +116,21 @@ struct NTaskPage: View {
                             ForEach([1, 2, 3, 7, 14, 30], id: \.self) { days in
                                 Button(days == 1 ? "Täglich" : "Alle \(days) Tage") { setRepeat(ti, days) }
                             }
-                        } label: { chip(task.repeatEveryDays.map { $0 == 1 ? "Täglich" : "Alle \($0) Tage" } ?? "Einmalig", "repeat") }
+                            Button { weekdays = true } label: { Label("An Wochentagen …", systemImage: "calendar") }
+                        } label: { chip(repeatText(task), "repeat") }
                         Button { reminders = true } label: { chip(reminderText(task), "bell") }
                         Button { estimate = true } label: { chip(durationText(task), "hourglass") }
+                        // 4.3: Unterwegs (Besorgung, Ausflug) und „wenn das Kind wach ist“
+                        if !NVariante.freunde {
+                            Button { trip = true } label: { chip(tripText(task), task.withKid == true ? "figure.and.child.holdinghands" : "car") }
+                            if TWKidStore.shared.napperOn {
+                                Button {
+                                    state.tasks[ti].afterNap = task.afterNap == true ? nil : true
+                                    if state.tasks[ti].afterNap == true { state.tasks[ti].plannedMinute = nil }
+                                    NHaptic.tap()
+                                } label: { chip(task.afterNap == true ? "Wenn \(TWKidStore.shared.kidLabel) wach ist" : "Nach dem Schlaf?", "moon.zzz") }
+                            }
+                        }
                         Menu {
                             Button("Egal wann") { NDayPart.set(taskID, nil); dayPartRevision += 1 }
                             ForEach(NDayPart.allCases) { part in
@@ -306,8 +330,11 @@ struct NTaskPage: View {
         state.tasks[ti] = task
     }
 
+    private func repeatText(_ task: TaskItem) -> String { task.repeatText ?? "Einmalig" }
+
     private func setRepeat(_ ti: Int, _ days: Int?) {
         guard state.tasks.indices.contains(ti) else { return }
+        state.tasks[ti].routineWeekdays = nil
         state.tasks[ti].repeatEveryDays = days
         NHaptic.tap()
     }

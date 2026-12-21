@@ -107,6 +107,8 @@ import AVFoundation
         if tapInstalled { engine.inputNode.removeTap(onBus: 0); tapInstalled = false }
         request?.endAudio()
         try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
+        // 4.2: Nach dem Diktieren die Audio-Einstellung zurückstellen, damit nichts den Stummschalter übergeht.
+        try? AVAudioSession.sharedInstance().setCategory(.ambient, options: [.mixWithOthers])
         // Manche iOS-Fehlerfälle liefern keinen finalen Callback. Dann darf die
         // Oberfläche nicht dauerhaft im Zustand „Erkennung abschließen“ hängen.
         let finishingID = captureID
@@ -139,5 +141,7 @@ import AVFoundation
         isRecording = false
         isFinishing = false
         try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
+        // 4.2: Nach dem Diktieren die Audio-Einstellung zurückstellen, damit nichts den Stummschalter übergeht.
+        try? AVAudioSession.sharedInstance().setCategory(.ambient, options: [.mixWithOthers])
     }
 }

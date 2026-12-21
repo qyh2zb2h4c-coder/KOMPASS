@@ -40,6 +40,8 @@ enum NTravel {
         let center = UNUserNotificationCenter.current()
         center.removePendingNotificationRequests(withIdentifiers: ids(item.id))
         guard let leave = await leaveAt(item), leave > Date() else { return }
+        // 4.4: Schon angekommen? Dann keine Los-Meldungen mehr
+        guard !NTWArrival.isArrived("cal-" + item.id.uuidString) else { return }
         let settings = await center.notificationSettings()
         guard settings.authorizationStatus == .authorized || settings.authorizationStatus == .provisional else { return }
         let plan: [(String, Date, String, String)] = [
@@ -52,7 +54,10 @@ enum NTravel {
             content.body = body
             content.sound = .default
             content.interruptionLevel = .timeSensitive
+            content.categoryIdentifier = NTWArrival.leaveCategory
+            content.userInfo = ["anchor": "cal-" + item.id.uuidString]
             let parts = Calendar.current.dateComponents([.year, .month, .day, .hour, .minute], from: date)
+            await NNotify.makeRoom(for: .critical, except: id)
             try? await center.add(UNNotificationRequest(identifier: id, content: content,
                                                          trigger: UNCalendarNotificationTrigger(dateMatching: parts, repeats: false)))
         }

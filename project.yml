@@ -36,9 +36,6 @@ targets:
     sources:
       - KOMPASS
       - KOMPASSWidgetShared
-      - path: Clash
-        type: folder
-        buildPhase: resources
     dependencies:
       - target: KOMPASSWidgets
         embed: true
@@ -64,14 +61,22 @@ targets:
           - UIInterfaceOrientationLandscapeLeft
           - UIInterfaceOrientationLandscapeRight
         UILaunchScreen: {}
+        UIAppFonts:
+          - Michroma-Regular.ttf
+          - Fraunces-SemiBold.ttf
         NSSupportsLiveActivities: true
+        UIBackgroundModes:
+          - fetch
+        BGTaskSchedulerPermittedIdentifiers:
+          - de.kompass.privat.app.travel
         UIFileSharingEnabled: true
         NSFaceIDUsageDescription: 'Anchor schützt dein Journal auf Wunsch mit Face ID.'
         LSSupportsOpeningDocumentsInPlace: true
         NSMicrophoneUsageDescription: 'Anchor benötigt das Mikrofon nur, wenn du einen Gedanken einsprechen möchtest.'
         NSSpeechRecognitionUsageDescription: 'Anchor wandelt deine Sprache auf deinen Wunsch in bearbeitbaren Text um.'
         NSCalendarsFullAccessUsageDescription: 'Anchor zeigt deine Termine live, rechnet Countdown und Losgeh-Zeit aus und speichert neue Termine im Apple-Kalender.'
-        NSLocationWhenInUseUsageDescription: 'Anchor berechnet mit Apple Karten, wann du zu einem Termin losgehen musst. Der Standort wird nur dafür und nur während der Nutzung verwendet.'
+        NSLocationWhenInUseUsageDescription: 'Anchor berechnet mit Apple Karten, wann du zu einem Termin losgehen musst. Der Standort wird nur dafür verwendet und nicht gespeichert.'
+        NSLocationAlwaysAndWhenInUseUsageDescription: 'Mit „Immer“ merkt Anchor, wenn du bei einem Termin angekommen bist, und fragt „Bist du da?“. Dann hören die Los-Meldungen auf. Orte werden nicht gespeichert.'
         NSUserNotificationsUsageDescription: 'Anchor erinnert dich an Medikamente und wichtige Aufgaben.'
         UIApplicationShortcutItems:
           - UIApplicationShortcutItemType: de.kompass.capture
@@ -98,8 +103,8 @@ targets:
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: de.kompass.privat.app
-        CURRENT_PROJECT_VERSION: 400
-        MARKETING_VERSION: 4.0
+        CURRENT_PROJECT_VERSION: 440
+        MARKETING_VERSION: 4.4
         GENERATE_INFOPLIST_FILE: YES
         OTHER_LDFLAGS: ["$(inherited)", "-weak_framework", "FoundationModels"]
   KOMPASSWidgets:
@@ -122,8 +127,8 @@ targets:
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: de.kompass.privat.app.widgets
-        CURRENT_PROJECT_VERSION: 400
-        MARKETING_VERSION: 4.0
+        CURRENT_PROJECT_VERSION: 440
+        MARKETING_VERSION: 4.4
         GENERATE_INFOPLIST_FILE: YES
         APPLICATION_EXTENSION_API_ONLY: YES
         SKIP_INSTALL: YES

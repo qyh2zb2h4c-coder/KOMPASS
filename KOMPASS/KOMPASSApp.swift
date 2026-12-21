@@ -211,6 +211,8 @@ struct EditTaskSheet: View {
         if repeatDays > 0 && item.repeatEveryDays == nil && item.done {
             item.done = false
         }
+        // 5.0: Wer hier den Rhythmus ändert, verlässt die Wiederholung nach Wochentagen.
+        if repeatDays != (item.repeatEveryDays ?? 0) { item.routineWeekdays = nil }
         item.repeatEveryDays = repeatDays == 0 ? nil : repeatDays
         item.routinePaused = repeatDays > 0 && paused
         item.routineBufferDays = repeatDays > 0 ? routineBufferDays : 0

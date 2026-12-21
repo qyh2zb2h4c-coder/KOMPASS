@@ -157,6 +157,21 @@ struct KFocusActivityAttributes: ActivityAttributes {
     }
     var taskID: String
 }
+
+/// 4.2 Fusion: Aufbruch zu einem Anker (aus Tagwerk) als Live-Aktivitaet.
+struct KLeaveActivityAttributes: ActivityAttributes {
+    struct ContentState: Codable, Hashable {
+        /// Aufhoeren und fertig machen ab
+        var prepAt: Date
+        /// Losfahren
+        var leaveAt: Date
+        /// Beginn am Ziel
+        var startAt: Date
+        var driveMinutes: Int
+    }
+    var anchorID: String
+    var title: String
+}
 #endif
 
 enum KWidgetLink {
