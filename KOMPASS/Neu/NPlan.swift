@@ -122,7 +122,7 @@ struct NPlanScreen: View {
                 let selected = Calendar.current.isDate(date, inSameDayAs: day)
                 Button {
                     day = date
-                    if segment == .alle { segment = .woche }
+                    if segment == .alle || segment == .heute { segment = .woche }
                     NHaptic.tap()
                 } label: {
                     VStack(spacing: 4) {
