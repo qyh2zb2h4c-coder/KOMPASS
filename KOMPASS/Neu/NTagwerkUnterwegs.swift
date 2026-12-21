@@ -228,16 +228,6 @@ enum TWUnterwegs {
     /// Sucht für Halte ohne Ort die passende Stelle in Apple Karten, nahe am Halt davor.
     static func resolveStops(_ state: AppState) async {
         let home = await TWTravel.shared.home()
-        // 4.4: Fahrzeit ab dem aktuellen Standort, wenn du gerade nicht zu Hause bist
-        // (für Termine in den nächsten 3 Stunden; sonst ab Zuhause)
-        let here = await TWTravel.shared.current()
-        func origin(_ arrive: Date) -> CLLocationCoordinate2D? {
-            guard let home else { return here }
-            guard let here, arrive.timeIntervalSinceNow < 3 * 3600 else { return home }
-            let away = CLLocation(latitude: here.latitude, longitude: here.longitude)
-                .distance(from: CLLocation(latitude: home.latitude, longitude: home.longitude))
-            return away > 300 ? here : home
-        }
         for t in state.tasks where t.isTrip && !t.done {
             var stops = t.tripStops ?? []
             var near = home
@@ -271,6 +261,16 @@ enum TWUnterwegs {
         let today = cal.startOfDay(for: Date())
         let tomorrow = cal.date(byAdding: .day, value: 1, to: today) ?? today
         let home = await TWTravel.shared.home()
+        // 4.4: Fahrzeit ab dem aktuellen Standort, wenn du gerade nicht zu Hause bist
+        // (für Termine in den nächsten 3 Stunden; sonst ab Zuhause)
+        let here = await TWTravel.shared.current()
+        func origin(_ arrive: Date) -> CLLocationCoordinate2D? {
+            guard let home else { return here }
+            guard let here, arrive.timeIntervalSinceNow < 3 * 3600 else { return home }
+            let away = CLLocation(latitude: here.latitude, longitude: here.longitude)
+                .distance(from: CLLocation(latitude: home.latitude, longitude: home.longitude))
+            return away > 300 ? here : home
+        }
         if let state = KWidgetRuntimeState.current { await resolveStops(state) }
         for day in [today, tomorrow] {
             // Eigene Anker mit Adresse
