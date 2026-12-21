@@ -399,7 +399,11 @@ struct NTWDayView: View {
                 }
                 .padding(.bottom, 8)
                 row(TWTime.hm(TWTime.minuteOfDay(now)), dot: p.accent2, text: nowLine(plan), bold: true)
-                ForEach(plan.rows.prefix(8)) { r in rowView(r) }
+                // 4.3.1: kurze Lücken nicht mitzählen, sonst fallen spätere Schichten aus der Liste
+                ForEach(plan.rows.filter { r in
+                    if case .window(let w) = r.kind { return w.length >= 15 }
+                    return true
+                }.prefix(10)) { r in rowView(r) }
                 if !plan.unplaced.isEmpty {
                     Text("Passt heute nicht mehr: " + plan.unplaced.prefix(3).map(\.title).joined(separator: ", ") + (plan.unplaced.count > 3 ? " …" : ""))
                         .font(.system(size: 12)).foregroundStyle(p.sub).padding(.top, 8)
